@@ -9,7 +9,10 @@
 (function () {
   'use strict';
 
+  // 守財奴的場上尺寸、步距與處刑台共用倍率，模型檔保留製作時的比例。
+  var MISER_SCALE = 1.30;
   var SG = window.SG = {
+    MISER_SCALE: MISER_SCALE,
     W: 1280,
     H: 720,
     qs: new URLSearchParams(location.search),
@@ -71,7 +74,7 @@
       { key: 'treant', name: '古樹人', odds: 25, size: 1.18, speed: 0.62, fly: null, target: 2, cd: 6, tier: 2, ui: '#9bd46a', special: true },
       { key: 'werewolf', name: '月夜狼人', odds: 30, size: 1.25, speed: 1.0, fly: null, target: 1, cd: 11, cd0: 10, tier: 2, ui: '#b9c6e8', special: true },
       { key: 'giant', name: '山丘巨人', odds: 40, size: 1.0, speed: 0.55, fly: null, target: 1, cd: 12, cd0: 6, tier: 2, ui: '#e8b48a', special: true },
-      { key: 'miser', name: '鐵鍊守財奴', odds: 60, size: 1.75, speed: 0.7, fly: null, target: 1, cd: 30, cd0: 15, tier: 2, ui: '#e0a84a', special: true },
+      { key: 'miser', name: '鐵鍊守財奴', odds: 60, size: 1.75 * MISER_SCALE, speed: 0.7, fly: null, target: 1, cd: 30, cd0: 15, tier: 2, ui: '#e0a84a', special: true },
       { key: 'dragon', name: '古龍', odds: 100, size: 1.12, speed: 0.75, fly: null, target: 1, cd: 40, cd0: 25, tier: 3, ui: '#ff7a3a', special: true },
       { key: 'hydra', name: '九頭蛇', odds: 200, size: 1.05, speed: 0.6, fly: null, target: 1, cd: 75, cd0: 50, tier: 3, ui: '#62e0a4', special: true }
     ],

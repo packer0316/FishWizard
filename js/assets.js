@@ -104,6 +104,18 @@
     A = window.ASSETS || {};
     var keys = Object.keys(A), jobs = [], done = 0, total = keys.length + 6;
     var tick = function () { done++; if (progress) progress(done / total); };
+    // 守財奴要保留完整場景與動作，其他靜態資產仍由資料包載入。
+    if (window.SG_PRELOAD && SG_PRELOAD.miser) {
+      total++;
+      jobs.push(new Promise(function (resolve, reject) {
+        var bytes = SG_PRELOAD.miser;
+        SG_PRELOAD.miser = null;
+        new THREE.GLTFLoader().parse(bytes, '', function (glb) {
+          models.miser = { scene: glb.scene, animations: glb.animations };
+          tick(); resolve();
+        }, reject);
+      }));
+    }
     keys.forEach(function (k) {
       if (k.indexOf('tex_') === 0 || k.indexOf('det_') === 0 || k.indexOf('sky_') === 0) {
         jobs.push(loadImage(A[k]).then(function (img) {

@@ -349,6 +349,10 @@ body { display: flex; align-items: center; justify-content: center; font-family:
   background: #06060c; color: #e9d6a6; transition: opacity 0.8s;
 }
 #loading.hide { opacity: 0; pointer-events: none; }
+.ld-model { position: relative; max-width: 92vw; text-align: center; font-size: clamp(12px, 1.6vmin, 17px); }
+.ld-model p { margin: 1em 0 .6em; }
+.ld-model input { color: #eee2c7; max-width: 100%; }
+.ld-model ::file-selector-button { cursor: pointer; border: 1px solid #aa8848; border-radius: 4px; padding: .5em 1em; color: #ffdc99; background: #27172a; }
 .ld-bg { position: absolute; inset: -3%; background: url(../cover.jpg) center / cover no-repeat; opacity: 0.3; animation: ldZoom 26s ease-in-out infinite alternate; will-change: transform; }
 .ld-vig { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 44%, rgba(14, 10, 26, 0.55) 0%, rgba(8, 6, 16, 0.78) 52%, rgba(3, 3, 8, 0.96) 100%); }
 .ld-motes { position: absolute; inset: 0; pointer-events: none; }

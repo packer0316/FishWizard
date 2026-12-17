@@ -11,7 +11,8 @@
  *
  *   SG.cards.init()                               建貼圖、模型並預熱（開場時呼叫一次最好）
  *   SG.cards.deal(n, { from, size })              發 n 張（最多 8）：從 from（錢袋口）一張張抽出來、背面朝外，之後由 fan() 排成扇形
- *   SG.cards.fan(center, quat, { spread, radius, push })   每幀呼叫：手上的牌排成扇形。center = 扇形正中那張牌的中心；
+ *   SG.cards.fan(center, quat, { spread, radius, push, gripScale })   每幀呼叫：手上的牌排成扇形。center = 扇形正中那張牌的中心；
+ *                                                 設定 gripScale（0~1）時整疊牌同步貼著握點，可配合角色從袋口抽出牌組的動作。
  *                                                 quat 的 +z = 牌背朝向（朝鏡頭／玩家）、+y = 牌的上方；spread = 相鄰兩張的夾角（弧度，預設 0.27）、
  *                                                 radius = 握牌點到牌中心的距離（預設 0.34 × size/0.42）、push = 相鄰兩張往鏡頭錯開多少（預設 0.006）。彈簧般的平滑移動
  *   SG.cards.hover(i)                             滑鼠指著的那張（-1 = 沒有）：往上滑出來一點、邊緣柔和地亮起來
@@ -33,7 +34,8 @@
   var SG = window.SG, PI = Math.PI, TAU = PI * 2, rnd = Math.random, sm = SG.smooth;
   var C = SG.cards = { count: 0, on: false, onFlip: null, grip: new THREE.Vector3() };
   function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
-  var MAXC = 8, CW = 2 / 3, CR = 0.035, CPX = 512, CPY = 768;            // 牌的寬（以牌高為 1）、圓角、貼圖上一張牌的像素
+  var MAXC = 8, CW = 2 / 3, CR = 0.035, CPX = 512, CPY = 768;
+  var CT = 0.034;                                                        // 牌的厚度（以牌高為 1；0.34 公尺的牌 ≈ 12 公釐）：一片木牌，不是紙            // 牌的寬（以牌高為 1）、圓角、貼圖上一張牌的像素
   var INK_R = SG.lin(0x9a1620), INK_K = SG.lin(0x17120e);
 
   /* ==================================================================== 雜訊 */
@@ -364,8 +366,15 @@ uniform vec3 uCR;
 uniform vec3 uCS;
 uniform vec3 uInk;
 uniform vec4 uBurn;          // 從哪一角燒起（牌的 uv）、亂數
+varying float vEdge;          // 1 = 木牌的側邊
 vec3 cE = vec3(0.0);
 float cGold = 0.0, cBurn = 1.0;
+// 木紋：沿著牌的長邊拉長的雜訊，再疊一層被雜訊扭過的細條紋（年輪）
+#define woodG(p, s) woodK((p), texture2D(uNoiseT, vec2((p).x * 0.42 + (s), (p).y * 0.05 + (s) * 0.3)).r)
+float woodK(vec2 p, float n) {
+  float r = sin(p.x * 64.0 + n * 11.0) * 0.5 + 0.5;
+  return mix(n, r * r, 0.5);
+}
 float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
   vec2 g = (cu - bx.xy) / (bx.zw - bx.xy);
   float inb = step(0.0, g.x) * step(g.x, 1.0) * step(0.0, g.y) * step(g.y, 1.0);
@@ -391,6 +400,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
   float rough = 0.36;
   if (!face) {
     col = texture2D(tCol, vec2(c2.x / 3.0, c2.y)).rgb;
+    col *= 0.7 + 0.6 * woodG(c2, uCard.w);                               // 牌背：上了色的木頭，木紋從印的花紋底下透出來
     vec3 m = texture2D(tMsk, vec2((1.0 + c2.x) * 0.25, c2.y)).rgb;
     cGold = m.r;
     cE += vec3(1.25, 0.78, 0.26) * m.g * (0.05 + 0.02 * sin(uTime * 2.1 + uCard.w * 6.0));
@@ -403,7 +413,8 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     cE += (vec3(0.95, 0.22, 2.3) * m.g * (1.0 - cGold) * 1.5 + vec3(0.36, 0.07, 0.85) * m.b * m.b * (1.0 - cGold) * 0.7) * uCs.y * pl;
   } else {
     col = texture2D(tCol, vec2((2.0 + c2.x) / 3.0, c2.y)).rgb;
-    rough = 0.44;
+    col *= vec3(1.0, 0.94, 0.84) * (0.86 + 0.24 * woodG(c2, uCard.w + 0.37));   // 牌面：淺色的楓木，墨畫在木頭上
+    rough = 0.5;
     float wear = 0.84 + 0.16 * texture2D(uNoiseT, c2 * 3.1 + uCard.w).r;    // 印刷的墨色不太均勻
     if (uCard.z > 0.5) {
       vec3 f = texture2D(tMsk, vec2(c2.x * 0.25, c2.y)).rgb;
@@ -422,6 +433,11 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     col = mix(col, uInk, g * 0.95 * wear);
     cGold *= 1.0 - g;
     rough = mix(rough, 0.3, g);
+  }
+  if (vEdge > 0.5) {                                                       // 側邊：木頭的切面
+    float wg = woodG(vec2(cu.x * 2.0 + cu.y * 2.0, vRest.z * 30.0), uCard.w + 0.71);
+    col = mix(vec3(0.36, 0.21, 0.09), vec3(0.72, 0.5, 0.26), wg);          // 蜂蜜色的木頭切面：跟深色的牌背分得開
+    cGold = 0.0; cE = vec3(0.0); rough = 0.55;
   }
   diffuseColor.rgb = col;
   gRough = mix(rough, 0.3, cGold) - vM.x;
@@ -463,6 +479,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     m.onBeforeCompile = function (sh) {
       base(sh);
       for (var k in U) sh.uniforms[k] = U[k];
+      sh.vertexShader = patch(sh.vertexShader, '#include <common>', '#include <common>\nattribute float aEdge;\nvarying float vEdge;', 'v-common').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = aEdge;');
       var f = sh.fragmentShader;
       f = patch(f, '#include <common>', '#include <common>\n' + F_H, 'f-common');
       f = patch(f, 'diffuseColor.rgb *= gTone;', 'diffuseColor.rgb *= gTone;\n' + F_C.replace(/CWF/g, CW.toFixed(6)).replace(/CRF/g, CR.toFixed(4)), 'f-color');
@@ -472,14 +489,40 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     };
     return m;
   }
-  /* 牌：微微彎（中間往牌背那一側拱起一點） */
+  /* 牌：一片微微彎的木牌（中間往牌背那一側拱起一點），有厚度。
+   *   +z 那面 = 牌背、−z 那面 = 牌面：兩面同樣的繞向，從 −z 看是背面三角形，著色器用 gl_FrontFacing 分辨（跟原本的單片一樣）。
+   *   側邊：沿著圓角矩形的外框（往內縮一點點，著色器的圓角裁切不會切到它）圍一圈，aEdge = 1，著色器畫成木頭的切面。 */
   function cardGeo() {
-    var g = new THREE.PlaneGeometry(CW, 1, 8, 12), p = g.attributes.position, n = p.count, i, x;
-    for (i = 0; i < n; i++) { x = p.getX(i) / (CW / 2); p.setZ(i, 0.012 * (1 - x * x)); }
+    var SX = 8, SY = 12, pos = [], idx = [], edg = [], i, j, k, x, y, b0;
+    function bow(x) { var u = x / (CW / 2); return 0.012 * (1 - u * u); }
+    for (k = 0; k < 2; k++) {
+      b0 = pos.length / 3;
+      for (j = 0; j <= SY; j++) for (i = 0; i <= SX; i++) {
+        x = (i / SX - 0.5) * CW; y = 0.5 - j / SY;
+        pos.push(x, y, bow(x) + (k ? -CT / 2 : CT / 2)); edg.push(0);
+      }
+      for (j = 0; j < SY; j++) for (i = 0; i < SX; i++) {
+        var a = b0 + j * (SX + 1) + i, bb = a + SX + 1;
+        idx.push(a, bb, a + 1, bb, bb + 1, a + 1);
+      }
+    }
+    // 側邊：外框逆時針走一圈（從 +z 看），每一點上下兩個頂點；三角形朝外
+    var ol = [], hw = CW / 2 - 0.002, hh = 0.5 - 0.002, r = CR, NC = 6, cx = [hw - r, -(hw - r), -(hw - r), hw - r], cy = [hh - r, hh - r, -(hh - r), -(hh - r)];
+    for (k = 0; k < 4; k++) for (j = 0; j <= NC; j++) { var an = (k + j / NC) * Math.PI / 2; ol.push(cx[k] + Math.cos(an) * r, cy[k] + Math.sin(an) * r); }
+    var no = ol.length / 2;
+    b0 = pos.length / 3;
+    for (i = 0; i < no; i++) { x = ol[i * 2]; y = ol[i * 2 + 1]; pos.push(x, y, bow(x) + CT / 2, x, y, bow(x) - CT / 2); edg.push(1, 1); }
+    for (i = 0; i < no; i++) {
+      var A = b0 + i * 2, B = A + 1, C2 = b0 + ((i + 1) % no) * 2 + 1, D = C2 - 1;
+      idx.push(A, B, C2, A, C2, D);
+    }
+    var g = new THREE.BufferGeometry(), n = pos.length / 3;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
     g.computeVertexNormals();
     var col = new Float32Array(n * 3).fill(1), am = new Float32Array(n * 4), ad = new Float32Array(n * 4);
     for (i = 0; i < n; i++) { am[i * 4] = 0.4; ad[i * 4 + 3] = 1; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aM', new THREE.BufferAttribute(am, 4)); g.setAttribute('aD', new THREE.BufferAttribute(ad, 4));
+    g.setAttribute('aEdge', new THREE.Float32BufferAttribute(edg, 1));
     return g;
   }
 
@@ -536,7 +579,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     FAN.set = false;                                                         // 上一輪的扇形不算數：fan() 叫之前牌停在 from
     for (i = 0; i < n; i++) {
       c = cards[i];
-      c.st = 'deal'; c.t = 0; c.delay = i * 0.11; c.size = size; c.sc = 0.3; c.pos.copy(from); c.vel.set((rnd() - 0.5) * 0.4, 1.6 + 0.6 * rnd(), (rnd() - 0.5) * 0.3);
+      c.st = 'deal'; c.t = 0; c.delay = i * 0.11; c.size = size; c.motionScale = o.motionScale || 1; c.sc = 0.3; c.pos.copy(from); c.vel.set((rnd() - 0.5) * 0.4, 1.6 + 0.6 * rnd(), (rnd() - 0.5) * 0.3).multiplyScalar(c.motionScale);
       c.q.identity(); c.tq.identity(); c.tp.copy(from); c.hov = 0; c.hovT = 0; c.tug = 0; c.glow = 0; c.burn = 0; c.flipped = false; c.face = null;
       c.u.uCs.value.set(0, 0, 0, 0); c.u.uCard.value.set(1, 0, 0, c.seed);
       c.mesh.visible = false;
@@ -546,7 +589,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
   };
   C.fan = function (center, quat, o) {
     o = o || {};
-    FAN.c.copy(center); FAN.q.copy(quat);
+    FAN.c.copy(center); FAN.q.copy(quat); FAN.gripScale = o.gripScale;
     FAN.spread = o.spread === undefined ? 0.27 : o.spread; FAN.radius = o.radius === undefined ? -1 : o.radius; FAN.push = o.push === undefined ? 0.006 : o.push; FAN.set = true;
     fanTargets();
   };
@@ -581,6 +624,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     pose(c, c.p0, c.q0);
     c.pos.copy(c.p0); c.q.copy(c.q0); c.tug = 0;
     c.to.copy(to); c.toQ.copy(toQ); c.dur = Math.max(0.2, dur || 0.8); c.t = 0; c.st = 'reveal'; c.flipped = false; c.glow = 0;
+    c.fromGrip = FAN.set && FAN.gripScale !== undefined;
     setFace(c, face);
   };
   C.discard = function (i) {
@@ -589,11 +633,11 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     var j = hand.indexOf(i); if (j >= 0) { hand.splice(j, 1); fanTargets(); }
     pose(c, c.pos, c.q);
     c.st = 'gone'; c.t = 0;
-    c.vel.set((rnd() < 0.5 ? -1 : 1) * (0.5 + 0.5 * rnd()), -0.25 - 0.3 * rnd(), -0.3 - 0.3 * rnd());
+    c.vel.set((rnd() < 0.5 ? -1 : 1) * (0.5 + 0.5 * rnd()), -0.25 - 0.3 * rnd(), -0.3 - 0.3 * rnd()).multiplyScalar(c.motionScale);
     c.av.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(); c.w = 1.5 + 2 * rnd();
     startBurn(c, 0.15, 0.85);
   };
-  C.scatter = function (floorY) {
+  C.scatter = function (floorY, forward) {
     var i, c, m = hand.length;
     for (i = 0; i < m; i++) {
       c = cards[hand[i]];
@@ -601,10 +645,12 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
       var a = (i - (m - 1) / 2);
       V1.set(a * 0.9 + (rnd() - 0.5) * 0.6, 0.6 + 0.8 * rnd(), 0.5 + 0.6 * rnd()).applyQuaternion(FAN.q);
       c.vel.copy(V1); c.vel.y = Math.abs(c.vel.y) * 0.5 + 0.6 + 0.6 * rnd();
+      c.vel.multiplyScalar(c.motionScale);
+      if (forward) c.vel.z = Math.max(c.vel.z, forward);      // 越過台前的籃緣再落下
       c.av.set(rnd() - 0.5, (rnd() - 0.5) * 0.4, rnd() - 0.5).normalize(); c.w = 4 + 5 * rnd();
       c.ph = rnd() * TAU; c.lat.set(rnd() - 0.5, 0, rnd() - 0.5).normalize();
-      c.floorY = (floorY || 0) + 0.003 + 0.0012 * i;
-      c.st = 'fall'; c.t = 0;
+      c.floorY = (floorY || 0) + CT * c.size * (0.55 + 1.1 * i);          // 木牌有厚度：墊高半片，疊著的再墊一片
+      c.st = 'fall'; c.t = 0; c.landed = false;
     }
     hand.length = 0;
   };
@@ -699,14 +745,20 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
       c = cards[i];
       if (c.st === 'off') continue;
       c.t += dt;
-      if (c.st === 'deal' && c.t >= c.delay) c.st = 'hand';
+      var gripped = FAN.set && FAN.gripScale !== undefined;
+      if (c.st === 'deal' && (gripped || c.t >= c.delay)) c.st = 'hand';
       if (c.st === 'deal') { c.mesh.visible = false; alive++; continue; }
       if (c.st === 'hand') {
-        // 彈簧：往扇形裡的位置靠（剛抽出來時帶著往上的速度，所以會畫一道弧）
-        V1.subVectors(c.tp, c.pos).multiplyScalar(OM * OM).addScaledVector(c.vel, -2 * ZETA * OM);
-        c.vel.addScaledVector(V1, dt); c.pos.addScaledVector(c.vel, dt);
-        c.q.slerp(c.tq, 1 - Math.exp(-dt * 10));
-        c.sc = Math.min(1, c.sc + dt * 2.4);
+        if (gripped) {
+          // 直接在牌的物理狀態套用骨架定位，滑鼠命中、抽離和散落沿用相同姿態。
+          c.pos.copy(c.tp); c.q.copy(c.tq); c.vel.set(0, 0, 0); c.sc = FAN.gripScale;
+        } else {
+          // 彈簧：往扇形裡的位置靠（剛抽出來時帶著往上的速度，所以會畫一道弧）
+          V1.subVectors(c.tp, c.pos).multiplyScalar(OM * OM).addScaledVector(c.vel, -2 * ZETA * OM);
+          c.vel.addScaledVector(V1, dt); c.pos.addScaledVector(c.vel, dt);
+          c.q.slerp(c.tq, 1 - Math.exp(-dt * 10));
+          c.sc = Math.min(1, c.sc + dt * 2.4);
+        }
         c.hov += (c.hovT - c.hov) * (1 - Math.exp(-dt * 12));
       } else if (c.st === 'held') {
         c.hov += (0 - c.hov) * (1 - Math.exp(-dt * 12));
@@ -714,6 +766,10 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
         k = Math.min(1, c.t / c.dur);
         var e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2, f = sm(0.3, 0.85, k);
         c.pos.lerpVectors(c.p0, c.to, e); c.pos.y += 0.12 * c.size / 0.42 * Math.sin(PI * e);
+        if (c.fromGrip) {                                      // 先滑出指縫，再翻面，避免側邊的牌掃過拇指
+          var slide = sm(0, 0.325, k) * (1 - sm(0.402, 0.938, k));
+          c.pos.y += 0.257 * slide * c.motionScale; c.pos.z -= 0.033 * slide * c.motionScale;
+        }
         c.q.slerpQuaternions(c.q0, c.toQ, e);
         Q0.setFromAxisAngle(AY, PI * f); c.q.multiply(Q0);
         Q0.setFromAxisAngle(AX, 0.22 * Math.sin(PI * f)); c.q.multiply(Q0);
@@ -738,7 +794,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
           }
         }
       } else if (c.st === 'gone') {
-        c.pos.addScaledVector(c.vel, dt); c.vel.y -= 0.6 * dt;
+        c.pos.addScaledVector(c.vel, dt); c.vel.y -= 0.6 * c.motionScale * dt;
         Q0.setFromAxisAngle(c.av, c.w * dt); c.q.premultiply(Q0);
       } else if (c.st === 'fall') fall(c, dt);
       // 燒
@@ -760,22 +816,27 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
   };
   /* 飄落：重力 + 很大的空氣阻力、左右飄、翻滾；快到地面時轉平，落地後滑一下停住 */
   function fall(c, dt) {
-    var h = c.pos.y - c.floorY;
-    c.vel.y -= 9.8 * dt;
+    var h = c.pos.y - c.floorY, air = !c.landed;
+    c.vel.y -= 9.8 * c.motionScale * dt;
     c.vel.multiplyScalar(Math.exp(-dt * 3.2));
-    c.vel.addScaledVector(c.lat, Math.sin(c.t * 7 + c.ph) * 4.0 * dt);
+    if (air) c.vel.addScaledVector(c.lat, Math.sin(c.t * 7 + c.ph) * 4.0 * c.motionScale * dt);       // 左右飄只在空中（落地後還加，速度永遠停不下來）
     c.pos.addScaledVector(c.vel, dt);
-    Q0.setFromAxisAngle(c.av, c.w * dt); c.q.premultiply(Q0);
-    c.w *= Math.exp(-dt * 0.8);
-    // 平躺的姿態：牌面朝上或朝下看它現在比較接近哪一邊，保留水平的方向
-    V1.set(0, 0, 1).applyQuaternion(c.q); var down = V1.y < 0;
-    V2.set(0, 1, 0).applyQuaternion(c.q); V2.y = 0; if (V2.lengthSq() < 1e-6) V2.set(0, 0, 1); V2.normalize();
-    E0.set(down ? PI / 2 : -PI / 2, Math.atan2(V2.x, V2.z), 0, 'YXZ'); c.flat.setFromEuler(E0);
-    if (h < 0.45) c.q.slerp(c.flat, 1 - Math.exp(-dt * (4 + 18 * (1 - h / 0.45))));
+    if (air) {
+      Q0.setFromAxisAngle(c.av, c.w * dt); c.q.premultiply(Q0);
+      c.w *= Math.exp(-dt * 0.8);
+      // 平躺的姿態：牌面朝上或朝下看它現在比較接近哪一邊，保留牌頂（+y）現在的水平方向。
+      //   繞 X 轉 −90° 時牌頂會轉到 −z，所以朝下（牌背朝地）那種要多轉半圈，否則每一幀的目標都跟現在差 180°，牌會在地上一直轉
+      V1.set(0, 0, 1).applyQuaternion(c.q); var down = V1.y < 0;
+      V2.set(0, 1, 0).applyQuaternion(c.q); V2.y = 0; if (V2.lengthSq() < 1e-6) V2.set(0, 0, 1); V2.normalize();
+      E0.set(down ? PI / 2 : -PI / 2, Math.atan2(V2.x, V2.z) + (down ? 0 : PI), 0, 'YXZ'); c.flat.setFromEuler(E0);
+    }
+    var settle = 0.45 * c.motionScale;
+    if (h < settle) c.q.slerp(c.flat, 1 - Math.exp(-dt * (4 + 18 * (1 - h / settle))));
     if (c.pos.y <= c.floorY) {
+      c.landed = true;                                                    // 落地：平躺的方向就此固定，不再重算
       c.pos.y = c.floorY; c.vel.y = 0; c.vel.x *= Math.exp(-dt * 9); c.vel.z *= Math.exp(-dt * 9);
       c.q.slerp(c.flat, 1 - Math.exp(-dt * 30)); c.w = 0;
-      if (Math.abs(c.vel.x) + Math.abs(c.vel.z) < 0.01) { c.st = 'rest'; c.q.copy(c.flat); }
+      if (Math.abs(c.vel.x) + Math.abs(c.vel.z) < 0.01) { c.st = 'rest'; c.q.copy(c.flat); c.vel.set(0, 0, 0); }
     }
   }
 })();

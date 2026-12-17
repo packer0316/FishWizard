@@ -8,7 +8,11 @@
 
 ## 怎麼開
 
-直接雙擊 `index.html`（Chrome / Edge）。不需要架伺服器、不需要安裝任何東西。
+Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
+也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請在載入畫面選取 `assets/models/miser/Miser_v6.glb`。
+
+要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 
 | 操作 | |
 |---|---|
@@ -73,7 +77,7 @@
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次）。
-- **上傳包**：專案根目錄除了 `tools/` 與 `README.md`（平台不收 .md）之外的全部檔案；封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/models/miser/Miser_v6.glb` 的相對路徑。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。更新版本時到平台的遊戲管理頁上傳 zip 即可。
 
 ## 生物與倍率
@@ -127,11 +131,13 @@
 
 ```
 index.html          頁面與 HUD
+開啟遊戲.cmd        在 Windows 啟動 tools/serve.js 並開啟本機遊戲
 css/                HUD 樣式
+assets/models/miser/Miser_v6.glb  鐵鍊守財奴 V6 模型、骨架、動畫與 PBR 貼圖
 assets/ui/          HUD 與自動面板的圖、點陣數字（由 tools/ui_sprites.js 產生）
 js/preload.js       載入畫面（魔法陣、進度條）與資源包的背景下載：頁面一打開就顯示，下載進度是真實的
 js/config.js        全域設定、生物數值、相機
-js/assets.js        讀取內嵌的貼圖與模型
+js/assets.js        解析 GLB 與資料包內的貼圖和模型
 js/gfx.js           渲染管線（HDR、MSAA、泛光、色調映射）
 js/sdf.js           SDF 雕塑系統：用數學形狀「捏」出生物，載入時即時轉成帶骨架的網格
 js/cmat.js          生物材質（細節貼圖、受擊閃光、死亡時化成灰燼、只打在怪物身上的角色光）
@@ -206,8 +212,10 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   （布朗尼、樹人、巨人、妖精、幽魂、龍、石像鬼、雞蛇、狼人、九頭蛇、會咬人的寶箱）。
   石輪上的符文是古日耳曼的如尼字母與鍊金術記號（皆為公有領域），排列沒有意義、純裝飾。
   不使用任何既有影視／小說作品的名稱、角色、建築或設計。
-- **生物與巫師**：全部由程式雕塑（SDF），沒有使用外部模型。唯一的例外是貪婪寶箱的**木箱本體**，
-  用的是下面那個 Poly Haven 的 `treasure_chest`（CC0）；牠的嘴、牙、舌頭、眼睛與四條腿仍是程式雕塑的。
+- **鐵鍊守財奴 V6** 使用獨立的 [Miser_v6.glb](assets/models/miser/Miser_v6.glb)。檔內有 12,885 個三角面、21 段動畫、18 組材質與 24 張貼圖（13 張底色、7 張法線、4 張金屬度與粗糙度合併圖），無須額外的角色貼圖目錄。
+  [config.js](js/config.js) 的 MISER_SCALE 為 1.30。角色基準倍率由 1.75 調為 2.275，處刑台和牌組同步放大。第 07 至 10 段由念力拖行，雙鏈自由擺動。第 11 段開始拽上台時才甩鏈，左、右鏈尾分別在第 8、14 幀扣住。
+  [miser.js](js/creatures/miser.js) 控制骨架動畫和消融，[cmat.js](js/cmat.js) 為原有 PBR 材質加上角色光、受擊閃光和石化，[env.js](js/env.js) 產生共用環境反射。卡牌與處刑台由 [cards.js](js/cards.js) 和 [scaffold.js](js/scaffold.js) 建立。
+- **其他生物與巫師**主要由程式雕塑（SDF）。貪婪寶箱的木箱本體使用下方 Poly Haven 的 `treasure_chest`（CC0），嘴、牙、舌頭、眼睛與四條腿由程式雕塑。
 - **場景模型與貼圖**：[Poly Haven](https://polyhaven.com)，授權 **CC0**（可商用、可修改、不需標示）。
   - 模型：`modular_fort_01`（城牆、城門、塔樓）、`large_castle_door`、`gothic_statue`、`stone_fire_pit`、`treasure_chest`、`Lantern_01`、`rock_moss_set_01`
   - 貼圖：`monastery_stone_floor`、`stone_brick_wall_001`、`mossy_cobblestone`、`forest_leaves_02`、`roof_slates_02`、

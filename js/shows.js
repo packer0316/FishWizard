@@ -2831,17 +2831,19 @@
   };
 
   /* ======================== 鐵鍊守財奴「斷頭抽牌」 ========================
-   * 擊倒 → 手銬的鐵鍊自己繃緊，把牠一路拖到中庭正中央（其他怪物全藏起來，身上的粒子也一起停）→ 魔法召喚出處刑台（斷頭台）→
-   * 兩條鍊子飛過去扣在台上的鐵環，把牠拽上台、脖子卡進頸枷 → 頸枷落鎖 → 牠從錢袋裡抽出五張牌，捧在臉前讓玩家抽：
+   * 擊倒 → 拖到中庭正中央，兩條鐵鍊隨手腕甩動並拖地（其他怪物全藏起來，身上的粒子也一起停）→ 魔法召喚出處刑台（斷頭台）→
+   * 拽上台時，左、右兩條鍊子先後繃緊扣在台上的鐵環，脖子卡進頸枷 → 頸枷落鎖 → 牠從錢袋裡抽出五張牌，捧在臉前讓玩家抽：
    *   數字牌（A=1 … 10、J=11、Q=12、K=13）= 獎金 × 點數；鬼牌 = 處刑。
    * 抽到鬼牌的那一下牠捨不得給（拉扯兩下才放手），翻開是鬼牌，手上剩下的牌散落一地 → 斷頭刀落下、人頭落地 → 停一下，化成灰、處刑台崩解。
    * 倍率：總倍率照一般的分佈先抽好（TABLE.miser），再拆成「獎金 u（押注的幾倍）× 每張數字牌的點數」，u × 點數合計 = 總倍率；
    *   第 n+1 次抽一定是鬼牌（玩家抽哪一張都一樣，牌面翻開時才決定）。
-   * 運鏡：倒地 → 低機位側面跟拍拖行 → 搖臂大全景看處刑台升起 → 側面中景（鍊子扣上、拽上台、落鎖，刀在畫面上方）→
+   * 運鏡：倒地 → 低機位側面跟拍拖行 → 搖臂大全景看處刑台升起 → 側面中景（拽上台、兩鍊先後扣上、落鎖，刀在畫面上方）→
    *   慢推到正面特寫（臉與捧在臉前的牌）→ 抽牌期間固定特寫 → 鬼牌：散牌時拉開 → 低角度全景看刀落下 → 搖臂升起、回到平常視角 */
-  var MS = { FALL: 0.9, SUM: 3.2, LINK: 0.6, YANK: 0.8, LOCK: 0.45, DRAW: 2.7, WAIT: 8, AUTO: 1.5, FLIP: 0.6, READ: 1.6, TUG: 1.9, SCAT: 1.4, AIM: 1.2, HOLD: 1.0, BURN: 2.2, OUT: 3.6, NECK: 1.05, CARDH: 0.34 };   // NECK = 跪姿時脖子離台面的高度（模型 0.599 × 體型 1.75）
+  // 上台路徑和骨架使用模型局部座標。台體、牌組與鏡位的設計尺寸在轉成世界座標時才縮放。
+  var MS_K = SG.MISER_SCALE;
+  var MS = { FALL: 0.9, SUM: 3.2, APPROACH: 0.6, YANK: 29 / 30, LOCK: 0.45, DRAW: 2.7, WAIT: 8, AUTO: 1.5, FLIP: 0.6, READ: 1.6, TUG: 1.9, SCAT: 1.4, AIM: 1.2, HOLD: 1.0, BURN: 2.2, OUT: 3.6, SIZE: SG.TYPE_BY_KEY.miser.size, DECK: 0.55, NECK: 1.05, CARDH: 0.34 * MS_K };
   var MS_CX = 0, MS_CZ = -6.5;
-  var MV1 = new THREE.Vector3(), MV2 = new THREE.Vector3(), MV3 = new THREE.Vector3(), MV4 = new THREE.Vector3(), MO = new THREE.Object3D();
+  var MV1 = new THREE.Vector3(), MV2 = new THREE.Vector3(), MV3 = new THREE.Vector3(), MO = new THREE.Object3D();
   var MS_FONT = "'Noto Serif TC','Microsoft JhengHei',serif";
   function msSC() { return SG.scaffold && SG.scaffold.begin ? SG.scaffold : null; }
   function msCD() { return SG.cards && SG.cards.deal ? SG.cards : null; }
@@ -2853,12 +2855,12 @@
     if (v && v.isVector3) { if (v !== out) out.copy(v); return out; }
     var L = d.Lf, y = d.deckY;
     if (name === 'lunette') return out.copy(L);
-    if (name === 'kneel') return out.set(L.x, y, L.z - 0.4);
-    if (name === 'ringL') return out.set(L.x - 0.9, y + 0.1, L.z + 0.6);
-    if (name === 'ringR') return out.set(L.x + 0.9, y + 0.1, L.z + 0.6);
-    if (name === 'top') return out.set(L.x, L.y + 3.0, L.z);
-    if (name === 'blade') return out.set(L.x, L.y + 2.6, L.z);
-    if (name === 'basket') return out.set(L.x, y, L.z + 0.9);
+    if (name === 'kneel') return out.set(L.x, y, L.z - 0.4 * MS_K);
+    if (name === 'ringL') return out.set(L.x - 0.66 * MS_K, y + 0.34 * MS_K, L.z + 0.152 * MS_K);
+    if (name === 'ringR') return out.set(L.x + 0.66 * MS_K, y + 0.34 * MS_K, L.z + 0.152 * MS_K);
+    if (name === 'top') return out.set(L.x, L.y + 3.0 * MS_K, L.z);
+    if (name === 'blade') return out.set(L.x, L.y + 2.6 * MS_K, L.z);
+    if (name === 'basket') return out.set(L.x, y, L.z + 0.9 * MS_K);
     return out.copy(L);
   }
   function msDeckY(sh) { var SC = msSC(), a = SC && SC.anchors; return a && typeof a.deckY === 'number' ? a.deckY : sh.data.deckY; }
@@ -2899,23 +2901,109 @@
       o.inst.group.visible = false; if (L.indexOf(o) < 0) L.push(o);
     });
   }
-  /* 脖子要卡在頸枷裡：用這一幀的姿勢量「原點 → 脖子」的位移，反推原點該在哪 */
-  function msNeckRoot(sh, out) {
-    var m = sh.m, fl = m.data.flight;
-    msA(sh, 'lunette', out);
-    if (!m.C.anchors || !m.C.anchors.neck) return out.set(out.x, msDeckY(sh), out.z - 0.35);
-    anchor(m, 'neck', MV4);
-    return out.sub(MV4.set(MV4.x - fl.x, MV4.y - fl.y, MV4.z - fl.z));
+  // V6 的骨架動作由表演時間取樣。模型以 +Z 為前方，處刑台原點在枷孔下方。
+  var MS_CLIP = { fall: 7, drag: 8, summon: 9, link: 10, yank: 11, lock: 12, draw: 13, pick: 14, show: 15, tug: 16, joker: 17, aim: 18, drop: 19, after: 19, ash: 20 };
+  // 第 11 段進台路徑，與離線檢視器同一個 30 fps 時基。各列為幀、局部 XYZ、偏航、側傾。
+  var MS_PATH = [
+    [0, 0, -MS.DECK * MS_K / MS.SIZE, -1.78, 0, 0], [3, 0, -0.313, -1.775, 0, 0],
+    [8, 0, -0.085, -1.496, 0, 0], [11, -0.006, 0.099, -1.192, 0.047, 0],
+    [14, -0.024, 0.181, -0.866, 0.062, 0], [16, -0.077, 0.173, -0.641, 0.157, 0],
+    [17, -0.106, 0.177, -0.574, 0.127, 0], [18, -0.083, 0.177, -0.571, 0.108, -0.017],
+    [19, -0.039, 0.179, -0.549, 0.078, -0.014], [20, -0.029, 0.182, -0.491, 0.044, -0.025],
+    [21, -0.022, 0.174, -0.406, 0.018, -0.028], [22, -0.009, 0.171, -0.313, 0.004, -0.011],
+    [23, -0.003, 0.165, -0.196, 0, -0.005], [24, -0.002, 0.151, -0.055, 0, 0],
+    [25, 0, 0.119, 0.027, 0, 0], [26, 0, 0.079, 0.043, 0, 0],
+    [28, 0, 0.014, 0.017, 0, 0], [29, 0, 0, 0, 0, 0]
+  ];
+  var msPath = new THREE.CubicInterpolant(new Float32Array(MS_PATH.map(function (p) { return p[0]; })),
+    new Float32Array(MS_PATH.flatMap(function (p) { return p.slice(1); })), 5);
+
+  // 第 07～11 段的逐節動態都由 V6 提供。第 11 段扣合後，僅校正末節中心，
+  // 抵消進台路徑和 GLB 插值之間的微小偏差。保留末節旋轉和前 15 節的軌道。
+  function msLatch(sh, side, frame, pt) {
+    var at = frame / 30, d = sh.data;
+    if (pt + 1e-6 < at - 0.12) return;
+    var ring = msA(sh, 'ring' + side, MV1);
+    // 音檔的金屬撞擊聲在 0.12 秒處，先播放才能對上扣合幀。
+    if (msOnce(d, 'latchSound' + side)) {
+      sfx.play('miser.chain', { x: ring.x, y: ring.y, z: ring.z, gain: 0.8 });
+    }
+    if (pt + 1e-6 < at) return;
+    var tail = sh.m.inst.bones['c' + side + '15'];
+    tail.parent.worldToLocal(MV2.copy(ring));
+    MV3.set(0, 0, 0.054).multiply(tail.scale).applyQuaternion(tail.quaternion);
+    tail.position.subVectors(MV2, MV3);
+    tail.updateMatrixWorld(true);
+    if (msOnce(d, 'latch' + side)) {
+      SG.fx.glow(ring.x, ring.y, ring.z, 0.18 * MS_K, 0.58 * MS_K, 0.15, [2.8, 1.6, 0.5]);
+      SG.fx.burst(ring.x, ring.y, ring.z, 9, 1.5 * MS_K, 5 * MS_K, 0.4, 0.05 * MS_K, [3.0, 1.8, 0.6], 8, 0.03, 1);
+      SG.game.shake = Math.max(SG.game.shake, side === 'L' ? 0.23 : 0.36);
+    }
   }
-  /* 拖行時鍊子的另一端：飄在牠前方、被看不見的力量往中央扯（左右各一條） */
-  function msTether(sh, i, out) {
-    var d = sh.data, B = d.B, side = i ? 1 : -1;
-    return out.set(B.x + d.dir.x * 2.4 - d.dir.z * side * 0.32, 0.75 + 0.08 * Math.sin(sh.t * 5 + i * 2), B.z + d.dir.z * 2.4 + d.dir.x * side * 0.32);
+  function msSample(sh) {
+    var m = sh.m, d = sh.data, e = d.exe, fl = m.data.flight, B = d.B, g = m.inst.group, SC = msSC();
+    var ph = d.ph, pt = sh.t - d.t0, k, a;
+    e.phase = ph; e.pt = pt; e.clip = MS_CLIP[ph]; e.clipTime = pt;
+    fl.roll = 0;
+    if (ph === 'fall') {
+      m.size = SG.lerp(d.size, MS.SIZE, smooth(0, MS.FALL, pt));
+      d.yaw = msLerpA(d.yaw0, d.yawD, smooth(0, MS.FALL, pt));
+    } else if (ph === 'drag') {
+      m.size = MS.SIZE;
+      k = Math.min(1, pt / d.dragD);
+      B.lerpVectors(d.B0, d.E, smooth(0, 1, k));
+      d.yaw = msLerpA(d.yawD, 0, smooth(0.46, 1, k));
+      e.clipTime = (k * Math.max(1, Math.round(d.dragD / 1.5)) % 1) * 1.5;
+    } else if (ph === 'summon' || ph === 'link') {
+      d.yaw = 0; B.copy(d.E);
+      if (ph === 'link') B.z += 0.49 * MS.SIZE * smooth(0, MS.APPROACH, pt);
+    } else if (ph === 'yank') {
+      // 先讓手過，側身避開後斜撐。耳朵過柱後再落膝、合回下枷。
+      a = msPath.evaluate(Math.min(29, pt * 30)); d.yaw = a[3]; fl.roll = a[4];
+      g.rotation.set(0, d.yaw, fl.roll, 'YXZ');
+      MV1.set(0, 0.574, 0.175); MV2.copy(MV1).applyQuaternion(g.quaternion);
+      B.set(a[0], a[1], a[2] - 0.184).add(MV1).sub(MV2).multiplyScalar(MS.SIZE).add(MV1.set(MS_CX, d.deckY, MS_CZ));
+      if (SC) SC.openGate(smooth(0.052, 0.40, pt) * (1 - smooth(0.782, 0.966, pt)), smooth(0.238, 0.414, pt) * (1 - smooth(0.92, 0.966, pt)));
+    } else {
+      d.yaw = 0;
+      if (ph === 'pick') e.clipTime = pt % (86 / 30);
+      if (ph === 'drop') e.clipTime = Math.min(1, pt / (SC ? SC.dropTime : 0.36)) * 11 / 30;
+      if (ph === 'after') e.clipTime = pt + 11 / 30;
+    }
+    // 同一幀先取樣再讀掛點，避免快速抽牌時，手、骨架、點擊區和實際牌面相差一幀。
+    m.C.sample(m.inst, e.clip, e.clipTime);
+    g.rotation.set(0, d.yaw, fl.roll, 'YXZ'); g.scale.setScalar(m.size); g.position.copy(B); g.updateMatrixWorld(true);
+    if (e.clip >= 12 && !e.headOff) {
+      msA(sh, 'lunette', MV1); anchor(m, 'neck', MV2); B.add(MV1.sub(MV2));
+      g.position.copy(B); g.updateMatrixWorld(true);
+    }
+    fl.x = m.x = B.x; fl.y = m.y = B.y; fl.z = m.z = B.z; fl.yaw = m.yaw = d.yaw;
+    if (ph === 'yank') {
+      msLatch(sh, 'L', 8, pt);
+      msLatch(sh, 'R', 14, pt);
+    }
+  }
+
+  // fan 指向整疊牌的握點，+Y 朝牌頂、+Z 朝牌背。偏移以原尺寸設計，依 MS_K 轉為世界單位。
+  //   MS_FAN_TILT / MS_FAN_OUT：整疊牌往玩家那邊推出去、牌頂再往前傾，不會跟垂下來的長鼻子重疊（握點附近幾乎不動，手還是握著）
+  //   MS_FAN_GAP：相鄰兩張牌前後錯開的距離，要比木牌的厚度（cards.js CT × 牌高 ≈ 12 公釐）大，才不會互相穿過
+  var MS_FAN_TILT = 0.3, MS_FAN_OUT = 0.03, MS_FAN_GAP = 0.0125, MQT = new THREE.Quaternion(), MAXX = new THREE.Vector3(1, 0, 0);
+  function msFan(sh, CD) {
+    var d = sh.data, m = sh.m, pt = d.exe.pt, draw = d.ph === 'draw', spread = draw ? smooth(1.486, 1.88, pt) : 1;
+    var radius = 0.34 * MS.CARDH / 0.42, height = SG.lerp(0.125, 0.1925, draw ? smooth(1.323, 1.76, pt) : 1);
+    anchor(m, 'fan', MV1); m.inst.bones.fan.getWorldQuaternion(d.fanQ);
+    var out = draw ? smooth(1.486, 1.88, pt) : 1;                       // 從錢袋抽出來、攤開之後才往外推
+    MV3.set(0, 0, MS_FAN_OUT * MS_K * out).applyQuaternion(d.fanQ); MV1.add(MV3);
+    d.fanQ.multiply(MQT.setFromAxisAngle(MAXX, MS_FAN_TILT * out));
+    MV2.set(0, height, -0.035875).multiplyScalar(MS_K).applyQuaternion(d.fanQ).add(MV1);
+    if (draw) MV2.x += 0.029 * MS_K * smooth(1.39, 1.54, pt) * (1 - smooth(1.607, 1.726, pt));
+    if (d.ph === 'joker') MV2.y += 0.135 * MS_K * smooth(1.187, 1.30, pt);
+    CD.fan(MV2, d.fanQ, { radius: radius, spread: SG.lerp(0.016, 0.236, spread), push: MS_K * SG.lerp(0.002135, MS_FAN_GAP, out), gripScale: draw ? smooth(0.79, 1.276, pt) : 1 });
   }
   /* 牌飛到鏡頭前（畫面左側三分之一），翻面給玩家看 */
   function msRevealAt(sh, P, Q) {
     cam.getWorldDirection(MV1); MV2.crossVectors(MV1, cam.up).normalize(); MV3.crossVectors(MV2, MV1).normalize();
-    P.copy(cam.position).addScaledVector(MV1, 1.5).addScaledVector(MV2, -0.46).addScaledVector(MV3, 0.04);
+    P.copy(cam.position).addScaledVector(MV1, 1.5 * MS_K).addScaledVector(MV2, -0.46 * MS_K).addScaledVector(MV3, 0.04 * MS_K);
     MO.position.copy(P); MO.lookAt(cam.position); Q.copy(MO.quaternion);
   }
   function msPointer(sh, x, y, down) {
@@ -2936,41 +3024,54 @@
     sh.paid += a; sh.shown = sh.paid; sh.bumpT = sh.t; d.total += sh.bet * a;
     d.pop = { text: 'x' + c.rank, win: Math.round(sh.bet * a), t: sh.t, big: c.rank >= 11 };
     anchor(sh.m, 'bagMouth', MV1);
-    fx.coins(MV1.x, MV1.y + 0.2, MV1.z, c.rank >= 11 ? 26 : 14, 0, { sp: 1.1, vy: [3, 6] });
+    fx.coins(MV1.x, MV1.y + 0.2 * MS_K, MV1.z, c.rank >= 11 ? 26 : 14, 0, { sp: 1.1, vy: [3, 6] });
     fx.burst(P.x, P.y, P.z, c.rank >= 11 ? 20 : 12, 1.2, 4, 0.5, 0.05, [3.0, 2.0, 0.7], 3, 0.03, 1);
     S.flash(1.0, 0.85, 0.5, c.rank >= 11 ? 0.16 : 0.08);
     sfx.play('res.coin', { x: P.x, y: P.y, z: P.z }); sfx.play(c.rank >= 11 ? 'coins.l' : 'coins.m', { x: MV1.x, y: MV1.y, z: MV1.z, gain: 0.8 });
   }
 
   /* ---------- 運鏡（機位都以頸枷為準） ---------- */
+  // 鏡位與注視點相對於同一個世界錨點，避免把舞台中心或場上的拖行位移也放大。
+  function msShot(origin, dx, dy, dz, tx, ty, tz) {
+    CV.set(dx, dy, dz).multiplyScalar(MS_K).add(origin);
+    CT.set(tx, ty, tz).multiplyScalar(MS_K).add(origin);
+  }
   function miserCam(sh, dt) {
     var d = sh.data, t = sh.t, ph = d.ph, pt = t - d.t0, s = d.s, B = d.B, L = msA(sh, 'lunette', MV3), c = cineInit(sh, B), om = 2.6, fov = 42, hand = 0.5, k;
     if (sh.epi) {
       if (t >= d.fin + MS.OUT - 0.1) { camOccluders(sh, c.p, c.q, false); sh.camShot = null; d.camDone = true; return; }
-      if (t < d.fin + 1.5) { CV.set(MS_CX - s * 2.4, 5.6, MS_CZ + 11.5); CT.set(MS_CX, 1.8, MS_CZ); om = 1.5; fov = 46; }
+      if (t < d.fin + 1.5) { msShot(MV2.set(MS_CX, 0, MS_CZ), -s * 2.4, 5.6, 11.5, 0, 1.8, 0); om = 1.5; fov = 46; }
       else { CV.copy(cam.base.position); cam.base.getWorldDirection(CA); CT.copy(CV).addScaledVector(CA, 20); om = 2.6; fov = 40; hand = 0; }
     } else if (ph === 'fall') {
       MV1.subVectors(cam.home.pos, B); MV1.y = 0; MV1.normalize();
-      CV.copy(B).addScaledVector(MV1, 5.2); CV.x += s * 1.6; CV.y = 2.0; CT.set(B.x, 0.9, B.z); om = 2.4;
+      msShot(B, MV1.x * 5.2 + s * 1.6, 2.0, MV1.z * 5.2, 0, 0.9, 0); om = 2.4;
     } else if (ph === 'drag') {
       var px = -d.dir.z, pz = d.dir.x; if (pz < 0) { px = -px; pz = -pz; }     // 站在靠巫師的那一側
-      // 鏡頭在拖行方向的前方斜側、往後退著拍：牠頭朝鏡頭被拖過來，鍊子從畫面前景往牠身上繃，巨大的錢袋拖在後面（不會擋在鏡頭前）
+      // 鏡頭在拖行方向的前方斜側、往後退著拍：牠頭朝鏡頭被拖過來，兩條鍊子隨手腕拖曳，巨大的錢袋拖在後面（不會擋在鏡頭前）
       anchor(sh.m, 'chest', MV1);                                // 看上半身（原點在腳邊，身體往前躺了快兩公尺）；拖得快，彈簧要硬一點才不會落後
-      CV.set(MV1.x + d.dir.x * 7.5 + px * 4.0, 3.4, MV1.z + d.dir.z * 7.5 + pz * 4.0); CT.set(MV1.x + d.dir.x * 0.6, 0.7, MV1.z + d.dir.z * 0.6); om = 5.0; fov = 40;
-    } else if (ph === 'summon') {
-      k = smooth(0, MS.SUM, pt);
-      CV.set(MS_CX - s * (6.2 - 1.4 * k), 1.8 + 2.6 * k, MS_CZ + 10.0 - 0.8 * k); CT.set(MS_CX, 0.9 + 1.5 * k, MS_CZ + 1.6 - 1.2 * k); om = 1.8; fov = 48;
-    } else if (ph === 'link' || ph === 'yank') {
-      CV.set(MS_CX + s * 4.6, 2.3, MS_CZ + 8.2); CT.set(MS_CX, 1.1, MS_CZ + 1.6); om = 2.2; fov = 44;
+      msShot(MV1.setY(0), d.dir.x * 7.5 + px * 4.0, 3.4, d.dir.z * 7.5 + pz * 4.0, d.dir.x * 0.6, 0.7, d.dir.z * 0.6); om = 5.0; fov = 40;
+    } else if (ph === 'summon' || ph === 'link') {
+      k = smooth(0, MS.SUM, ph === 'link' ? MS.SUM : pt);
+      msShot(MV2.set(MS_CX, 0, MS_CZ), s * (7.4 - 0.8 * k), 2.7 + 1.5 * k, 4.1 - k, 0, 1.04 + 0.95 * k, -2.45 + 0.83 * k); om = 3.8; fov = 52;
+    } else if (ph === 'yank') {
+      k = smooth(0.14, MS.YANK, pt);
+      msShot(MV2.set(L.x, 0, L.z), s * (5.5 - 2.86 * k), 2.4, 3.3 + 0.87 * k, 0, 1.6, -2.45 + 2.45 * k); om = 6.5; fov = 38;
     } else if (ph === 'lock') {
-      CV.set(L.x + s * 3.4, L.y + 0.9, L.z + 3.9); CT.set(L.x, L.y + 0.6, L.z + 0.3); om = 2.2; fov = 46;
-    } else if (ph === 'draw' || ph === 'pick' || ph === 'show' || ph === 'tug' || (ph === 'joker' && pt < MS.FLIP + 0.7)) {
-      CV.set(L.x - s * 0.35, L.y + 0.12, L.z + 2.5); CT.set(L.x, L.y - 0.1, L.z + 0.35);
-      om = ph === 'draw' ? 1.3 : 2.4; fov = ph === 'tug' ? 27 : 30; hand = 0.25;
+      msShot(L, 3.43, 1.72, 1.68, 0.16, 0.1, 0);
+      om = 4.7; fov = 36;
+    } else if (ph === 'draw' || ph === 'pick' || ph === 'show' || ph === 'tug' || (ph === 'joker' && pt < MS.FLIP + 0.65)) {
+      // 從錢袋側上方看右手取牌，再繞到正面。抽牌時維持取景，讓五張牌的可點區穩定。
+      k = ph === 'draw' ? smooth(0.86, 2.02, pt) : 1;
+      var az = SG.lerp(1.37, -0.08, k), radius = SG.lerp(3.08, 2.59, k);
+      msShot(L, Math.sin(az) * radius, SG.lerp(2.68, 0.06, k), Math.cos(az) * radius,
+        0.25 * (1 - k), SG.lerp(0.4, -0.205, k), SG.lerp(-0.18, 0.39, k));
+      om = ph === 'draw' ? 9 : 5; fov = ph === 'tug' ? 28 : 36 - 6 * k; hand = 0.08;
     } else if (ph === 'joker') {
-      CV.set(L.x + s * 1.0, L.y + 0.9, L.z + 4.4); CT.set(L.x, L.y - 0.5, L.z + 0.6); om = 2.4;
+      msShot(L, s, 0.9, 4.4, 0, -0.5, 0.6); om = 4.1;
+    } else if (ph === 'aim' || ph === 'drop') {
+      msShot(L, s * 1.92, 1.1 - MS.DECK - MS.NECK, 6.4, 0, 0.84, 0.3); om = 5.1; fov = 48;
     } else {
-      CV.set(MS_CX + s * 3.8, 1.0, MS_CZ + 6.4); CT.set(MS_CX, L.y + 1.1, MS_CZ + 0.3); om = 2.6; fov = 50;
+      msShot(L, -s * 1.24, 0.2, 4.85, 0, -0.39, 0.43); om = 5; fov = 31;
     }
     cineStep(sh, dt, om, fov, false, hand);
   }
@@ -2979,12 +3080,12 @@
   function miserLight(sh, dt) {
     var env = SG.env, Lt = env.spellLight, d = sh.data, want;
     if (!Lt) return;
-    if (!env.spellHold) { env.spellHold = true; d.lk = 0; Lt.distance = 9; Lt.color.setRGB(1.0, 0.78, 0.55); }
+    if (!env.spellHold) { env.spellHold = true; d.lk = 0; Lt.distance = 9 * MS_K; Lt.color.setRGB(1.0, 0.78, 0.55); }
     want = d.fin !== undefined || d.ph === 'fall' || d.ph === 'drag' ? 0 : 1;
     d.lk = kit.damp(d.lk, want, 2.5, dt);
     msA(sh, 'lunette', MV1);
-    Lt.position.set(MV1.x - d.s * 0.9, MV1.y + 1.1, MV1.z + 1.9);
-    Lt.intensity = d.lk * 30;
+    Lt.position.set(-d.s * 0.9, 1.1, 1.9).multiplyScalar(MS_K).add(MV1);
+    Lt.intensity = d.lk * 30 * MS_K * MS_K;
   }
 
   /* ---------- 2D 介面：抽牌提示＋倒數讀條、獎金、每張牌的倍數與贏分、累計贏分 ---------- */
@@ -3042,21 +3143,18 @@
       d.s = m.x >= MS_CX ? 1 : -1;                             // 這一場的左右（鏡頭站哪一側）：看牠在哪一側被擊倒
       d.plan = miserPlan(sh.T);
       d.once = {}; d.hideAll = []; d.pick = 0; d.total = 0; d.pop = null; d.hov = -1;
-      d.deckY = 0.6; d.Lf = new THREE.Vector3(MS_CX, 0.6 + MS.NECK, MS_CZ + 0.3);
-      d.B = new THREE.Vector3(m.x, 0, m.z); d.B0 = d.B.clone(); d.Y0 = new THREE.Vector3(); d.R = new THREE.Vector3();
-      d.E = new THREE.Vector3(MS_CX, 0, MS_CZ + 2.7);           // 拖到處刑台正前方
+      d.size = m.size; d.deckY = MS.DECK * MS_K; d.Lf = new THREE.Vector3(MS_CX, d.deckY + MS.NECK * MS_K, MS_CZ);
+      d.B = new THREE.Vector3(m.x, 0, m.z); d.B0 = d.B.clone();
+      d.E = new THREE.Vector3(MS_CX, 0, MS_CZ - (2.27 + 0.184) * MS.SIZE);  // 正對頸枷，停在台後
       d.dir = new THREE.Vector3().subVectors(d.E, d.B); d.dir.y = 0; d.dist = d.dir.length();
       if (d.dist < 0.01) d.dir.set(0, 0, 1); else d.dir.divideScalar(d.dist);
       d.dragD = SG.clamp(d.dist / 4.2, 1.3, 3.4);
-      d.yaw0 = m.yaw; d.yawD = Math.atan2(d.dir.x, d.dir.z); d.yaw = m.yaw;      // 拖行：頭朝前（雙手被鍊子往前扯過頭）
-      d.tq = [new THREE.Vector3(), new THREE.Vector3()]; d.ring = [new THREE.Vector3(), new THREE.Vector3()];
+      d.yaw0 = m.yaw; d.yawD = Math.atan2(d.dir.x, d.dir.z); d.yaw = m.yaw;      // 拖行：頭朝前（雙手被念力往前扯過頭）
       d.revP = new THREE.Vector3(); d.revQ = new THREE.Quaternion(); d.fanQ = new THREE.Quaternion();
-      d.K = { drag: 0, kneel: 0, reach: 0, hold: 0, push: 0, tug: 0, slump: 0, flinch: 0, struggle: 0, grin: 0, sneer: 0, plead: 0, shock: 0 };
-      d.exe = m.data.exe = { drag: 0, kneel: 0, reach: 0, hold: 0, push: 0, tug: 0, slump: 0, flinch: 0, struggle: 0,
-        face: { grin: 0, sneer: 0, plead: 0, shock: 0 }, look: new THREE.Vector3(), chainTo: [new THREE.Vector3(), new THREE.Vector3()], chainK: [0, 0], headOff: false, floorY: 0 };
+      d.exe = m.data.exe = { phase: 'fall', pt: 0, clip: 7, clipTime: 0, headOff: false, floorY: 0 };
       m.data.flight = { x: m.x, y: 0, z: m.z, yaw: m.yaw, pitch: 0, roll: 0 };
       if (SC) {
-        SC.begin({ x: MS_CX, z: MS_CZ, yaw: 0, neckH: MS.NECK });
+        SC.begin({ x: MS_CX, z: MS_CZ, yaw: 0, neckH: MS.NECK, scale: MS_K });
         var dy = msDeckY(sh); d.deckY = dy;
       }
       msGo(d, 'fall', 0);
@@ -3065,7 +3163,7 @@
       msHide(sh);
       S.flash(1.0, 0.8, 0.45, 0.3);
       G.shake = Math.max(G.shake, 0.9);
-      sfx.play('miser.gasp', { x: m.x, y: 1.4, z: m.z }); sfx.play('miser.chain', { x: m.x, y: 0.8, z: m.z }); sfx.duck(-8, 2);
+      sfx.play('miser.gasp', { x: m.x, y: 1.4 * MS_K, z: m.z }); sfx.play('miser.chain', { x: m.x, y: 0.8 * MS_K, z: m.z }); sfx.duck(-8, 2);
     },
     cleanup: function (sh) {
       var d = sh.data, m = sh.m, G = SG.game, SC = msSC(), CD = msCD();
@@ -3078,98 +3176,51 @@
       if (m.id === d.mid || m.show === sh) { m.data.exe = null; m.data.flight = null; }
     },
     update: function (sh, dt) {
-      var m = sh.m, d = sh.data, G = SG.game, t = sh.t, E = d.exe, K = d.K, SC = msSC(), CD = msCD(), fx = SG.fx, ph = d.ph, pt = t - d.t0, k, i, sp;
+      var m = sh.m, d = sh.data, G = SG.game, t = sh.t, E = d.exe, SC = msSC(), CD = msCD(), fx = SG.fx, ph = d.ph, pt = t - d.t0, k, i, sp;
       G.fieldK = kit.damp(G.fieldK, 0.1, 4, dt);
       msHide(sh);
       if (!sh.epi) { m.act = 1; m.actT = 0; }                  // 停在路徑上（位置由 flight 接管）
       if (sh.epi) {
         // ---- 落幕：人頭落地、身體化成灰；處刑台崩解；鏡頭搖臂升起，回到平常視角，接著總結面板滾分 ----
+        E.pt = E.clipTime = Math.min(MS.BURN, t - d.fin);
         if (!d.col && t >= d.fin + 0.6) { d.col = true; if (SC) SC.dissolve(2.4); if (CD) CD.dissolve(1.0); }
         miserCam(sh, dt); miserLight(sh, dt);
         if (!d.summed && t >= d.fin + MS.OUT - 0.6) { d.summed = true; S.summary(SHOWS.miser.title, sh.T, sh.bet * sh.T); }
         return t >= d.fin + MS.OUT;
       }
-      for (k in K) K[k] = 0;
-      K.kneel = d.ph === 'fall' || d.ph === 'drag' || d.ph === 'summon' || d.ph === 'link' ? 0 : 1;
       if (ph === 'fall') {
-        // ---- 倒地：鍊子自己繃緊，把牠扯倒、轉向中央 ----
-        K.drag = smooth(0.1, MS.FALL, pt); K.shock = 1; K.struggle = 0.6;
-        d.yaw = msLerpA(d.yaw0, d.yawD, smooth(0, MS.FALL, pt));
-        for (i = 0; i < 2; i++) { msTether(sh, i, E.chainTo[i]); E.chainK[i] = smooth(0, 0.6, pt); }
-        if (pt >= MS.FALL) { msGo(d, 'drag', t); sfx.hold(sh, 'drag', 'miser.drag', { x: d.B.x, y: 0.3, z: d.B.z, fade: 0.2 }); }
+        if (pt >= MS.FALL) { msGo(d, 'drag', t); sfx.hold(sh, 'drag', 'miser.drag', { x: d.B.x, y: 0.3 * MS_K, z: d.B.z, fade: 0.2 }); }
       } else if (ph === 'drag') {
         // ---- 拖行：仰躺著被拖到中庭正中央；身後揚起塵土、鍊子擦出火星 ----
         k = Math.min(1, pt / d.dragD); sp = 6 * k * (1 - k);
-        d.B.copy(d.B0).lerp(d.E, k * k * (3 - 2 * k));
-        K.drag = 1; K.struggle = 0.8; K.shock = 0.4; K.plead = 0.6;
-        for (i = 0; i < 2; i++) { msTether(sh, i, E.chainTo[i]); E.chainK[i] = 1; }
-        if (rnd() < dt * 30 * sp) fx.smoke(d.B.x - d.dir.x * 0.7, 0.12, d.B.z - d.dir.z * 0.7, 1, 0.5, 0.7, [0.13, 0.12, 0.1], 0.35, 0.5, 1.1);
-        if (rnd() < dt * 40 * sp) fx.burst(d.B.x + d.dir.x * 0.6, 0.08, d.B.z + d.dir.z * 0.6, 3, 1.5, 4, 0.3, 0.035, [3.0, 1.7, 0.5], 9, 0.04, 0.6);
-        if (d.snd && d.snd.drag) d.snd.drag.set({ x: d.B.x, y: 0.3, z: d.B.z, gain: 0.5 + 0.5 * Math.min(1, sp) });
+        if (rnd() < dt * 30 * sp) fx.smoke(d.B.x - d.dir.x * 0.7 * MS_K, 0.12, d.B.z - d.dir.z * 0.7 * MS_K, 1, 0.5, 0.7, [0.13, 0.12, 0.1], 0.35, 0.5, 1.1);
+        if (rnd() < dt * 40 * sp) fx.burst(d.B.x + d.dir.x * 0.6 * MS_K, 0.08, d.B.z + d.dir.z * 0.6 * MS_K, 3, 1.5, 4, 0.3, 0.035, [3.0, 1.7, 0.5], 9, 0.04, 0.6);
+        if (d.snd && d.snd.drag) d.snd.drag.set({ x: d.B.x, y: 0.3 * MS_K, z: d.B.z, gain: 0.5 + 0.5 * Math.min(1, sp) });
         if (k >= 1) {
           msGo(d, 'summon', t); sfx.drop(sh, 'drag', 0.4);
           if (SC) SC.summon(MS.SUM);
-          sfx.play('scaffold.rise', { x: MS_CX, y: 1, z: MS_CZ }); sfx.duck(-6, MS.SUM);
+          sfx.play('scaffold.rise', { x: MS_CX, y: MS_K, z: MS_CZ }); sfx.duck(-6, MS.SUM);
         }
       } else if (ph === 'summon') {
-        // ---- 處刑台從地底升起、拼起來；牠躺在台前掙扎，看著它長出來 ----
-        K.drag = 1; K.struggle = 0.45 + 0.3 * Math.sin(t * 7); K.shock = 0.7;
-        msA(sh, 'top', E.look);
-        k = smooth(0.4, MS.SUM, pt);
-        for (i = 0; i < 2; i++) { msTether(sh, i, MV1); msA(sh, i ? 'ringR' : 'ringL', MV2); E.chainTo[i].copy(MV1).lerp(MV2, 0.25 * k); E.chainK[i] = 1; }
-        if (pt >= MS.SUM) { msGo(d, 'link', t); for (i = 0; i < 2; i++) d.tq[i].copy(E.chainTo[i]); }
+        if (pt >= MS.SUM) msGo(d, 'link', t);
       } else if (ph === 'link') {
-        // ---- 鍊子飛過去，扣在台上的鐵環 ----
-        K.drag = 1; K.struggle = 0.7; K.shock = 0.8;
-        k = smooth(0, MS.LINK, pt);
-        for (i = 0; i < 2; i++) {
-          msA(sh, i ? 'ringR' : 'ringL', d.ring[i]);
-          E.chainTo[i].copy(d.tq[i]).lerp(d.ring[i], k); E.chainTo[i].y += Math.sin(Math.PI * k) * 0.8; E.chainK[i] = 1;
-        }
-        if (pt >= MS.LINK - 0.12 && msOnce(d, 'linkS')) sfx.play('miser.chain', { x: MS_CX, y: d.deckY, z: MS_CZ + 0.6 });     // 音檔的鏗一聲在 0.12 秒處：提早放，跟扣上的那一下對齊
-        if (pt >= MS.LINK && msOnce(d, 'link')) {
-          for (i = 0; i < 2; i++) fx.burst(d.ring[i].x, d.ring[i].y, d.ring[i].z, 12, 1.5, 5, 0.4, 0.05, [3.0, 1.8, 0.6], 8, 0.03, 1);
-          G.shake = Math.max(G.shake, 0.4);
-        }
-        if (pt >= MS.LINK + 0.25) { msGo(d, 'yank', t); d.Y0.copy(d.B); d.yawY = d.yaw; }
+        // 第 10 段沿用原有的進台位移，兩條鍊子仍然自由擺動。
+        if (pt >= 26 / 30) msGo(d, 'yank', t);
       } else if (ph === 'yank') {
-        // ---- 鍊子收緊，把牠拽上台、跪下，脖子卡進頸枷 ----
-        k = smooth(0, MS.YANK, pt);
-        K.drag = 1 - k; K.kneel = k; K.struggle = 1; K.shock = 0.8;
-        for (i = 0; i < 2; i++) { msA(sh, i ? 'ringR' : 'ringL', E.chainTo[i]); E.chainK[i] = 1; }
-        msNeckRoot(sh, d.R);
-        d.B.copy(d.Y0).lerp(d.R, k); d.B.y += Math.sin(Math.PI * k) * 0.6;
-        d.yaw = msLerpA(d.yawY, 0, k);
-        if (pt >= MS.YANK + 0.15) { msGo(d, 'lock', t); if (SC) SC.lock(MS.LOCK); }
-      } else {
-        // 跪在台上之後：脖子一直卡在頸枷裡（姿勢變了，原點跟著修正）
-        for (i = 0; i < 2; i++) { msA(sh, i ? 'ringR' : 'ringL', E.chainTo[i]); E.chainK[i] = 1; }
-        if (!E.headOff) { msNeckRoot(sh, d.R); d.B.x = kit.damp(d.B.x, d.R.x, 12, dt); d.B.y = kit.damp(d.B.y, d.R.y, 12, dt); d.B.z = kit.damp(d.B.z, d.R.z, 12, dt); }
-        d.yaw = 0;
-        E.look.copy(cam.position);
-      }
-      if (ph === 'lock') {
-        // ---- 頸枷落鎖 ----
-        K.struggle = 1 - smooth(MS.LOCK, MS.LOCK + 0.5, pt); K.shock = 1;
+        if (pt >= MS.YANK) { msGo(d, 'lock', t); if (SC) SC.lock(MS.LOCK); }
+      } else if (ph === 'lock') {
         if (pt >= MS.LOCK && msOnce(d, 'lock')) {
-          msA(sh, 'lunette', MV1); fx.burst(MV1.x, MV1.y + 0.2, MV1.z, 10, 1, 3, 0.4, 0.04, [2.4, 1.6, 0.6], 6, 0.03, 1);
+          msA(sh, 'lunette', MV1); fx.burst(MV1.x, MV1.y + 0.2 * MS_K, MV1.z, 10, 1, 3, 0.4, 0.04, [2.4, 1.6, 0.6], 6, 0.03, 1);
           sfx.play('scaffold.lock', { x: MV1.x, y: MV1.y, z: MV1.z }); G.shake = Math.max(G.shake, 0.5);
         }
-        if (pt >= MS.LOCK + 0.7) msGo(d, 'draw', t);
+        if (pt >= 35 / 30) msGo(d, 'draw', t);
       } else if (ph === 'draw') {
         // ---- 冷笑一聲，手伸到背後的錢袋裡抽出五張牌，在臉前攤開 ----
-        K.grin = smooth(0, 0.5, pt); K.reach = smooth(0.1, 0.5, pt) * (1 - smooth(0.95, 1.4, pt)); K.hold = smooth(1.0, 1.6, pt);
-        if (pt >= 0.8 && msOnce(d, 'deal')) {
-          anchor(m, 'bagMouth', MV1);
-          if (CD) CD.deal(5, { from: MV1, size: MS.CARDH });
-          d.cardsOn = true; sfx.play('card.draw', { x: MV1.x, y: MV1.y, z: MV1.z });
-        }
-        if (pt >= 1.45 && msOnce(d, 'fan')) sfx.play('card.fan', { x: d.B.x, y: 1.4, z: d.B.z + 0.5 });
-        if (pt >= 1.9 && msOnce(d, 'laugh')) sfx.play('miser.laugh', { x: d.B.x, y: 1.6, z: d.B.z });
+        if (pt >= 1.486 && msOnce(d, 'fan')) sfx.play('card.fan', { x: d.B.x, y: 1.4 * MS_K, z: d.B.z + 0.5 * MS_K });
+        if (pt >= 1.9 && msOnce(d, 'laugh')) sfx.play('miser.laugh', { x: d.B.x, y: 1.6 * MS_K, z: d.B.z });
         if (pt >= MS.DRAW) { msGo(d, 'pick', t); d.gameT = d.gameT || t; }
       } else if (ph === 'pick') {
         // ---- 等玩家抽：牌往前遞、對著鏡頭得意地笑；指標停在哪張，哪張就抽出來一點 ----
-        K.hold = 1; K.push = 0.35 + 0.15 * Math.sin(t * 2.2); K.grin = 0.85;
         if (!G.pick) G.pick = function (x, y, down) { return msPointer(sh, x, y, down); };
         d.lim = G.auto ? MS.AUTO : MS.WAIT; d.left = d.lim - pt;
         if (d.choice === undefined && d.left <= 0) { var hand = CD ? CD.inHand() : [0]; d.choice = hand[Math.floor(rnd() * hand.length)]; }
@@ -3185,48 +3236,42 @@
         }
       } else if (ph === 'show') {
         // ---- 數字牌：翻開、付錢；牠心疼得齜牙咧嘴 ----
-        K.hold = 1; K.grin = 1 - smooth(0.3, 0.7, pt); K.sneer = smooth(0.5, 0.9, pt) * (1 - smooth(MS.FLIP + MS.READ - 0.3, MS.FLIP + MS.READ, pt)); K.plead = 0.3 * K.sneer;
         if (pt >= MS.FLIP * 0.45 && msOnce(d, 'flip' + d.pick)) sfx.play('card.flip', { x: d.revP.x, y: d.revP.y, z: d.revP.z });
         if (pt >= MS.FLIP && msOnce(d, 'win' + d.pick)) miserWin(sh, d.plan.cards[d.pick]);
         if (pt >= MS.FLIP + MS.READ) { if (CD) CD.discard(d.card); d.pick++; msGo(d, 'pick', t); }
       } else if (ph === 'tug') {
         // ---- 鬼牌：牠捨不得給——拉回去、又被抽出來、再拉回去，最後才鬆手 ----
-        K.hold = 1; K.tug = 1 - smooth(1.25, 1.45, pt); K.plead = 1;
         var q = pt < 0.3 ? 0.55 * smooth(0, 0.3, pt) : pt < 0.65 ? 0.55 - 0.4 * smooth(0.3, 0.65, pt) : pt < 0.95 ? 0.15 + 0.55 * smooth(0.65, 0.95, pt) : pt < 1.3 ? 0.7 - 0.5 * smooth(0.95, 1.3, pt) : 0.2 + 0.8 * smooth(1.3, 1.6, pt);
-        if (CD) CD.tug(d.card, q);
-        if (pt >= 0.05 && msOnce(d, 'no')) sfx.play('miser.no', { x: d.B.x, y: 1.6, z: d.B.z });
-        if (pt >= 0.62 && msOnce(d, 'tug1')) sfx.play('card.pick', { x: d.B.x, y: 1.4, z: d.B.z + 0.5, gain: 0.7 });
+        if (CD) CD.tug(d.card, 0.37 * q);
+        if (pt >= 0.05 && msOnce(d, 'no')) sfx.play('miser.no', { x: d.B.x, y: 1.6 * MS_K, z: d.B.z });
+        if (pt >= 0.62 && msOnce(d, 'tug1')) sfx.play('card.pick', { x: d.B.x, y: 1.4 * MS_K, z: d.B.z + 0.5 * MS_K, gain: 0.7 });
         if (pt >= MS.TUG) {
           msGo(d, 'joker', t); msRevealAt(sh, d.revP, d.revQ);
           if (CD) { CD.take(d.card); CD.reveal(d.card, 'joker', d.revP, d.revQ, MS.FLIP); }
         }
       } else if (ph === 'joker') {
         // ---- 翻開是鬼牌：臉一垮，手上剩下的牌散落一地 ----
-        K.hold = pt < MS.FLIP + 0.7 ? 1 : 0; K.slump = smooth(MS.FLIP + 0.6, MS.FLIP + 1.1, pt); K.plead = 0.6; K.shock = smooth(MS.FLIP - 0.1, MS.FLIP + 0.1, pt);
         if (pt >= MS.FLIP * 0.45 && msOnce(d, 'jflip')) sfx.play('card.flip', { x: d.revP.x, y: d.revP.y, z: d.revP.z });
         if (pt >= MS.FLIP && msOnce(d, 'jok')) {
           d.jokerT = t; S.flash(0.55, 0.3, 1.0, 0.25); fx.hitFlash(1.2);
           SG.env.hitLight.position.copy(d.revP); SG.env.hitLight.color.setRGB(0.6, 0.35, 1.0);
           fx.burst(d.revP.x, d.revP.y, d.revP.z, 18, 1, 4, 0.6, 0.05, [1.4, 0.6, 2.8], 2, 0.03, 0.5);
-          sfx.play('miser.gasp', { x: d.B.x, y: 1.6, z: d.B.z }); sfx.duck(-6, 1.5);
+          sfx.play('miser.gasp', { x: d.B.x, y: 1.6 * MS_K, z: d.B.z }); sfx.duck(-6, 1.5);
         }
         if (pt >= MS.FLIP + 0.7 && msOnce(d, 'scatter')) {
-          if (CD && CD.inHand().length) { CD.scatter(msDeckY(sh)); sfx.play('card.scatter', { x: d.B.x, y: 1.2, z: d.B.z + 0.5 }); }
+          if (CD && CD.inHand().length) { CD.scatter(msDeckY(sh), 1.67 * MS_K); sfx.play('card.scatter', { x: d.B.x, y: 1.2 * MS_K, z: d.B.z + 0.5 * MS_K }); }
           if (CD) CD.discard(d.card);
         }
         if (pt >= MS.FLIP + 0.7 + MS.SCAT) msGo(d, 'aim', t);
       } else if (ph === 'aim') {
         // ---- 抬頭看刀：拉開成低角度全景，刀在畫面上方 ----
-        K.slump = 1; K.flinch = smooth(0.4, 1.0, pt); K.shock = 1;
-        msA(sh, 'blade', E.look);
         if (pt >= MS.AIM) {
           d.impT = t + (SC ? SC.drop() : 0.35); msGo(d, 'drop', t);
           msA(sh, 'top', MV1); sfx.play('blade.drop', { x: MV1.x, y: MV1.y, z: MV1.z });
         }
       } else if (ph === 'drop') {
-        K.slump = 1; K.flinch = 1; K.shock = 1;
-        if (t >= d.impT) {
-          // ---- 刀落下：人頭落地（斷口只有灰燼與餘燼，沒有血）；錢袋炸開，金幣噴一地 ----
+        if (SC ? SC.impacted : t >= d.impT) {
+          // ---- 刀落下：人頭落地；錢袋炸開，金幣噴一地 ----
           msA(sh, 'lunette', MV1); msA(sh, 'basket', MV2);
           E.headOff = true; E.floorY = MV2.y;
           sfx.play('blade.chop', { x: MV1.x, y: MV1.y, z: MV1.z }); sfx.play('boom', { x: MV1.x, y: MV1.y, z: MV1.z, gain: 0.6 });
@@ -3237,26 +3282,20 @@
           msGo(d, 'after', t);
         }
       } else if (ph === 'after') {
-        K.slump = 1;
         if (pt >= MS.HOLD) {
           // ---- 停一下，結清（正常是 0）、照一般的擊殺化成灰；表演繼續把落幕演完 ----
-          d.fin = t; sh.epi = true; d.mid = m.id;
+          d.fin = t; sh.epi = true; d.mid = m.id; msGo(d, 'ash', t);
           sh.grade = [1.0, 0.95, 0.9, 0.2];
           finish(sh); m.dieDur = MS.BURN;
         }
       }
-      // 姿勢：目標值平滑地追過去（表情快一點）
-      E.drag = kit.damp(E.drag, K.drag, 6, dt); E.kneel = kit.damp(E.kneel, K.kneel, 6, dt); E.reach = kit.damp(E.reach, K.reach, 7, dt);
-      E.hold = kit.damp(E.hold, K.hold, 7, dt); E.push = kit.damp(E.push, K.push, 6, dt); E.tug = kit.damp(E.tug, K.tug, 10, dt);
-      E.slump = kit.damp(E.slump, K.slump, 4, dt); E.flinch = kit.damp(E.flinch, K.flinch, 8, dt); E.struggle = kit.damp(E.struggle, K.struggle, 6, dt);
-      E.face.grin = kit.damp(E.face.grin, K.grin, 8, dt); E.face.sneer = kit.damp(E.face.sneer, K.sneer, 8, dt);
-      E.face.plead = kit.damp(E.face.plead, K.plead, 8, dt); E.face.shock = kit.damp(E.face.shock, K.shock, 12, dt);
-      var fl = m.data.flight; fl.x = d.B.x; fl.y = d.B.y; fl.z = d.B.z; fl.yaw = d.yaw;
-      if (CD && d.cardsOn && !d.once.scatter) {                  // 牌跟著雙手：扇心在 fan 定位點，牌背朝鏡頭
-        anchor(m, 'fan', MV1); MO.position.copy(MV1); MO.lookAt(cam.position); d.fanQ.copy(MO.quaternion);
-        MV2.set(0, 0.34 * MS.CARDH / 0.42, 0).applyQuaternion(d.fanQ).add(MV1);      // 傳扇心：握點 = 扇心往下一個半徑 = 雙手
-        CD.fan(MV2, d.fanQ);
+      msSample(sh);
+      if (d.ph === 'draw' && E.pt >= 0.8 && msOnce(d, 'deal')) {
+        anchor(m, 'drawSocket', MV1);
+        if (CD) CD.deal(5, { from: MV1, size: MS.CARDH, motionScale: MS_K });
+        d.cardsOn = true; sfx.play('card.draw', { x: MV1.x, y: MV1.y, z: MV1.z });
       }
+      if (CD && d.cardsOn && !d.once.scatter) msFan(sh, CD);
       miserCam(sh, dt); miserLight(sh, dt);
       return false;
     }

@@ -18,7 +18,8 @@
  *         行程 = min(2.5, 3.92 - 撞擊時的刀口高度)（neckH ≤ 1.03 時都是 2.5）
  *
  *   SG.scaffold.init()                      建模型與貼圖並預熱（著色器、陰影、貼圖上傳；開場時呼叫一次最好）
- *   SG.scaffold.begin({ x, z, yaw, neckH }) 準備一場：位置、朝向（0 = 正面朝 +z）、頸枷中心離台面多高（預設 0.85）。藏在地底，等 summon
+ *   SG.scaffold.begin({ x, z, yaw, neckH, scale }) 準備一場：位置、朝向（0 = 正面朝 +z）、頸枷在台體局部的高度（預設 0.85）、整台縮放倍率（預設 1）。藏在地底，等 summon
+ *   SG.scaffold.openGate(open, fold)        拽上台時暫時移開上下枷板，兩參數為 0~1 的打開、收窄程度
  *   SG.scaffold.summon(dur)                 召喚（預設 3.6 秒），結束時 phase = 'built'、ready = true
  *   SG.scaffold.lock(dur)                   頸枷上片滑下來鎖住（預設 0.45 秒），結束時 phase = 'locked'、locked = true
  *   SG.scaffold.drop()                      放刀：等加速落下，回傳幾秒後撞擊（約 0.36 秒）。撞擊的那一幀：impacted = true、impactT 從 0 開始計時，
@@ -860,17 +861,19 @@ void main(){
   };
 
   /* ==================================================================== 狀態 */
-  var S = { t: 0, pt: 0, T: 1, x: 0, z: -6.5, yaw: 0, nhA: NHA0, eImp: 0, eUp: 0, e: 0, ev: 0, g: 40, lun: 1, lunT: 0, rune: 0, runeA: 0, runeK: 0, flick: 1, cr: [0, 0, 0], crC: 0,
+  var S = { t: 0, pt: 0, T: 1, x: 0, z: -6.5, yaw: 0, scale: 1, nhA: NHA0, eImp: 0, eUp: 0, e: 0, ev: 0, g: 40, lun: 1, lunT: 0, rune: 0, runeA: 0, runeK: 0, flick: 1, cr: [0, 0, 0], crC: 0,
     chainK: 0, chainTot: 0, la0: 0, chainOff: 0, dustT: 0, emb: 0, impT: -1, bounce: 0, lastTime: -1, mote: 0, dis: null, shook: 0 };
   var A = D.anchors = { lunette: new THREE.Vector3(), kneel: new THREE.Vector3(), ringL: new THREE.Vector3(), ringR: new THREE.Vector3(), blade: new THREE.Vector3(), top: new THREE.Vector3(), basket: new THREE.Vector3(), deckY: DH };
   var ARC = [0.75, 0.45, 2.4], GOLD = [2.4, 1.25, 0.32], SPK = [3.0, 1.6, 0.45], EMB = [2.6, 0.8, 0.18];
-  function W(x, y, z, out) { var c = Math.cos(S.yaw), s = Math.sin(S.yaw); return out.set(S.x + x * c + z * s, y, S.z - x * s + z * c); }   // 台子座標 → 世界
+  // 定位點、粒子和打光使用與台體相同的局部到世界變換，含尚未顯示的召喚階段。
+  function W(x, y, z, out) { return out.set(x, y, z).applyMatrix4(group.matrix); }
   function setBone(p) { var b = p.bone; b.position.copy(p.cv).add(p.pos); b.quaternion.copy(p.q); b.scale.setScalar(p.sc); b.updateMatrix(); }
   function shake(k) { var G = SG.game; if (G && D.shakeK > 0) G.shake = Math.max(G.shake || 0, k * D.shakeK); }
   function flash(x, y, z, c, k) { var L = SG.env && SG.env.hitLight; if (!L) return; W(x, y, z, V0); L.position.copy(V0); L.color.setRGB(c[0], c[1], c[2]); SG.fx.hitFlash(k); }
   function chainVis(v) { chain.visible = v; }
   function resetAll() {
     var i, p;
+    S.open = S.fold = 0;
     for (i = 0; i < pieces.length; i++) { p = pieces[i]; p.st = 0; p.sc = 0; p.k = 0; p.pos.set(0, 0, 0); p.q.identity(); p.arc = p.fl = p.burn = p.heat = 0; p.clunked = false; p.gathered = false; setBone(p); }
     PC.fill(0);
     U.uRune.value.x = 0; U.uRune.value.y = 0;
@@ -889,6 +892,7 @@ void main(){
     warm = 0; mesh.onAfterRender = function () {};
     resetAll();
     S.x = o.x || 0; S.z = o.z === undefined ? -6.5 : o.z; S.yaw = o.yaw || 0;
+    S.scale = o.scale > 0 ? o.scale : 1;
     D.neckH = o.neckH === undefined ? NH0 : cl(o.neckH, 0.4, 1.3);
     S.nhA = DH + D.neckH;
     S.eImp = S.nhA - CUT;
@@ -898,7 +902,8 @@ void main(){
     // 鐵鍊的總長：刀升起時，從吊環到滑輪 A、繞過兩個滑輪、垂到右柱外側（末端離地約 1.75 公尺）
     S.la0 = YA - (S.eUp + MT + 0.06);
     S.chainTot = S.la0 + RA * PI / 2 + (XB - RA) + RB * PI / 2 + (YB - 1.75);
-    group.position.set(S.x, 0, S.z); group.rotation.set(0, S.yaw, 0); group.visible = false;
+    group.position.set(S.x, 0, S.z); group.rotation.set(0, S.yaw, 0);
+    group.scale.setScalar(S.scale); group.updateMatrix(); group.visible = false;
     S.t = 0; S.pt = 0;
     D.on = true; D.phase = 'ready';
     updAnchors();
@@ -1039,7 +1044,11 @@ void main(){
   }
 
   /* ---------- 鎖上頸枷 ---------- */
+  D.openGate = function (open, fold) {
+    S.open = cl(open, 0, 1); S.fold = cl(fold, 0, 1);
+  };
   D.lock = function (dur) {
+    S.open = S.fold = 0;
     if (!D.on) return;
     if (D.phase === 'summon' || D.phase === 'ready') finishSummon();
     if (D.locked || D.phase === 'lock') return;
@@ -1267,7 +1276,7 @@ void main(){
     W(0, S.e, BZ, A.blade);
     W(0, CBY, 0, A.top);
     W(0, DH + 0.1, BKZ, A.basket);
-    A.deckY = DH;
+    A.deckY = DH * S.scale;
   }
 
   /* ---------- 每幀 ---------- */
@@ -1294,8 +1303,10 @@ void main(){
         W(s * UX + (rnd() - 0.5) * 0.1, RUNE_Y0 + rnd() * (RUNE_Y1 - RUNE_Y0), UD + 0.02, V0);
         fx.emit(V0.x, V0.y, V0.z, (rnd() - 0.5) * 0.2, 0.25 + rnd() * 0.3, 0.1 + rnd() * 0.15, 0.9 + rnd() * 0.8, 0.045 * w, 0.008, GOLD[0] * w, GOLD[1] * w, GOLD[2] * w, fx.S.GLOW, -0.15, 0.8, 0, 0, 0, 0, 0, 0.2, 1.1);
       }
-      // 頸枷上片、刀的位置
-      p = PN.lunUp; p.pos.set(0, S.nhA - NHA0 + LOPEN * S.lun, 0);
+      // 雙手和耳朵先通過，接著下枷從兩臂間升起，向兩側展開。立柱與吊環不動。
+      p = PN.lunLo; p.pos.set(0, S.nhA - NHA0 - 0.8435 * S.open, 0); setBone(p);
+      if (S.fold > 0) { p.bone.scale.x *= 1 - 0.437 * S.fold; p.bone.updateMatrix(); }
+      p = PN.lunUp; p.pos.set(0, S.nhA - NHA0 + LOPEN * S.lun + 0.917 * S.open, 0);
       if (S.bounce > 0) { S.bounce = Math.max(0, S.bounce - dt * 7); }
       if (D.phase === 'locked' || D.phase === 'chopped' || D.phase === 'drop') p.pos.y += 0.008 * Math.sin((1 - S.bounce) * PI * 2) * S.bounce * (D.impactT >= 0 && D.impactT < 0.3 ? 0 : 1);
       setBone(p);

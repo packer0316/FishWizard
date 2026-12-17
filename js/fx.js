@@ -1093,6 +1093,7 @@ void main(){
     if (G) for (i = 0; i < G.monsters.length; i++) {
       var d = G.monsters[i];
       if (!d.active || d.state !== 0 || !d.act || d.show || !d.C.actHit || !d.C.anchors || !d.C.anchors.mouth || !d.C.anchors.head || !d.inst.group.visible) continue;   // 被表演藏起來的不噴
+      if (d.def.key === 'miser') continue;  // 守財奴的特殊動作是查看金幣
       if (d.actT < d.C.actHit + 0.02 || d.actT > 0.8) continue;
       SG.kit.anchor(d.C, d.inst, 'mouth', VA); SG.kit.anchor(d.C, d.inst, 'head', VB);
       VB.subVectors(VA, VB).normalize();               // 頭 → 嘴：火焰照嘴的朝向噴，不硬壓往下（壓了就會跟嘴歪掉）

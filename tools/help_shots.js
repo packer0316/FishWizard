@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const sharp = require('sharp');
+const { startServer } = require('./serve');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'assets', 'help');
@@ -34,10 +35,10 @@ const W = 960, H = 540;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* 拍一場：times = 要拍的秒數（遞增）；out(t) = 存檔路徑 */
-async function capture(job, times, out) {
+async function capture(baseUrl, job, times, out) {
   const port = 9300 + Math.floor(Math.random() * 600);
   const profile = path.join(os.tmpdir(), 'help-shots-' + port + '-' + process.pid);
-  const url = 'file:///' + ROOT.replace(/\\/g, '/') + '/index.html?sway=0&dev=0&scale=1.5';   // 渲染放大 1.5 倍，裁切放大後才不糊
+  const url = baseUrl + 'index.html?sway=0&dev=0&scale=1.5';   // 渲染放大 1.5 倍，裁切放大後才不糊
   const chrome = spawn(CHROME, ['--headless=new', '--disable-extensions', '--no-first-run', '--hide-scrollbars', '--force-device-scale-factor=1',
     '--user-data-dir=' + profile, '--remote-debugging-port=' + port, '--window-size=1280,720', 'about:blank'], { stdio: 'ignore' });
   try {
@@ -101,15 +102,20 @@ async function capture(job, times, out) {
   }
 }
 
-(async function () {
+async function shoot(baseUrl) {
   const argv = process.argv.slice(2);
   if (argv[0] === '--preview') {
     const dir = path.resolve(argv[1]), job = SHOTS.find(j => j.key === argv[2]), times = argv.slice(3).map(Number);
     if (!job || !times.length) throw new Error('用法：--preview <資料夾> <種類> 秒 秒 …');
     fs.mkdirSync(dir, { recursive: true });
-    await capture(job, times, t => path.join(dir, job.key + '_' + t + '.jpg'));
+    await capture(baseUrl, job, times, t => path.join(dir, job.key + '_' + t + '.jpg'));
     return;
   }
   fs.mkdirSync(OUT, { recursive: true });
-  for (const job of SHOTS) if (!argv.length || argv.includes(job.key)) await capture(job, [job.t], () => path.join(OUT, job.key + '.jpg'));
+  for (const job of SHOTS) if (!argv.length || argv.includes(job.key)) await capture(baseUrl, job, [job.t], () => path.join(OUT, job.key + '.jpg'));
+}
+
+(async function () {
+  const site = await startServer();
+  try { await shoot(site.url); } finally { await site.close(); }
 })().catch(function (e) { console.error(e.message || e); process.exit(1); });

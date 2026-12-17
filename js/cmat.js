@@ -81,6 +81,13 @@ if (uDiss.a > 0.0){
 }
 `;
 
+  var F_TINT = `
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uTint.rgb, uTint.a);
+  if (uStone > 0.0) {
+    float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.93) * (lum * 0.75 + 0.07 * gTone), uStone);
+  }
+`;
   var F_COLOR = `
 #include <color_fragment>
 {
@@ -95,11 +102,7 @@ if (uDiss.a > 0.0){
   gRough = ((dA.b - 0.5) * vD.x + (dB.b - 0.5) * vD.y) * amt * 0.5;
   gAO = vD.w;
   diffuseColor.rgb *= gTone;
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uTint.rgb, uTint.a);
-  if (uStone > 0.0) {
-    float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.93) * (lum * 0.75 + 0.07 * gTone), uStone);
-  }
+  ${F_TINT}
 }
 `;
 
@@ -107,7 +110,7 @@ if (uDiss.a > 0.0){
   var F_METAL = `float metalnessFactor = vM.y * (1.0 - uStone);`;
 
   // 螢幕空間凹凸：高度對螢幕座標的導數 → 擾動法線（與 three.js bumpMap 同一套公式）
-  var F_BUMP = `
+  var F_BUMP_HEIGHT = `
 {
   float H = gH * uScale;
   vec3 sp = -vViewPosition;
@@ -118,6 +121,8 @@ if (uDiss.a > 0.0){
   vec3 gr = sign(det) * (dH.x * R1 + dH.y * R2);
   normal = normalize(abs(det) * normal - gr);
 }
+`;
+  var F_AA = `
 // 高光抗鋸齒：法線變化劇烈的地方把粗糙度調高，避免皮膚、鱗片上出現閃爍的亮點
 {
   vec3 aaX = dFdx(normal), aaY = dFdy(normal);
@@ -126,6 +131,7 @@ if (uDiss.a > 0.0){
 }
 `;
 
+  var F_BUMP = F_BUMP_HEIGHT + F_AA;
   var F_EMIS = `totalEmissiveRadiance += vColor.rgb * vM.z * (1.0 - uStone);`;
 
   // 角色光：走 three.js 同一套 PBR 光照（漫射＋高光），所以鱗片、皮革的光澤跟場景的燈一致；放在環境遮蔽之前，凹處一樣會暗
@@ -246,5 +252,30 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
     return d;
   }
 
-  SG.cmat = { make: make, depth: depthMat, charLight: function () { return sharedUniforms(); } };
+  /* GLB 保留原來的 UV、頂點色與各張 PBR 貼圖。只加遊戲的角色光和狀態，
+   * 不用 SDF 的 aM/aD 取代粗糙度、金屬度或法線。 */
+  function importedPBR(sh, u) {
+    Object.assign(sh.uniforms, sharedUniforms(), u);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform vec4 uHit, uTint, uRim, uCharKey, uCharAmb;
+        uniform vec3 uCharDir;
+        uniform float uStone, uCharK, uCharSpec;
+        const float gTone = 1.0, gAO = 1.0;
+      `)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + F_TINT)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.88, uStone);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - uStone;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + F_AA)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - uStone;')
+      .replace('#include <aomap_fragment>', F_AO + '\n#include <aomap_fragment>')
+      .replace('#include <output_fragment>', `
+        float rimAngle = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+        outgoingLight += uRim.rgb * pow(rimAngle, uRim.w);
+        outgoingLight += uHit.rgb * uHit.a * (0.35 + 0.65 * pow(rimAngle, 1.5));
+        #include <output_fragment>
+      `);
+  }
+
+  SG.cmat = { make: make, depth: depthMat, importedPBR: importedPBR, charLight: function () { return sharedUniforms(); } };
 })();

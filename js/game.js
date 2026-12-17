@@ -371,6 +371,7 @@
   /* 挨了一下：受擊閃光、後仰、往 (dx, dz) 方向被打退一小步 */
   function knock(m, dx, dz) {
     m.hitT = 1;
+    if (m.C.onHit) m.C.onHit(m, dx, dz);
     m.kickV += 3.2 / (m.size * (m.C.mass || 1));
     m.kx += dx * 0.12 / (m.C.mass || 1); m.kz += dz * 0.12 / (m.C.mass || 1);
   }
