@@ -10,11 +10,12 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取三個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/models/miser/Miser_v6.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取四個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/models/miser/Miser_v6.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
 要看古樹人 V2，請加上 `?demo=treant` 觸發根脈纏繞，或加上 `?only=treant` 觀察行走和一般砸地動作。
+石像鬼 V2 已預設啟用。加上 `?showcase=gargoyle&yaw=1.07&sway=0` 可近看雙翼與眼睛，或加上 `?only=gargoyle` 測試飛行、受擊及墜地。
 
 | 操作 | |
 |---|---|
@@ -79,7 +80,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次）。
-- **上傳包**需保留 `assets/models/miser/Miser_v6.glb`、`assets/models/wraith/Wraith_v2.glb` 和 `assets/models/treant/Treant_v2.glb` 的相對路徑。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/models/miser/Miser_v6.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb` 和 `assets/models/gargoyle/Gargoyle_v2.glb` 的相對路徑。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。更新版本時到平台的遊戲管理頁上傳 zip 即可。
 
 ## 生物與倍率
@@ -138,6 +139,8 @@ css/                HUD 樣式
 assets/models/miser/Miser_v6.glb  鐵鍊守財奴 V6 模型、骨架、動畫與 PBR 貼圖
 assets/models/wraith/Wraith_v2.glb  黑袍幽魂 V2 模型、骨架、動畫與 PBR 貼圖
 assets/models/treant/Treant_v2.glb  古樹人 V2 模型、骨架、動畫與 PBR 貼圖
+assets/models/gargoyle/Gargoyle_v2.glb  石像鬼 V2 模型、骨架、動畫與 PBR 貼圖
+js/gargoyle_light.js  石像鬼翼膜裂紋及雙眼的藍光控制
 assets/ui/          HUD 與自動面板的圖、點陣數字（由 tools/ui_sprites.js 產生）
 js/preload.js       載入畫面（魔法陣、進度條）與資源包的背景下載：頁面一打開就顯示，下載進度是真實的
 js/config.js        全域設定、生物數值、相機
@@ -224,6 +227,9 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   [wraith.js](js/creatures/wraith.js) 為每隻幽魂建立獨立骨架和動畫播放器。靈魂鎖鏈從提燈掛點出發，依 [shows.js](js/shows.js) 的出鏈、收鏈和引爆時間播放動作。
 - **古樹人 V2** 使用獨立的 [Treant_v2.glb](assets/models/treant/Treant_v2.glb)。檔內有 14,662 個三角面、59 根骨骼、10 段動畫、8 組材質與 4 張貼圖。眼部由 `Watchfire` 材質直接發光，沒有眼球或瞳孔。
   [treant.js](js/creatures/treant.js) 用第 04 段播放巡場砸地。擊殺時切到第 05 段，在 0.95 秒張開雙掌貼地，接第 06 段持續施法。[shows.js](js/shows.js) 從兩掌中心放出魔藤，處理牽引與派彩。
+- **石像鬼 V2** 使用 [Gargoyle_v2.glb](assets/models/gargoyle/Gargoyle_v2.glb)，內含 11,046 個三角面、31 根骨骼、6 段動畫與 4 張 2K 貼圖。
+  [gargoyle.js](js/creatures/gargoyle.js) 混合振翼、滑翔、咆哮、受擊與墜地動作。遊戲依鏡頭位置即時計算回首角度，預錄的 03_Gaze 留給模型檢視器。
+  [gargoyle_light.js](js/gargoyle_light.js) 讓翼膜裂紋以 3.2 秒為週期明暗交替，每隻各有相位。雙眼維持藍光，與裂紋一起在墜地時熄滅。
 - **其他生物與巫師**主要由程式雕塑（SDF）。貪婪寶箱的木箱本體使用下方 Poly Haven 的 `treasure_chest`（CC0），嘴、牙、舌頭、眼睛與四條腿由程式雕塑。
 - **場景模型與貼圖**：[Poly Haven](https://polyhaven.com)，授權 **CC0**（可商用、可修改、不需標示）。
   - 模型：`modular_fort_01`（城牆、城門、塔樓）、`large_castle_door`、`gothic_statue`、`stone_fire_pit`、`treasure_chest`、`Lantern_01`、`rock_moss_set_01`
