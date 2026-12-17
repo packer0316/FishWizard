@@ -55,7 +55,8 @@
   /* ---------- 下載資源包 ---------- */
   var models = [
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v6.glb', size: 22377228, loaded: 0 },
-    { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v2.glb', size: 17584172, loaded: 0 }
+    { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v2.glb', size: 17584172, loaded: 0 },
+    { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v2.glb', size: 4789132, loaded: 0 }
   ];
   var total = 0, got = [];
   models.forEach(function (model) { total += model.size; });
