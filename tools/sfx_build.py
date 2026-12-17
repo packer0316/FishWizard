@@ -54,6 +54,7 @@ FS_LIST = '''
 60011	qubodup	whoosh 24	https://cdn.freesound.org/previews/60/60011_71257-hq.ogg
 60025	qubodup	Double Whoosh 2	https://cdn.freesound.org/previews/60/60025_71257-hq.ogg
 75329	Oddworld	oddworld_ReverseBang.wav	https://cdn.freesound.org/previews/75/75329_339378-hq.ogg
+84322	Splashdust	flipCard.wav	https://cdn.freesound.org/previews/84/84322_754949-hq.ogg
 85568	JoelAudio	DRAGON_ROAR.wav	https://cdn.freesound.org/previews/85/85568_1206321-hq.ogg
 105302	kovrov	massive.wav	https://cdn.freesound.org/previews/105/105302_1065505-hq.ogg
 105303	kovrov	massiveamorph.wav	https://cdn.freesound.org/previews/105/105303_1065505-hq.ogg
@@ -61,7 +62,9 @@ FS_LIST = '''
 132874	ecfike	Monster Short Roar.wav	https://cdn.freesound.org/previews/132/132874_2337290-hq.ogg
 143565	YvesSch	zap.mp3	https://cdn.freesound.org/previews/143/143565_2581209-hq.ogg
 157616	bspiller5	Fire Breath.wav	https://cdn.freesound.org/previews/157/157616_2554042-hq.ogg
+167916	ani_music	Steel chain hard clicking	https://cdn.freesound.org/previews/167/167916_3008343-hq.ogg
 205751	scorpion67890	Imp Laugh	https://cdn.freesound.org/previews/205/205751_2389125-hq.ogg
+207397	jameswrowles	Guillotine Rec 6.wav	https://cdn.freesound.org/previews/207/207397_3874107-hq.ogg
 211624	qubodup	Magic Wand Glitter	https://cdn.freesound.org/previews/211/211624_71257-hq.ogg
 217657	Reitanna	earth rumble.wav	https://cdn.freesound.org/previews/217/217657_950925-hq.ogg
 222521	uagadugu	Cracking Earthquake (cracking soil, cracking stone)	https://cdn.freesound.org/previews/222/222521_255863-hq.ogg
@@ -80,6 +83,8 @@ FS_LIST = '''
 336569	Anthousai	coins 02.wav	https://cdn.freesound.org/previews/336/336569_5923045-hq.ogg
 336570	Anthousai	coins 01.wav	https://cdn.freesound.org/previews/336/336570_5923045-hq.ogg
 336571	Anthousai	coins 05.wav	https://cdn.freesound.org/previews/336/336571_5923045-hq.ogg
+344415	jawbutch	Male Gasp 4.wav	https://cdn.freesound.org/previews/344/344415_4986214-hq.ogg
+344416	jawbutch	Male Gasp 3.wav	https://cdn.freesound.org/previews/344/344416_4986214-hq.ogg
 351408	newagesoup	GLEAM-GLOW-SFX-CHIME.wav	https://cdn.freesound.org/previews/351/351408_4067257-hq.ogg
 361704	Dasgoat	Shimmer glass	https://cdn.freesound.org/previews/361/361704_3424781-hq.ogg
 363089	TheWoodlandNomad	Coins Being Poured	https://cdn.freesound.org/previews/363/363089_6612464-hq.ogg
@@ -93,20 +98,29 @@ FS_LIST = '''
 374271	sgossner	Tuba - sustain - E#3 (Tuba3_sus_F2_v3_rr1_Mid.wav)	https://cdn.freesound.org/previews/374/374271_2475994-hq.ogg
 385011	Selector	hit of orchestral cymbals and bass drum	https://cdn.freesound.org/previews/385/385011_270868-hq.ogg
 385966	minituffy	Large Swede Stab with Whoosh.wav	https://cdn.freesound.org/previews/385/385966_4705955-hq.ogg
+386174	ldezem	Chain pulley 750kg - Chain pull	https://cdn.freesound.org/previews/386/386174_1655965-hq.ogg
 395038	AslakHostaker	Flamethrower_Weapon_Short_Medium_Bursts.wav	https://cdn.freesound.org/previews/395/395038_7487276-hq.ogg
 401621	Roxis_Boy	Chain Rattling - 2	https://cdn.freesound.org/previews/401/401621_7516983-hq.ogg
+402465	LampEight	Door Open Close Heavy Wooden Hard Loud Creak Seal Theatre	https://cdn.freesound.org/previews/402/402465_706234-hq.ogg
+405417	Mrthenoronha	Pulling Chain.wav	https://cdn.freesound.org/previews/405/405417_2402876-hq.ogg
 411753	Tmd17	Colossal growl.wav	https://cdn.freesound.org/previews/411/411753_6370876-hq.ogg
 414671	zouzmusic	short pigeon wing flap	https://cdn.freesound.org/previews/414/414671_6651484-hq.ogg
+442816	qubodup	Goblin Scream	https://cdn.freesound.org/previews/442/442816_71257-hq.ogg
 442964	qubodup	Dragon Roar	https://cdn.freesound.org/previews/442/442964_71257-hq.ogg
 447941	Breviceps	Blast + Flamethrower cooldown	https://cdn.freesound.org/previews/447/447941_9159316-hq.ogg
+450381	kyles	wood window shutter very stiff heavy creak on offmic.flac	https://cdn.freesound.org/previews/450/450381_612689-hq.ogg
 453769	kyles	blood squirt gob splash sponge.flac	https://cdn.freesound.org/previews/453/453769_612689-hq.ogg
+454381	kyles	wood impact axe chop real int echo.flac	https://cdn.freesound.org/previews/454/454381_612689-hq.ogg
 457531	Breviceps	Dinosaur falls to the ground	https://cdn.freesound.org/previews/457/457531_9159316-hq.ogg
 485773	SpaceJoe	Heavy Money Bag - 2	https://cdn.freesound.org/previews/485/485773_6150892-hq.ogg
 485776	SpaceJoe	Heavy Money Bag - 5.wav	https://cdn.freesound.org/previews/485/485776_6150892-hq.ogg
+486285	craigsmith	R16-33-Chains Dragging.wav	https://cdn.freesound.org/previews/486/486285_2524442-hq.ogg
 465697	Breviceps	Owl Hoot	https://cdn.freesound.org/previews/465/465697_9159316-hq.ogg
+481863	craigsmith	R18-35-Drag Body Across Floor.wav	https://cdn.freesound.org/previews/481/481863_2524442-hq.ogg
 500904	Bertsz	Spell explosion	https://cdn.freesound.org/previews/500/500904_6714882-hq.ogg
 500905	Bertsz	Spell explosion 2	https://cdn.freesound.org/previews/500/500905_6714882-hq.ogg
 500908	Bertsz	Spell shoot	https://cdn.freesound.org/previews/500/500908_6714882-hq.ogg
+509880	slamaxu	male_gasp.wav	https://cdn.freesound.org/previews/509/509880_9238038-hq.ogg
 512243	NeoSpica	Rock Smash	https://cdn.freesound.org/previews/512/512243_7704891-hq.ogg
 514578	NicknameLarry	Scary: Werewolf - Voice Sound Effect	https://cdn.freesound.org/previews/514/514578_10418401-hq.ogg
 521956	Kastenfrosch	Stone Crumble 2	https://cdn.freesound.org/previews/521/521956_311243-hq.ogg
@@ -119,10 +133,14 @@ FS_LIST = '''
 535953	doudar41	Electro_Hit_03.wav	https://cdn.freesound.org/previews/535/535953_2393492-hq.ogg
 535954	doudar41	Electro_Hit_02.wav	https://cdn.freesound.org/previews/535/535954_2393492-hq.ogg
 545238	Mr._Fritz_	Item Sparkle	https://cdn.freesound.org/previews/545/545238_11408647-hq.ogg
+545479	Elenalostale	OLD MISER LAUGH	https://cdn.freesound.org/previews/545/545479_10933546-hq.ogg
 545748	Logicogonist	thunder-crack 3.wav	https://cdn.freesound.org/previews/545/545748_3797507-hq.ogg
 553374	xoiziox	Snake Hiss	https://cdn.freesound.org/previews/553/553374_3940234-hq.ogg
+558600	SuddenDice	AS060822_Negation_No.flac	https://cdn.freesound.org/previews/558/558600_11464399-hq.ogg
 563315	magnuswaker	Gushing Flesh	https://cdn.freesound.org/previews/563/563315_11537497-hq.ogg
 565024	Khrinx	Monster screech	https://cdn.freesound.org/previews/565/565024_1187042-hq.ogg
+565699	ralph.whitehead	Coin Bag Pickup Drop.wav	https://cdn.freesound.org/previews/565/565699_1971023-hq.ogg
+565700	ralph.whitehead	Coin Bag Jangling Shake.wav	https://cdn.freesound.org/previews/565/565700_1971023-hq.ogg
 565928	Fenodyrie	goblin dying in fight.wav	https://cdn.freesound.org/previews/565/565928_6371307-hq.ogg
 572216	shatterstars	Giant Wings Flapping.mp3	https://cdn.freesound.org/previews/572/572216_5186268-hq.ogg
 577408	choomaque-crispydinner	crdn_cinematic_heavy_drums - 14.wav	https://cdn.freesound.org/previews/577/577408_1939565-hq.ogg
@@ -134,6 +152,9 @@ FS_LIST = '''
 616816	Psychic5	Imp Giggle 1.ogg	https://cdn.freesound.org/previews/616/616816_11162745-hq.ogg
 637910	kyles	tree cut crack and fall in forest1 mono.flac	https://cdn.freesound.org/previews/637/637910_612689-hq.ogg
 643741	SnowFightStudios	Ghostly Moan.mp3	https://cdn.freesound.org/previews/643/643741_12064174-hq.ogg
+643892	SuddenDice	AS054715_negation.flac	https://cdn.freesound.org/previews/643/643892_11464399-hq.ogg
+669293	Jorgemaca	Guillotine Slam.mp3	https://cdn.freesound.org/previews/669/669293_11818414-hq.ogg
+669294	Jorgemaca	Guillotine sequence.mp3	https://cdn.freesound.org/previews/669/669294_11818414-hq.ogg
 674291	TheEndOfACycle	Reversed Crash Cymbal	https://cdn.freesound.org/previews/674/674291_3130497-hq.ogg
 683096	florianreichelt	Woosh	https://cdn.freesound.org/previews/683/683096_6253486-hq.ogg
 683101	florianreichelt	quick woosh	https://cdn.freesound.org/previews/683/683101_6253486-hq.ogg
@@ -149,18 +170,22 @@ FS_LIST = '''
 743244	qubodup	Move Stone Rune 2	https://cdn.freesound.org/previews/743/743244_71257-hq.ogg
 743246	qubodup	Move Stone Rune 4	https://cdn.freesound.org/previews/743/743246_71257-hq.ogg
 760212	Kinoton	Thunder Clap And Rumble #5	https://cdn.freesound.org/previews/760/760212_2247456-hq.ogg
+767310	Hano_van_Dalen	GAMEMisc_Cards Dropping_HvD_OwSFX	https://cdn.freesound.org/previews/767/767310_15758192-hq.ogg
 770116	Vrymaa	Magic - Fairy wings 01	https://cdn.freesound.org/previews/770/770116_13973196-hq.ogg
 771164	steprock	Treasure Chest Open	https://cdn.freesound.org/previews/771/771164_789424-hq.ogg
 784596	superEGsonic	werewolf_howl_01	https://cdn.freesound.org/previews/784/784596_663245-hq.ogg
 785380	BaggoNotes	RailGun_Fire1	https://cdn.freesound.org/previews/785/785380_15107322-hq.ogg
 787866	modusmogulus	Force Field Knock	https://cdn.freesound.org/previews/787/787866_15956618-hq.ogg
 791469	modusmogulus	Real Steel Chain-whip  (Multiple cracks)	https://cdn.freesound.org/previews/791/791469_15956618-hq.ogg
+801386	Sadiquecat	Fear - ohno ohno ohno	https://cdn.freesound.org/previews/801/801386_5287430-hq.ogg
 807998	Logicogonist	crash Zildjian 16 inches bassized very long	https://cdn.freesound.org/previews/807/807998_3797507-hq.ogg
 814044	qubodup	Creation Magic Blast	https://cdn.freesound.org/previews/814/814044_71257-hq.ogg
 831929	1bob	Flamethrower	https://cdn.freesound.org/previews/831/831929_11611892-hq.ogg
 840628	loganzsound	Closeup Thunder Strike 01	https://cdn.freesound.org/previews/840/840628_16682330-hq.ogg
 840719	SoundEffectsForAll	Simple Riser	https://cdn.freesound.org/previews/840/840719_17848526-hq.ogg
 844329	NahuelMartinez	Stone Slab Door Grinding - Heavy Rock Scrape (Mono)	https://cdn.freesound.org/previews/844/844329_17689204-hq.ogg
+870838	CHallSmith	Large Wooden Ratchet	https://cdn.freesound.org/previews/870/870838_18412227-hq.ogg
+873019	SignatureSoundsOrg	Door_Close_2	https://cdn.freesound.org/previews/873/873019_19205925-hq.ogg
 873741	The_Elementus	Low_Mid_End_Void_Energy_Blast_Punch_07	https://cdn.freesound.org/previews/873/873741_13191712-hq.ogg
 873742	The_Elementus	Low_Mid_End_Void_Energy_Blast_Punch_06	https://cdn.freesound.org/previews/873/873742_13191712-hq.ogg
 873743	The_Elementus	Low_Mid_End_Void_Energy_Blast_Punch_05	https://cdn.freesound.org/previews/873/873743_13191712-hq.ogg
@@ -891,6 +916,126 @@ def _():
 def _(): return mix(verb(trim(S('s100:bell_03')), 1.6, 0.25), (fit(S('fs:880771', 0, 1.1), 1.1), 0, -3), (trim(S('kim:impactBell_heavy_003')), 0, -6))
 @rec('res.spin')
 def _(): return mix(fit(S('fs:877981', 0.08, 1.6), 1.52), (rev(fit(S('fs:879801', 0, 0.95), 0.95)), 0, -4))
+
+# ---------- 鐵鍊守財奴「斷頭台的牌局」 ----------
+# 整組寫實：鐵鍊、木頭、石頭、紙牌都是真的錄音；魔法只用低頻的湧起和中低頻、沒有音高的細碎沙沙聲（不要鈴、不要閃亮的高音）。
+# 守財奴的聲音（笑、不要、倒抽一口氣）來自不同的錄音，用同一套處理（放慢一點、一點飽和的沙啞、同一個小殘響）統一成一個角色。
+def join(*xs, xf=0.08):
+    """幾段接起來（接縫等功率交叉淡化）"""
+    k = int(xf * SR); th = np.linspace(0, np.pi / 2, k); out = xs[0].copy()
+    for x in xs[1:]: out = np.concatenate([out[:-k], out[-k:] * np.cos(th) + x[:k] * np.sin(th), x[k:]])
+    return out
+def _gob(x, r=1.0, k=1.8):
+    """守財奴的嗓子：變速（r < 1 放慢、變低）、飽和出沙啞、切掉 5 kHz 以上，加一點石頭庭院的殘響"""
+    return verb(lp(hp(sat(nrm(spd(x, r)), k), 90), 5000), 0.6, 0.1, lo=150, hi=4000)
+def lowswell(dur=3.6, pk=3.0, seed=21):
+    """低沉的魔法湧起：粉紅噪音的低通慢慢打開（70 → 650 Hz）＋ D 的空心五度低音（73／110 Hz），越來越大聲，到 pk 秒頂點後收掉；沒有高音"""
+    t = np.arange(int(dur * SR)) / SR
+    env = np.where(t < pk, (t / pk) ** 2.2, np.exp(-(t - pk) * 5.0))
+    air = nrm(sweep_filter(noise(dur, 'pink', seed), 70, 650))
+    wob = 1 + 0.12 * np.sin(2 * np.pi * 4.2 * t)                          # 一點點脈動
+    drone = sat(0.6 * np.sin(2 * np.pi * 73.4 * t) + 0.4 * np.sin(2 * np.pi * 110.0 * t + 1.0), 1.6)
+    return nrm(fade((air + 0.5 * lp(drone, 600)) * env * wob, 0.01, 0.05))
+def tame(x, db=6):
+    """很尖的敲擊（紙牌拍下去）先把峰值削掉 db 分貝，響度對齊時才不會因為峰值限制變得太小聲、變體之間差太多"""
+    return limit(nrm(x, 1.0), 10 ** (-db / 20))
+def dust(dur=0.5, lo=350, hi=2600, n=90, seed=0):
+    """魔法的細碎沙沙聲：很多 4～12 毫秒的帶通噪音顆粒，越來越稀、越來越小聲 —— 沒有音高（不是鈴聲的閃亮）"""
+    rng = np.random.default_rng(seed); out = np.zeros(int(dur * SR))
+    src = bp(noise(dur + 0.05, 'white', seed + 1), lo, hi, 2)
+    for _ in range(n):
+        u = rng.random() ** 1.8; i = int(u * (len(out) - 1)); L = int(rng.uniform(0.004, 0.012) * SR)
+        if i + L >= len(out): continue
+        out[i:i + L] += src[i:i + L] * np.hanning(L) * (1 - u) ** 1.5 * rng.uniform(0.3, 1.0)
+    return nrm(out)
+
+@rec('miser.drag', loop=True)   # 被鐵鍊拖過石板地：放慢的粗鐵鍊拖地＋身體和錢袋磨過石頭＋石頭摩擦的低頻＋袋裡的金幣偶爾晃一下（5 秒一圈）
+def _():
+    L, xf = 5.0, 0.4; n = int((L + xf) * SR)
+    ch = lp(hp(spd(join(S('fs:486285', 7.15, 9.15), S('fs:486285', 3.15, 5.5), S('fs:486285', 0.05, 2.15)), 0.82), 120), 6500)
+    body = lp(spd(tile(S('fs:481863', 0.1, 3.1), 2, 0.1), 0.85), 3800)
+    grind = lp(S('fs:844329', 5.2, 11.2), 900)
+    x = mix(ch[:n], (body[:n], 0, -3), (grind[:n], 0, -8), (lp(trim(S('kr:handleCoins')), 4500), 1.3, -14), (lp(trim(S('r80:item_coins_03')), 4500), 3.7, -16))
+    return loopify(x[:n], xf)
+@rec('miser.chain')   # 鐵鍊扣上鐵環、一下繃緊：很短的嘩啦聲接「鏗」一聲（鐵環的敲擊不要有鈴聲的餘音）＋低頻
+def _():
+    return [mix(lp(S('fs:405417', 0.45, 1.3), 7000), (lp(trim(S('bf:bfh1_metal_hit_02')), 5000), 0.12, -3), (thump(85, 40, 0.3), 0.12, -8)),
+            mix(lp(spd(S('fs:733608', 7.12, 7.75), 0.85), 7000), (lp(trim(S('bf:bfh1_metal_hit_04')), 5000), 0.2, -3), (thump(80, 38, 0.3), 0.2, -8), (lp(trim(S('r80:chain_02')), 6000), 0.24, -8))]
+@rec('scaffold.rise')   # 斷頭台從裂開的石板底下升起來：石板裂開、木樑擠出地面的磨擦和呻吟、三下木樑卡進定位的悶響（最後一下最重），底下墊著低沉的魔法湧起（約 3.9 秒）
+def _():
+    clunk = lambda k, f: mix(trim(S('wm:wood_slam_04')), (lp(trim(S('kim:impactWood_heavy_00%d' % k)), 3000), 0, -2), (thump(f, f * 0.46, 0.45), 0, -3), (lp(trim(S('bf:bfh1_rock_falling_05')), 4000), 0.04, -12))
+    last = mix(lp(trim(S('fs:402465', 3.0, 3.9)), 4000), (trim(S('wm:wood_slam_04')), 0, -2), (thump(60, 28, 0.7), 0, -1), (lp(trim(S('bf:bfh1_rock_falling_03')), 4000), 0.03, -10))
+    rumble = lp(fit(S('fs:222521', 0.2, 4.0), 3.8, 1.4), 2000)
+    return fit(mix(lp(trim(S('bf:bfh1_rock_breaking_03')), 6000), (lp(fit(S('fs:521956', 0.0, 0.6), 0.6), 7000), 0.02, -4), (fade(rumble, 0.05), 0, -9),
+                   (lp(trim(S('bf:bfh1_rock_falling_02')), 5000), 0.3, -8), (fade(lp(fit(S('fs:844329', 5.2, 8.6), 3.4, 0.8), 1800), 0.3), 0.35, -6),
+                   (lp(fit(spd(S('fs:450381', 4.3, 5.45), 0.62), 1.85, 0.5), 2500), 0.5, -3), (clunk(1, 72), 1.25, -3),
+                   (lp(fit(spd(S('fs:450381', 9.1, 10.7), 0.7), 2.2, 0.6), 2200), 1.6, -5), (lp(fit(spd(S('fs:590157', 0, 1.85), 0.6), 3.0, 0.8), 2500), 2.0, -8),
+                   (clunk(3, 66), 2.35, -2), (last, 3.1, 1), (lowswell(3.9, 3.1), 0.1, -9)), 4.0, 0.5)
+@rec('scaffold.lock')   # 木頭頸枷「砰」地闔上＋鐵門閂扣上的「喀」
+def _():
+    return [mix(lp(trim(S('fs:402465', 3.0, 3.9)), 6000), (trim(S('kim:impactWood_heavy_002')), 0, -5), (lp(trim(S('kr:metalLatch')), 6000), 0.17, -5), (thump(72, 34, 0.4), 0, -5)),
+            mix(lp(trim(S('fs:873019')), 6000), (trim(S('wm:wood_slam_04')), 0, -3), (lp(trim(S('r80:lock_02')), 6000), 0.13, -4), (thump(70, 34, 0.4), 0, -5))]
+@rec('card.draw')   # 從錢袋裡抽出紙牌：紙牌抽出來的唰聲＋袋裡金幣的沙沙聲＋麻布袋
+def _():
+    return [mix(lp(trim(S('kc:cards-pack-take-out-1')), 6500), (lp(trim(S('kr:handleCoins')), 4500), 0, -7), (lp(trim(S('kr:cloth2')), 5000), 0.02, -6)),
+            mix(lp(trim(S('kc:cards-pack-take-out-2')), 6500), (lp(fit(S('fs:565700', 0.1, 0.8), 0.7), 4500), 0, -9), (lp(trim(S('kr:cloth3')), 5000), 0, -6))]
+@rec('card.fan')   # 五張牌攤開成扇形
+def _(): return [tame(lp(fit(trim(S('kc:card-fan-2', 0.3)), 0.95, 0.2), 7500), 7), lp(trim(S('kc:card-fan-1')), 7500)]
+@rec('card.pick')   # 玩家點一張牌：單張牌滑出來
+def _(): return [tame(lp(trim(S('kc:card-slide-%d' % k)), 7500), 5) for k in (7, 8, 6)]
+@rec('card.flip')   # 翻牌：清脆的翻面＋一點中低頻、沒有音高的魔法沙沙聲和很輕的低頻（不要叮）
+def _():
+    out = []
+    for i, flip in enumerate((lp(trim(S('fs:84322', 0.28, 0.9)), 8000), mix(lp(trim(S('kc:card-place-1')), 8000), (lp(trim(S('kc:card-slide-5')), 7000), 0, -4)),
+                              mix(lp(fit(trim(S('kc:card-shove-2')), 0.3, 0.12), 8000), (lp(trim(S('kc:card-place-3')), 8000), 0.05, -2)))):
+        out.append(mix(tame(flip, (2, 5, 4)[i]), (dust(0.55, seed=3 + i), 0.03, -12), (lp(thump(150, 90, 0.22, k=14, seed=i), 500), 0.02, -22)))
+    return out
+@rec('card.scatter')   # 一手牌撒落地面
+def _(): return [tame(lp(fit(S('fs:767310', 4.05, 5.6), 1.55, 0.4), 8000), 8), tame(mix(lp(fit(S('fs:767310', 0.25, 1.3), 1.05, 0.3), 8000), (lp(trim(S('kc:card-shove-1')), 7000), 0, -8)), 5)]
+@rec('blade.raise')   # 鐵鍊繞過滑輪、棘輪一格一格把刀拉上去，木架吱嘎，到頂「喀」一聲卡住（約 2.7 秒）
+def _():
+    ratchet = fit(lp(S('fs:870838', 1.1, 3.7), 5000), 2.3, 0.25)
+    chain = lp(spd(S('fs:386174', 0.05, 1.45), 0.8), 6000)
+    catch = mix(lp(trim(S('kr:metalLatch')), 6000), (lp(trim(S('bf:bfh1_metal_hit_04')), 5000), 0, -4))
+    return fit(mix(ratchet, (chain, 0.1, -3), (lp(S('fs:167916', 0.08, 1.75), 6000), 0.3, -8), (lp(fit(spd(S('fs:450381', 9.1, 10.4), 0.6), 2.2, 0.6), 1800), 0, -10),
+                   (catch, 2.35, 0), (thump(85, 40, 0.3), 2.35, -6)), 2.8, 0.3)
+@rec('blade.drop')   # 刀落下：越來越快的呼嘯＋刀在木槽裡的嘎啦聲（0.4 秒，最後一刻切掉，接 blade.chop）
+def _():
+    out = []
+    for x in (S('fs:669293', 0.1, 0.5), S('fs:669294', 50.95, 51.36)):
+        y = mix(lp(x, 7000), (lp(hp(S('fs:486285', 7.3, 7.72), 300), 6000), 0, -8), (lp(fit(S('fs:877978', 0.07, 0.45), 0.38), 6000), 0, -8))[:int(0.4 * SR)]
+        out.append(fade(y * np.linspace(0.25, 1, len(y)) ** 1.5, 0.003, 0.006))
+    return out
+@rec('blade.chop')   # 重刀砍進木頭：低沉的一記悶擊＋木頭裂開＋一點庭院的殘響
+def _():
+    return [verb(lp(mix(trim(S('fs:454381', 0.15, 1.2)), (trim(S('fs:207397', 0.35, 1.17)), 0, -4), (thump(62, 28, 0.8), 0, -2),
+                        (lp(trim(S('bf:bfh1_wood_breaking_02')), 5000), 0.01, -9), (lp(trim(S('kr:chop')), 4000), 0, -8)), 7000), 1.0, 0.12),
+            verb(lp(mix(trim(S('fs:669293', 0.52, 1.2)), (trim(S('fs:454381', 3.45, 4.3)), 0, -3), (thump(58, 27, 0.8), 0, -2),
+                        (lp(trim(S('bf:bfh1_wood_breaking_04')), 5000), 0.01, -9)), 7000), 1.0, 0.12)]
+@rec('miser.laugh')   # 貪心、沙啞的老哥布林竊笑（嘿嘿嘿）
+def _():
+    out = []
+    for a, b in ((0.95, 2.3), (3.72, 5.62), (6.6, 8.3)):
+        x = fit(S('fs:545479', a, b), b - a, 0.12)
+        out.append(_gob(mix(x, (lp(x, 600, 4), 0, 6)), 0.82))           # 600 Hz 以下推 6 dB：胸腔的厚度，不要尖細
+    return out
+@rec('miser.no')   # 不甘願地哼哼唧唧「不、不」
+def _(): return [_gob(trim(S('fs:643892', 0.5, 1.5)), 1.08), _gob(fit(S('fs:801386', 0.55, 1.55), 1.0, 0.15), 1.0), _gob(fit(S('fs:558600', 0.15, 1.5), 1.35, 0.15), 1.08)]
+@rec('miser.gasp')   # 嚇一跳倒抽一口氣
+def _(): return [_gob(trim(S('fs:344415')), 0.92), _gob(trim(S('fs:344416')), 0.9), _gob(trim(S('fs:509880')), 0.92)]
+@rec('die.miser')   # 死前的哥布林慘叫（放慢、沙啞）＋錢袋掉地、金幣嘩啦灑出來（悶一點，不要亮片感）
+def _():
+    coins = lambda d: mix(lp(fit(S('r80:item_coins_04', 0.05, 1.4), 1.35, 0.5), 6000), (lp(trim(S('fs:485776', 0.19)), 6000), 0, -2))
+    return [mix(_gob(fit(S('fs:442816', 0, 1.6), 1.6, 0.3), 0.92, 1.4), (coins(0), 0.35, -5), (thump(70, 32, 0.4), 0.35, -10)),
+            mix(_gob(fit(S('fs:442816', 0.15, 1.4), 1.25, 0.3), 0.86, 1.4), (coins(1), 0.3, -5), (thump(66, 30, 0.4), 0.3, -10))]
+@rec('act.miser')   # 平常的動作（一）：把錢袋往上一顛 —— 沉甸甸的錢袋悶響＋金幣擠在一起（短，低通，不要清脆的叮叮）
+def _():
+    return [lp(fit(S('fs:485773', 0.45, 1.23), 0.78), 6000),
+            mix(lp(fit(S('fs:485776', 0.19, 0.75), 0.56), 6000), (lp(trim(S('kr:handleCoins2')), 5000), 0.05, -5), (lp(trim(S('fs:565699', 0.6)), 5000), 0.02, -10))]
+@rec('act.miser.shake')   # 平常的動作（二）：左右晃錢袋，金幣嘩啦嘩啦（約 1 秒）
+def _():
+    return [mix(lp(fit(S('fs:565700', 0.09, 1.19), 1.1, 0.3), 6000), (lp(trim(S('r80:item_coins_02')), 5000), 0.1, -8)),
+            mix(lp(trim(S('kr:handleCoins')), 6000), (lp(fit(S('fs:565700', 0.4, 1.19), 0.79, 0.25), 6000), 0.05, -4))]
 
 # ====================================================================
 # 響度（BS.1770 K 加權，最大瞬時 400 ms）、限制器、編碼

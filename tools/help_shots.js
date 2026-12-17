@@ -22,6 +22,7 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 const SHOTS = [
   { key: 'hydra', T: 300, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -10, t: 21.6, crop: [0, 0, 1280, 720] },
   { key: 'dragon', T: 150, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -10, t: 34.9, crop: [0, 0, 1280, 720] },   // 龍焰拉霸：最後一轉開出三個烈焰七
+  { key: 'miser', T: 60, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -8, t: 20.5, crop: [0, 0, 1280, 720] },   // 斷頭抽牌：特寫翻開一張數字牌
   { key: 'giant', T: 60, extra: ['book', 'fairy', 'brownie', 'owl', 'book', 'fairy'], z: -8, t: 4.2, crop: [40, 20, 1200, 675], seed: 31 },
   { key: 'werewolf', T: 60, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -8, t: 3.2, crop: [267, 150, 960, 540] },
   { key: 'treant', T: 40, extra: ['werewolf', 'cockatrice', 'brownie', 'book', 'owl', 'gargoyle'], z: -8.5, t: 2.2, crop: [200, 130, 880, 495] },

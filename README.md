@@ -91,6 +91,7 @@
 | 古樹人 | 平均 ×25 | 擊殺觸發「根脈纏繞」 |
 | 月夜狼人 | 平均 ×30 | 擊殺觸發「月下狂獵」：長嚎之後一隻接一隻撲殺 |
 | 山丘巨人 | 平均 ×40 | 擊殺觸發「巨石骰寶」：砸出兩顆點數骰與一顆倍數骰，點數合計 × 倍數 = 總倍率；全程電影運鏡，期間暫停玩家施法 |
+| 鐵鍊守財奴 | 平均 ×60 | 駝背的老守財奴，揹著比自己還大的錢袋、手銬拖著鐵鍊。擊殺觸發「斷頭抽牌」：錢袋裡藏著五張牌，抽到數字牌拿走獎金的倍數，抽到鬼牌斷頭刀落下 |
 | 古龍 | 平均 ×100 | 四足有翼的西方龍。擊殺觸發全場表演「龍焰拉霸」：升空飛到中庭上空朝地面噴火（燒到的怪物當場派彩）→ 盤旋 → 俯衝重擊地面，四周城牆崩落的石塊與建材被魔力托起、一塊一塊拼成一座石造拉霸機 → 古龍落在機台頂上，每朝爐口噴一次火轉一次（預設三次，3×1 牌面），牠剩下的倍率全部從拉霸派出來；全程電影運鏡、暫停玩家施法 |
 | 九頭蛇 | 平均 ×200 | 希臘神話的多頭蛇。擊殺觸發全場表演「九首輪噬」：九顆頭輪流出擊、逐一被落雷斬落，每顆頭石化、重鑄成一塊石板，嵌進露台前升起的石輪；九格嵌滿後轉大獎轉盤「星輝命輪」（預設轉三次）。全程電影運鏡，期間暫停玩家施法 |
 
@@ -177,12 +178,12 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 ## 音效
 
-一首背景音樂，加上音效：介面、施法與命中、13 種怪物的叫聲與倒地、大傢伙的腳步、金幣與贏分、8 段特殊表演與大獎轉盤的每一個動作，約 150 種、247 個變體。
+一首背景音樂，加上音效：介面、施法與命中、13 種怪物的叫聲與倒地、大傢伙的腳步、金幣與贏分、8 段特殊表演與大獎轉盤的每一個動作，約 185 種、285 個變體。
 
 - **引擎**：[js/sfx.js](js/sfx.js)。開頭的混音表（`cue(...)`）就是每個聲音的音量、分組、同時幾個、最短間隔、音高隨機幅度；要調大小聲改這裡。
   分組是介面／施法／怪物／表演／贏分，最後經過限制器，疊再多也不會破音。大獎與表演的高潮會把施法、命中聲暫時壓低（閃避），重點才聽得清楚。
   聲音依畫面上的位置分左右、依距離衰減；同一種聲音有好幾個變體輪流挑、音高也會小幅隨機，連續施法不會像機關槍一樣單調。
-- **素材**：`assets/pack_sfx.js`（約 3.4 MB，mp3 以 base64 內嵌，雙擊 `index.html` 也能用），由 [tools/sfx_build.py](tools/sfx_build.py) 產生：
+- **素材**：`assets/pack_sfx.js`（約 3.9 MB，mp3 以 base64 內嵌，雙擊 `index.html` 也能用），由 [tools/sfx_build.py](tools/sfx_build.py) 產生：
   從網路上的 CC0 素材取段落、修剪、變速、濾波、加殘響、多層疊合（例如龍吼是三段吼聲移調疊起來，再加合成的低頻），
   再把每個變體的響度對齊（最大瞬時響度 −14 LUFS、峰值 −1.5 dBFS）。持續音（龍焰、收鍊、石輪轉動、全場定身…）都做成無縫循環。
 - **試聽**：建置後每個素材的 mp3 放在 `tools/raw/sfx_out/<名稱>_<變體>.mp3`；遊戲中可在主控台 `SG.sfx.play('dragon.roar')`。
@@ -220,20 +221,20 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   - [Kenney](https://kenney.nl)：Interface Sounds、Impact Sounds、Casino Audio、RPG Audio、Sci-fi Sounds、UI Audio
   - [OpenGameArt](https://opengameart.org)：rubberduck 的 100 CC0 SFX、80 CC0 RPG SFX、80 CC0 creature SFX、75 CC0 breaking/falling/hit SFX；artisticdude 的 RPG Sound Pack
   - [Freesound](https://freesound.org)（只用授權為 Creative Commons 0 的，編號即 `freesound.org/s/<編號>`）：
-    1bob（831929）、999999990（320345）、_bliind（524584, 524589）、adamgryu（336023）、Anthousai（336567–336571）、AslakHostaker（395038）、Assetsmith（876167）、BaggoNotes（785380）、Bertsz（500904, 500905, 500908）、
-    bevibeldesign（366096）、bone666138（274121）、boynet（877907, 877909, 877910）、Breviceps（447941, 457531, 465697）、bspiller5（157616）、C_Sander（733608）、choomaque-crispydinner（577408）、
-    Dasgoat（361704）、doudar41（535952–535954）、DustyWind（715784）、ecfike（132874）、Fenodyrie（565928）、florianreichelt（683096, 683101）、Greg_Surr（590154, 590155, 590157）、
-    ironcross32（582631）、JoelAudio（85568）、Kastenfrosch（521956）、ketamineface（242195）、Khrinx（565024）、Kinoton（760212）、kovrov（105302, 105303, 105307）、kyles（453769, 637910）、loganzsound（840628）、Logicogonist（264532, 545748）、
+    1bob（831929）、999999990（320345）、_bliind（524584, 524589）、adamgryu（336023）、ani_music（167916）、Anthousai（336567–336571）、AslakHostaker（395038）、Assetsmith（876167）、BaggoNotes（785380）、Bertsz（500904, 500905, 500908）、
+    bevibeldesign（366096）、bone666138（274121）、boynet（877907, 877909, 877910）、Breviceps（447941, 457531, 465697）、bspiller5（157616）、C_Sander（733608）、CHallSmith（870838）、choomaque-crispydinner（577408）、craigsmith（481863, 486285）、
+    Dasgoat（361704）、doudar41（535952–535954）、DustyWind（715784）、ecfike（132874）、Elenalostale（545479）、Fenodyrie（565928）、florianreichelt（683096, 683101）、Greg_Surr（590154, 590155, 590157）、Hano_van_Dalen（767310）、
+    ironcross32（582631）、jameswrowles（207397）、jawbutch（344415, 344416）、JoelAudio（85568）、Jorgemaca（669293, 669294）、Kastenfrosch（521956）、ketamineface（242195）、Khrinx（565024）、Kinoton（760212）、kovrov（105302, 105303, 105307）、kyles（450381, 453769, 454381, 637910）、LampEight（402465）、ldezem（386174）、loganzsound（840628）、Logicogonist（264532, 545748）、
     LookIMadeAThing（260555）、magnuswaker（522169, 563315）、MickBoere（276577）、minituffy（385966）、MissloonerVoiceOver255（577613）、
-    modusmogulus（787866, 791469）、Mr._Fritz_（545238）、NahuelMartinez（844329）、NearTheAtmoshphere（683182, 683183）、NeoSpica（512243）、
+    modusmogulus（787866, 791469）、Mr._Fritz_（545238）、Mrthenoronha（405417）、NahuelMartinez（844329）、NearTheAtmoshphere（683182, 683183）、NeoSpica（512243）、
     newagesoup（351408）、NicknameLarry（514578）、Oddworld（75329）、patchytherat（530988）、Psychic5（616816）、QuantumFellow（734841）、
-    qubodup（60011, 60025, 211624, 442964, 739487, 743243, 743244, 743246, 814044）、
+    qubodup（60011, 60025, 211624, 442816, 442964, 739487, 743243, 743244, 743246, 814044）、
     Qvantor（877978, 877981, 877983, 878619, 879797, 879801, 880767, 880768, 880769, 880771, 880778, 881263）、
-    Reitanna（217657）、Roxis_Boy（401621）、scorpion67890（205751）、Selector（385011）、sgossner（373267, 373936, 373941, 374000, 374032, 374248, 374271）、shatterstars（572216）、SirBedlam（329519）、
-    SnowFightStudios（643741）、SoundEffectsForAll（840719）、soundmast123（532155）、SpaceJoe（485773, 485776）、steprock（771164）、superEGsonic（784596）、SyntaxSeed（244230）、
+    ralph.whitehead（565699, 565700）、Reitanna（217657）、Roxis_Boy（401621）、Sadiquecat（801386）、scorpion67890（205751）、Selector（385011）、sgossner（373267, 373936, 373941, 374000, 374032, 374248, 374271）、shatterstars（572216）、SignatureSoundsOrg（873019）、SirBedlam（329519）、
+    slamaxu（509880）、SnowFightStudios（643741）、SoundEffectsForAll（840719）、soundmast123（532155）、SpaceJoe（485773, 485776）、Splashdust（84322）、steprock（771164）、SuddenDice（558600, 643892）、superEGsonic（784596）、SyntaxSeed（244230）、
     The_Elementus（873741–873744, 873746, 873747）、TheEndOfACycle（674291）、TheWoodlandNomad（363089）、Tmd17（411753）、tony_bear（274007）、uagadugu（222521）、Vrymaa（770116）、xkeril（685680）、xoiziox（553374）、YvesSch（143565）、
     zombieallen（725210）、zouzmusic（414671）
-  - 低頻衝擊、噪音上升音、夜風、轉盤的風切聲、心跳是程式合成的。
+  - 低頻衝擊、噪音上升音、夜風、轉盤的風切聲、心跳、斷頭台升起時的低沉魔法湧起、翻牌的魔法沙沙聲是程式合成的。
 - **渲染引擎**：[three.js](https://threejs.org) r147（MIT）。
 - **字型**：Cinzel（SIL Open Font License）。
 

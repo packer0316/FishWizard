@@ -520,6 +520,7 @@
   };
 
   G.pointer = function (x, y, down) {
+    if (G.pick && G.pick(x, y, down)) return;               // 表演裡的選擇（守財奴的抽牌）：指標交給表演，不當成施法或鎖定
     if (!down || !(G.lock || G.auto) || G.hold || !G.canFire()) return;   // 表演中禁止施法的時候不能鎖定
     var m = pickLock(x, y);
     if (m) { if (m !== G.lockTarget) SG.sfx.play('ui.lock'); setLock(m, true); if (G.lock) G.lockShoot = true; }

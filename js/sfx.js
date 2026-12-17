@@ -69,6 +69,7 @@
   cue('die.giant', { v: -5, b: 'voice', max: 2, pv: 0.5 });
   cue('die.dragon', { v: -4, b: 'voice', max: 1 });
   cue('die.hydra', { v: -4, b: 'voice', max: 1 });
+  cue('die.miser', { v: -6, b: 'voice', max: 2, pv: 0.5 });
   cue('fall.light', { v: -14, b: 'voice', max: 3, gap: 0.05, pv: 2 });
   cue('fall.heavy', { v: -8, b: 'voice', max: 2, pv: 1 });
   cue('fall.huge', { v: -5, b: 'voice', max: 1 });
@@ -87,6 +88,8 @@
   cue('act.hydra', { a: 'hydra.roar', v: -8, b: 'voice', max: 1, gap: 2 });
   cue('act.gargoyle', { v: -14, b: 'voice', max: 1, gap: 3, pv: 1 });
   cue('act.owl', { v: -17, b: 'voice', max: 1, gap: 6, pv: 1 });
+  cue('act.miser', { v: -12, b: 'voice', max: 1, gap: 2, pv: 1 });
+  cue('act.miser.shake', { v: -14, b: 'voice', max: 1, gap: 2, pv: 1 });
   cue('step.heavy', { v: -17, b: 'voice', max: 4, gap: 0.06, pv: 2 });
   cue('flap.heavy', { v: -22, b: 'voice', max: 2, gap: 0.45, pv: 2 });
   cue('arrive.dragon', { a: 'dragon.roar', v: -10, b: 'voice', max: 1, gap: 5 });
@@ -205,6 +208,23 @@
   cue('res.coin', { a: 'coins.l', v: -3, b: 'win', max: 1 });
   cue('res.mul', { v: -3, b: 'win', max: 1 });
   cue('res.spin', { v: -4, b: 'win', max: 1 });
+  // 鐵鍊守財奴「斷頭台的牌局」（拖行 → 斷頭台升起、扣鍊、上枷 → 抽牌、攤牌、翻牌 → 鬼牌撒落 → 拉刀、落刀）
+  cue('miser.drag', { v: -8, b: 'show', max: 1 });
+  cue('miser.chain', { v: -6, b: 'show', max: 4, gap: 0.04, pv: 1 });
+  cue('scaffold.rise', { v: -5, b: 'show', max: 1 });
+  cue('scaffold.lock', { v: -4, b: 'show', max: 2 });
+  cue('card.draw', { v: -10, b: 'show', max: 2 });
+  cue('card.fan', { v: -9, b: 'show', max: 2 });
+  cue('card.pick', { v: -8, b: 'show', max: 3, pv: 1 });
+  cue('card.flip', { v: -6, b: 'show', max: 3, pv: 0.5 });
+  cue('card.scatter', { v: -6, b: 'show', max: 2 });
+  cue('blade.raise', { v: -7, b: 'show', max: 1 });
+  cue('blade.drop', { v: -5, b: 'show', max: 1 });
+  cue('blade.chop', { v: -2, b: 'show', max: 1 });
+  cue('miser.laugh', { v: -5, b: 'show', max: 1 });
+  cue('miser.no', { v: -5, b: 'show', max: 1 });
+  cue('miser.gasp', { v: -5, b: 'show', max: 1 });
+  cue('show.coin', { a: 'coins.m', v: -10, b: 'show', max: 3, gap: 0.05, pv: 0.7 });   // 表演中小把金幣灑出來（素材跟噴金幣的 coins.m 共用）
   var DEF = { v: -8, b: 'show', max: 4 };
   X.cues = C;
 
@@ -362,7 +382,7 @@
   /* 倒地的聲音：[事件, 在死亡動畫的第幾成落地]（照各怪物 animate 裡死亡動作的時間點） */
   var FALL = { owl: ['fall.light', 0.78], brownie: ['fall.light', 0.85], gargoyle: ['stone.crash', 0.7], chest: ['fall.heavy', 0.35],
     cockatrice: ['fall.heavy', 0.55], treant: ['fall.huge', 0.79], werewolf: ['fall.heavy', 0.92], giant: ['fall.huge', 0.9],
-    dragon: ['fall.huge', 0.6], hydra: ['fall.huge', 0.5] };
+    dragon: ['fall.huge', 0.6], hydra: ['fall.huge', 0.5], miser: ['fall.heavy', 0.72] };
   /* 擊殺：魔法爆散（依體型）＋ 這種怪物的叫聲 ＋ 晚一點倒地（game.js 的 kill 設好 dieDur 之後呼叫） */
   X.kill = function (m) {
     if (!live()) return;
@@ -428,7 +448,8 @@
     brownie: [[0.04, 'act.brownie']], wraith: [[0.2, 'act.wraith']],
     chest: [[0.02, 'act.chest.open'], [0.6, 'act.chest.chomp']], cockatrice: [[0.38, 'act.cockatrice']],
     treant: [[0.03, 'act.treant'], [0.6, 'act.treant.slam']], werewolf: [[0.3, 'act.werewolf']],
-    dragon: [[0.02, 'act.dragon']], hydra: [[0.3, 'act.hydra']]
+    dragon: [[0.02, 'act.dragon']], hydra: [[0.3, 'act.hydra']],
+    miser: [[0.28, 'act.miser'], [0.57, 'act.miser.shake']]   // 錢袋往上一顛、接著左右晃（creatures/miser.js 的特殊動作）
   };
   var STEP = { giant: [0, 1.0], treant: [0, 0.85], dragon: [Math.PI / 2, 1.15], hydra: [Math.PI / 2, 1.0] };   // [腳落地的相位, 音量]
   var ARRIVE = { giant: 1, dragon: 1, hydra: 1 };

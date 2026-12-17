@@ -34,6 +34,7 @@
     chest: [5, 8, 10, 12, 15, 20, 25, 30, 50, 80],
     cockatrice: [10, 12, 15, 20, 25, 30, 40, 50, 60],
     werewolf: [15, 20, 25, 30, 40, 50, 60, 80, 100],
+    miser: [20, 25, 30, 40, 50, 60, 80, 100, 120, 150],
     hydra: [100, 120, 150, 200, 250, 300, 400, 500, 600]
   };
   var DIST = {};
@@ -264,7 +265,7 @@
     if (nt) tallMesh.instanceMatrix.needsUpdate = true;
     if (n || nt) rootMat.userData.u.uHit.value.set(VINE[0], VINE[1], VINE[2], 0.005 + 0.003 * Math.sin((SG.time || 0) * 7));
   }
-  S.init = function () { initRoots(); if (SG.dice) SG.dice.init(); if (SG.wheel) SG.wheel.init(); if (SG.slots) SG.slots.init(); };                               // 啟動時先建好，著色器才會跟其他東西一起預先編譯
+  S.init = function () { initRoots(); if (SG.dice) SG.dice.init(); if (SG.wheel) SG.wheel.init(); if (SG.slots) SG.slots.init(); if (SG.scaffold) SG.scaffold.init(); if (SG.cards) SG.cards.init(); };                               // 啟動時先建好，著色器才會跟其他東西一起預先編譯
   /* 古樹人平常砸地：手邊竄出幾根小魔藤 */
   S.rootBurst = function (x, z, s) {
     if (!rootMesh || !SG.fx) return;
@@ -2829,6 +2830,438 @@
     }
   };
 
+  /* ======================== 鐵鍊守財奴「斷頭抽牌」 ========================
+   * 擊倒 → 手銬的鐵鍊自己繃緊，把牠一路拖到中庭正中央（其他怪物全藏起來，身上的粒子也一起停）→ 魔法召喚出處刑台（斷頭台）→
+   * 兩條鍊子飛過去扣在台上的鐵環，把牠拽上台、脖子卡進頸枷 → 頸枷落鎖 → 牠從錢袋裡抽出五張牌，捧在臉前讓玩家抽：
+   *   數字牌（A=1 … 10、J=11、Q=12、K=13）= 獎金 × 點數；鬼牌 = 處刑。
+   * 抽到鬼牌的那一下牠捨不得給（拉扯兩下才放手），翻開是鬼牌，手上剩下的牌散落一地 → 斷頭刀落下、人頭落地 → 停一下，化成灰、處刑台崩解。
+   * 倍率：總倍率照一般的分佈先抽好（TABLE.miser），再拆成「獎金 u（押注的幾倍）× 每張數字牌的點數」，u × 點數合計 = 總倍率；
+   *   第 n+1 次抽一定是鬼牌（玩家抽哪一張都一樣，牌面翻開時才決定）。
+   * 運鏡：倒地 → 低機位側面跟拍拖行 → 搖臂大全景看處刑台升起 → 側面中景（鍊子扣上、拽上台、落鎖，刀在畫面上方）→
+   *   慢推到正面特寫（臉與捧在臉前的牌）→ 抽牌期間固定特寫 → 鬼牌：散牌時拉開 → 低角度全景看刀落下 → 搖臂升起、回到平常視角 */
+  var MS = { FALL: 0.9, SUM: 3.2, LINK: 0.6, YANK: 0.8, LOCK: 0.45, DRAW: 2.7, WAIT: 8, AUTO: 1.5, FLIP: 0.6, READ: 1.6, TUG: 1.9, SCAT: 1.4, AIM: 1.2, HOLD: 1.0, BURN: 2.2, OUT: 3.6, NECK: 1.05, CARDH: 0.34 };   // NECK = 跪姿時脖子離台面的高度（模型 0.599 × 體型 1.75）
+  var MS_CX = 0, MS_CZ = -6.5;
+  var MV1 = new THREE.Vector3(), MV2 = new THREE.Vector3(), MV3 = new THREE.Vector3(), MV4 = new THREE.Vector3(), MO = new THREE.Object3D();
+  var MS_FONT = "'Noto Serif TC','Microsoft JhengHei',serif";
+  function msSC() { return SG.scaffold && SG.scaffold.begin ? SG.scaffold : null; }
+  function msCD() { return SG.cards && SG.cards.deal ? SG.cards : null; }
+  function msLerpA(a, b, k) { var d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI; return a + d * k; }
+  /* 處刑台的定位點（世界座標）；還沒有處刑台模組時用估計的位置 */
+  function msA(sh, name, out) {
+    var SC = msSC(), d = sh.data, a = SC && SC.anchors, v = null;
+    if (a) v = typeof a === 'function' ? a(name, out) : a[name];
+    if (v && v.isVector3) { if (v !== out) out.copy(v); return out; }
+    var L = d.Lf, y = d.deckY;
+    if (name === 'lunette') return out.copy(L);
+    if (name === 'kneel') return out.set(L.x, y, L.z - 0.4);
+    if (name === 'ringL') return out.set(L.x - 0.9, y + 0.1, L.z + 0.6);
+    if (name === 'ringR') return out.set(L.x + 0.9, y + 0.1, L.z + 0.6);
+    if (name === 'top') return out.set(L.x, L.y + 3.0, L.z);
+    if (name === 'blade') return out.set(L.x, L.y + 2.6, L.z);
+    if (name === 'basket') return out.set(L.x, y, L.z + 0.9);
+    return out.copy(L);
+  }
+  function msDeckY(sh) { var SC = msSC(), a = SC && SC.anchors; return a && typeof a.deckY === 'number' ? a.deckY : sh.data.deckY; }
+
+  /* 總倍率 T 拆成「獎金 u × 點數」：挑 u（押注的幾倍）與數字牌張數 n（1~4，鬼牌永遠是下一張），每張 1~13、合計 = T / u */
+  function miserPlan(T) {
+    var US = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50], NW = [0, 0.35, 1, 1.3, 1.1], opts = [], sw = 0, i, n, u, s, w;
+    for (i = 0; i < US.length; i++) {
+      u = US[i]; if (T % u) continue; s = T / u;
+      for (n = 1; n <= 4; n++) if (s >= n && s <= 13 * n) {
+        w = NW[n] * Math.exp(-Math.pow((s / n - 8) / 4, 2));            // 每張平均 8 點左右最好看（太小沒感覺、太大每張都是 K）
+        if (w > 1e-4) { opts.push({ u: u, n: n, s: s, w: w }); sw += w; }
+      }
+    }
+    var o = opts.length ? null : { u: T, n: 1, s: 1 }, r = rnd() * sw;
+    for (i = 0; !o && i < opts.length; i++) { r -= opts[i].w; if (r <= 0) o = opts[i]; }
+    if (!o) o = opts[opts.length - 1];
+    var ranks = [], left = o.s, cards = [], used = {};
+    for (i = 0; i < o.n; i++) {
+      var rem = o.n - i - 1, lo = Math.max(1, left - 13 * rem), hi = Math.min(13, left - rem);
+      var v = i === o.n - 1 ? left : lo + Math.floor(rnd() * (hi - lo + 1));
+      ranks.push(v); left -= v;
+    }
+    for (i = ranks.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), tmp = ranks[i]; ranks[i] = ranks[j]; ranks[j] = tmp; }
+    ranks.forEach(function (rk) {                                       // 花色隨意，同點同花不重複
+      var su = Math.floor(rnd() * 4);
+      while (used[rk + '_' + su]) su = (su + 1) % 4;
+      used[rk + '_' + su] = true; cards.push({ rank: rk, suit: su });
+    });
+    return { u: o.u, n: o.n, cards: cards };
+  }
+
+  /* 其他怪物全部藏起來（每幀都檢查：中途才變回可見的也藏）；cleanup 放回來。粒子：fx.js / game.js 看 inst.group.visible 就不出 */
+  function msHide(sh) {
+    var G = SG.game, m = sh.m, L = sh.data.hideAll;
+    G.monsters.forEach(function (o) {
+      if (o === m || !o.active || !o.inst || !o.inst.group.visible) return;
+      o.inst.group.visible = false; if (L.indexOf(o) < 0) L.push(o);
+    });
+  }
+  /* 脖子要卡在頸枷裡：用這一幀的姿勢量「原點 → 脖子」的位移，反推原點該在哪 */
+  function msNeckRoot(sh, out) {
+    var m = sh.m, fl = m.data.flight;
+    msA(sh, 'lunette', out);
+    if (!m.C.anchors || !m.C.anchors.neck) return out.set(out.x, msDeckY(sh), out.z - 0.35);
+    anchor(m, 'neck', MV4);
+    return out.sub(MV4.set(MV4.x - fl.x, MV4.y - fl.y, MV4.z - fl.z));
+  }
+  /* 拖行時鍊子的另一端：飄在牠前方、被看不見的力量往中央扯（左右各一條） */
+  function msTether(sh, i, out) {
+    var d = sh.data, B = d.B, side = i ? 1 : -1;
+    return out.set(B.x + d.dir.x * 2.4 - d.dir.z * side * 0.32, 0.75 + 0.08 * Math.sin(sh.t * 5 + i * 2), B.z + d.dir.z * 2.4 + d.dir.x * side * 0.32);
+  }
+  /* 牌飛到鏡頭前（畫面左側三分之一），翻面給玩家看 */
+  function msRevealAt(sh, P, Q) {
+    cam.getWorldDirection(MV1); MV2.crossVectors(MV1, cam.up).normalize(); MV3.crossVectors(MV2, MV1).normalize();
+    P.copy(cam.position).addScaledVector(MV1, 1.5).addScaledVector(MV2, -0.46).addScaledVector(MV3, 0.04);
+    MO.position.copy(P); MO.lookAt(cam.position); Q.copy(MO.quaternion);
+  }
+  function msPointer(sh, x, y, down) {
+    var d = sh.data, CD = msCD(), i;
+    if (d.ph !== 'pick' || d.choice !== undefined) return true;
+    i = CD ? CD.hit(x, y, cam) : -1;
+    if (!down) { if (CD && i !== d.hov) { CD.hover(i); d.hov = i; } return true; }
+    if (i >= 0) d.choice = i; else if (!CD) d.choice = 0;
+    return true;
+  }
+  function msGo(d, ph, t) { d.ph = ph; d.t0 = t; }
+  function msOnce(d, key) { if (d.once[key]) return false; d.once[key] = true; return true; }
+
+  /* 一張數字牌翻開：付這一張的錢、跳字、錢袋裡噴出一把金幣 */
+  function miserWin(sh, c) {
+    var d = sh.data, G = SG.game, fx = SG.fx, a = d.plan.u * c.rank, P = d.revP;
+    G.payout({ hw: [[P.x, P.y, P.z]] }, sh.bet * a, a, true);
+    sh.paid += a; sh.shown = sh.paid; sh.bumpT = sh.t; d.total += sh.bet * a;
+    d.pop = { text: 'x' + c.rank, win: Math.round(sh.bet * a), t: sh.t, big: c.rank >= 11 };
+    anchor(sh.m, 'bagMouth', MV1);
+    fx.coins(MV1.x, MV1.y + 0.2, MV1.z, c.rank >= 11 ? 26 : 14, 0, { sp: 1.1, vy: [3, 6] });
+    fx.burst(P.x, P.y, P.z, c.rank >= 11 ? 20 : 12, 1.2, 4, 0.5, 0.05, [3.0, 2.0, 0.7], 3, 0.03, 1);
+    S.flash(1.0, 0.85, 0.5, c.rank >= 11 ? 0.16 : 0.08);
+    sfx.play('res.coin', { x: P.x, y: P.y, z: P.z }); sfx.play(c.rank >= 11 ? 'coins.l' : 'coins.m', { x: MV1.x, y: MV1.y, z: MV1.z, gain: 0.8 });
+  }
+
+  /* ---------- 運鏡（機位都以頸枷為準） ---------- */
+  function miserCam(sh, dt) {
+    var d = sh.data, t = sh.t, ph = d.ph, pt = t - d.t0, s = d.s, B = d.B, L = msA(sh, 'lunette', MV3), c = cineInit(sh, B), om = 2.6, fov = 42, hand = 0.5, k;
+    if (sh.epi) {
+      if (t >= d.fin + MS.OUT - 0.1) { camOccluders(sh, c.p, c.q, false); sh.camShot = null; d.camDone = true; return; }
+      if (t < d.fin + 1.5) { CV.set(MS_CX - s * 2.4, 5.6, MS_CZ + 11.5); CT.set(MS_CX, 1.8, MS_CZ); om = 1.5; fov = 46; }
+      else { CV.copy(cam.base.position); cam.base.getWorldDirection(CA); CT.copy(CV).addScaledVector(CA, 20); om = 2.6; fov = 40; hand = 0; }
+    } else if (ph === 'fall') {
+      MV1.subVectors(cam.home.pos, B); MV1.y = 0; MV1.normalize();
+      CV.copy(B).addScaledVector(MV1, 5.2); CV.x += s * 1.6; CV.y = 2.0; CT.set(B.x, 0.9, B.z); om = 2.4;
+    } else if (ph === 'drag') {
+      var px = -d.dir.z, pz = d.dir.x; if (pz < 0) { px = -px; pz = -pz; }     // 站在靠巫師的那一側
+      // 鏡頭在拖行方向的前方斜側、往後退著拍：牠頭朝鏡頭被拖過來，鍊子從畫面前景往牠身上繃，巨大的錢袋拖在後面（不會擋在鏡頭前）
+      anchor(sh.m, 'chest', MV1);                                // 看上半身（原點在腳邊，身體往前躺了快兩公尺）；拖得快，彈簧要硬一點才不會落後
+      CV.set(MV1.x + d.dir.x * 7.5 + px * 4.0, 3.4, MV1.z + d.dir.z * 7.5 + pz * 4.0); CT.set(MV1.x + d.dir.x * 0.6, 0.7, MV1.z + d.dir.z * 0.6); om = 5.0; fov = 40;
+    } else if (ph === 'summon') {
+      k = smooth(0, MS.SUM, pt);
+      CV.set(MS_CX - s * (6.2 - 1.4 * k), 1.8 + 2.6 * k, MS_CZ + 10.0 - 0.8 * k); CT.set(MS_CX, 0.9 + 1.5 * k, MS_CZ + 1.6 - 1.2 * k); om = 1.8; fov = 48;
+    } else if (ph === 'link' || ph === 'yank') {
+      CV.set(MS_CX + s * 4.6, 2.3, MS_CZ + 8.2); CT.set(MS_CX, 1.1, MS_CZ + 1.6); om = 2.2; fov = 44;
+    } else if (ph === 'lock') {
+      CV.set(L.x + s * 3.4, L.y + 0.9, L.z + 3.9); CT.set(L.x, L.y + 0.6, L.z + 0.3); om = 2.2; fov = 46;
+    } else if (ph === 'draw' || ph === 'pick' || ph === 'show' || ph === 'tug' || (ph === 'joker' && pt < MS.FLIP + 0.7)) {
+      CV.set(L.x - s * 0.35, L.y + 0.12, L.z + 2.5); CT.set(L.x, L.y - 0.1, L.z + 0.35);
+      om = ph === 'draw' ? 1.3 : 2.4; fov = ph === 'tug' ? 27 : 30; hand = 0.25;
+    } else if (ph === 'joker') {
+      CV.set(L.x + s * 1.0, L.y + 0.9, L.z + 4.4); CT.set(L.x, L.y - 0.5, L.z + 0.6); om = 2.4;
+    } else {
+      CV.set(MS_CX + s * 3.8, 1.0, MS_CZ + 6.4); CT.set(MS_CX, L.y + 1.1, MS_CZ + 0.3); om = 2.6; fov = 50;
+    }
+    cineStep(sh, dt, om, fov, false, hand);
+  }
+
+  /* ---------- 跟拍燈：借魔杖那盞點光源（表演期間不能施法），掛在頸枷前上方，照亮臉、牌與處刑台的正面 ---------- */
+  function miserLight(sh, dt) {
+    var env = SG.env, Lt = env.spellLight, d = sh.data, want;
+    if (!Lt) return;
+    if (!env.spellHold) { env.spellHold = true; d.lk = 0; Lt.distance = 9; Lt.color.setRGB(1.0, 0.78, 0.55); }
+    want = d.fin !== undefined || d.ph === 'fall' || d.ph === 'drag' ? 0 : 1;
+    d.lk = kit.damp(d.lk, want, 2.5, dt);
+    msA(sh, 'lunette', MV1);
+    Lt.position.set(MV1.x - d.s * 0.9, MV1.y + 1.1, MV1.z + 1.9);
+    Lt.intensity = d.lk * 30;
+  }
+
+  /* ---------- 2D 介面：抽牌提示＋倒數讀條、獎金、每張牌的倍數與贏分、累計贏分 ---------- */
+  function miserHud(sh, g) {
+    var d = sh.data, t = sh.t, ph = d.ph, a = 1, k, x, y;
+    if (!d.gameT || t < d.gameT) return;
+    if (d.jokerT !== undefined) a = Math.max(0, 1 - (t - d.jokerT - 0.8) / 0.5);
+    if (a <= 0) return;
+    g.save();
+    if (ph === 'pick' && d.left !== undefined) {                 // 最上方中央：提示與倒數（跟全場狀態的讀條同一個樣式）
+      var W = 430, H = 62, bx = 640 - W / 2, by = 16, kk = SG.clamp(d.left / d.lim, 0, 1), end = d.left < 1.5, bg = SG.uiImg && SG.uiImg('plate_bar');
+      g.globalAlpha = 0.94;
+      if (bg && bg.ok) g.drawImage(bg, bx - 14, by - 5, W + 28, H + 10); else { g.fillStyle = 'rgba(46,20,22,0.9)'; g.fillRect(bx, by, W, H); }
+      g.globalAlpha = 1; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.textAlign = 'left';
+      g.font = '800 22px ' + MS_FONT; g.lineWidth = 3.5; g.strokeStyle = 'rgba(20,10,2,0.9)';
+      g.strokeText('抽一張牌', bx + 22, by + 21); g.fillStyle = '#ffe9a8'; g.fillText('抽一張牌', bx + 22, by + 21);
+      var tw = g.measureText('抽一張牌').width;
+      g.font = '700 16px ' + MS_FONT; g.fillStyle = '#ffe6cc'; g.fillText('數字＝獎金×點數　鬼牌＝處刑', bx + 22 + tw + 12, by + 22);
+      g.font = "400 22px Impact, 'Arial Narrow', sans-serif"; g.textAlign = 'right';
+      g.strokeText(Math.max(0, d.left).toFixed(1), bx + W - 22, by + 21); g.fillStyle = end ? '#ffb070' : '#fff3d0'; g.fillText(Math.max(0, d.left).toFixed(1), bx + W - 22, by + 21);
+      var rx = bx + 22, ry = by + 40, rw = W - 44, rh = 10;
+      g.fillStyle = 'rgba(12,5,6,0.85)'; g.fillRect(rx - 2, ry - 2, rw + 4, rh + 4);
+      if (kk > 0.004) {
+        var gr = g.createLinearGradient(0, ry, 0, ry + rh), cc = end ? '#ff9a5a' : '#ffd257';
+        gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, cc); gr.addColorStop(1, cc);
+        g.globalAlpha = end ? 0.55 + 0.45 * Math.sin(t * 16) : 1; g.fillStyle = gr; g.fillRect(rx, ry, Math.max(rh, rw * kk), rh); g.globalAlpha = 1;
+      }
+    }
+    g.globalAlpha = a * SG.clamp((t - d.gameT) / 0.4, 0, 1);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 20px ' + MS_FONT; g.lineWidth = 3.5; g.strokeStyle = 'rgba(20,10,2,0.9)';   // 右上：這一場的獎金（押注 × u）
+    g.strokeText('獎金', 1080, 112); g.fillStyle = '#ffe9a8'; g.fillText('獎金', 1080, 112);
+    hudText(g, (sh.bet * d.plan.u).toLocaleString('en-US'), 1080, 148, 0.5);
+    if (d.total > 0) {                                             // 右上：累計贏分
+      g.globalAlpha = a; g.font = '800 20px ' + MS_FONT; g.strokeText('累計', 1080, 196); g.fillStyle = '#ffe9a8'; g.fillText('累計', 1080, 196);
+      hudText(g, d.total.toLocaleString('en-US'), 1080, 234, 0.56 * (1 + 0.28 * Math.max(0, 1 - (t - sh.bumpT) / 0.25)));
+    }
+    if (d.pop) {                                                   // 翻開的那張牌底下：倍數與這一張的贏分
+      k = t - d.pop.t;
+      var hold = MS.READ - 0.1, pa = a * (k > hold ? Math.max(0, 1 - (k - hold) / 0.25) : 1);
+      if (pa > 0) {
+        cam.project2(d.revP.x, d.revP.y, d.revP.z, GPR); x = GPR[0]; y = Math.min(560, GPR[1] + 205);
+        g.globalAlpha = pa; hudText(g, d.pop.text, x, y, (d.pop.big ? 1.2 : 0.95) * popK(k / 0.3));
+        if (k > 0.25) { g.globalAlpha = pa * Math.min(1, (k - 0.25) / 0.2); hudText(g, '+' + d.pop.win.toLocaleString('en-US'), x, y + 62, 0.52 * popK((k - 0.25) / 0.28)); }
+      }
+    }
+    g.restore();
+  }
+
+  SHOWS.miser = {
+    title: '斷頭抽牌', grade: [1.1, 0.9, 0.75, 0.45], camK: 0, stage: true,
+    start: function (sh) {
+      var m = sh.m, G = SG.game, d = sh.data, SC = msSC();
+      G.hold = true; G.noFire = true; G.cinema = true;         // 從這一幀到落幕都不能施法（cleanup 會還原）
+      sh.noBanner = true; sh.camK = 0;
+      d.s = m.x >= MS_CX ? 1 : -1;                             // 這一場的左右（鏡頭站哪一側）：看牠在哪一側被擊倒
+      d.plan = miserPlan(sh.T);
+      d.once = {}; d.hideAll = []; d.pick = 0; d.total = 0; d.pop = null; d.hov = -1;
+      d.deckY = 0.6; d.Lf = new THREE.Vector3(MS_CX, 0.6 + MS.NECK, MS_CZ + 0.3);
+      d.B = new THREE.Vector3(m.x, 0, m.z); d.B0 = d.B.clone(); d.Y0 = new THREE.Vector3(); d.R = new THREE.Vector3();
+      d.E = new THREE.Vector3(MS_CX, 0, MS_CZ + 2.7);           // 拖到處刑台正前方
+      d.dir = new THREE.Vector3().subVectors(d.E, d.B); d.dir.y = 0; d.dist = d.dir.length();
+      if (d.dist < 0.01) d.dir.set(0, 0, 1); else d.dir.divideScalar(d.dist);
+      d.dragD = SG.clamp(d.dist / 4.2, 1.3, 3.4);
+      d.yaw0 = m.yaw; d.yawD = Math.atan2(d.dir.x, d.dir.z); d.yaw = m.yaw;      // 拖行：頭朝前（雙手被鍊子往前扯過頭）
+      d.tq = [new THREE.Vector3(), new THREE.Vector3()]; d.ring = [new THREE.Vector3(), new THREE.Vector3()];
+      d.revP = new THREE.Vector3(); d.revQ = new THREE.Quaternion(); d.fanQ = new THREE.Quaternion();
+      d.K = { drag: 0, kneel: 0, reach: 0, hold: 0, push: 0, tug: 0, slump: 0, flinch: 0, struggle: 0, grin: 0, sneer: 0, plead: 0, shock: 0 };
+      d.exe = m.data.exe = { drag: 0, kneel: 0, reach: 0, hold: 0, push: 0, tug: 0, slump: 0, flinch: 0, struggle: 0,
+        face: { grin: 0, sneer: 0, plead: 0, shock: 0 }, look: new THREE.Vector3(), chainTo: [new THREE.Vector3(), new THREE.Vector3()], chainK: [0, 0], headOff: false, floorY: 0 };
+      m.data.flight = { x: m.x, y: 0, z: m.z, yaw: m.yaw, pitch: 0, roll: 0 };
+      if (SC) {
+        SC.begin({ x: MS_CX, z: MS_CZ, yaw: 0, neckH: MS.NECK });
+        var dy = msDeckY(sh); d.deckY = dy;
+      }
+      msGo(d, 'fall', 0);
+      sh.draw = function (g) { miserHud(sh, g); };
+      sh.grade = SHOWS.miser.grade.slice();
+      msHide(sh);
+      S.flash(1.0, 0.8, 0.45, 0.3);
+      G.shake = Math.max(G.shake, 0.9);
+      sfx.play('miser.gasp', { x: m.x, y: 1.4, z: m.z }); sfx.play('miser.chain', { x: m.x, y: 0.8, z: m.z }); sfx.duck(-8, 2);
+    },
+    cleanup: function (sh) {
+      var d = sh.data, m = sh.m, G = SG.game, SC = msSC(), CD = msCD();
+      G.noFire = false; sh.draw = null;
+      if (G.pick) G.pick = null;
+      if (SG.env.spellHold) { SG.env.spellHold = false; SG.env.spellLight.distance = 9; }     // 跟拍燈還給魔杖
+      if (SC && SC.on) SC.hide();
+      if (CD) CD.hide();
+      d.hideAll.forEach(function (o) { if (o !== m && o.active && o.inst) o.inst.group.visible = true; });
+      if (m.id === d.mid || m.show === sh) { m.data.exe = null; m.data.flight = null; }
+    },
+    update: function (sh, dt) {
+      var m = sh.m, d = sh.data, G = SG.game, t = sh.t, E = d.exe, K = d.K, SC = msSC(), CD = msCD(), fx = SG.fx, ph = d.ph, pt = t - d.t0, k, i, sp;
+      G.fieldK = kit.damp(G.fieldK, 0.1, 4, dt);
+      msHide(sh);
+      if (!sh.epi) { m.act = 1; m.actT = 0; }                  // 停在路徑上（位置由 flight 接管）
+      if (sh.epi) {
+        // ---- 落幕：人頭落地、身體化成灰；處刑台崩解；鏡頭搖臂升起，回到平常視角，接著總結面板滾分 ----
+        if (!d.col && t >= d.fin + 0.6) { d.col = true; if (SC) SC.dissolve(2.4); if (CD) CD.dissolve(1.0); }
+        miserCam(sh, dt); miserLight(sh, dt);
+        if (!d.summed && t >= d.fin + MS.OUT - 0.6) { d.summed = true; S.summary(SHOWS.miser.title, sh.T, sh.bet * sh.T); }
+        return t >= d.fin + MS.OUT;
+      }
+      for (k in K) K[k] = 0;
+      K.kneel = d.ph === 'fall' || d.ph === 'drag' || d.ph === 'summon' || d.ph === 'link' ? 0 : 1;
+      if (ph === 'fall') {
+        // ---- 倒地：鍊子自己繃緊，把牠扯倒、轉向中央 ----
+        K.drag = smooth(0.1, MS.FALL, pt); K.shock = 1; K.struggle = 0.6;
+        d.yaw = msLerpA(d.yaw0, d.yawD, smooth(0, MS.FALL, pt));
+        for (i = 0; i < 2; i++) { msTether(sh, i, E.chainTo[i]); E.chainK[i] = smooth(0, 0.6, pt); }
+        if (pt >= MS.FALL) { msGo(d, 'drag', t); sfx.hold(sh, 'drag', 'miser.drag', { x: d.B.x, y: 0.3, z: d.B.z, fade: 0.2 }); }
+      } else if (ph === 'drag') {
+        // ---- 拖行：仰躺著被拖到中庭正中央；身後揚起塵土、鍊子擦出火星 ----
+        k = Math.min(1, pt / d.dragD); sp = 6 * k * (1 - k);
+        d.B.copy(d.B0).lerp(d.E, k * k * (3 - 2 * k));
+        K.drag = 1; K.struggle = 0.8; K.shock = 0.4; K.plead = 0.6;
+        for (i = 0; i < 2; i++) { msTether(sh, i, E.chainTo[i]); E.chainK[i] = 1; }
+        if (rnd() < dt * 30 * sp) fx.smoke(d.B.x - d.dir.x * 0.7, 0.12, d.B.z - d.dir.z * 0.7, 1, 0.5, 0.7, [0.13, 0.12, 0.1], 0.35, 0.5, 1.1);
+        if (rnd() < dt * 40 * sp) fx.burst(d.B.x + d.dir.x * 0.6, 0.08, d.B.z + d.dir.z * 0.6, 3, 1.5, 4, 0.3, 0.035, [3.0, 1.7, 0.5], 9, 0.04, 0.6);
+        if (d.snd && d.snd.drag) d.snd.drag.set({ x: d.B.x, y: 0.3, z: d.B.z, gain: 0.5 + 0.5 * Math.min(1, sp) });
+        if (k >= 1) {
+          msGo(d, 'summon', t); sfx.drop(sh, 'drag', 0.4);
+          if (SC) SC.summon(MS.SUM);
+          sfx.play('scaffold.rise', { x: MS_CX, y: 1, z: MS_CZ }); sfx.duck(-6, MS.SUM);
+        }
+      } else if (ph === 'summon') {
+        // ---- 處刑台從地底升起、拼起來；牠躺在台前掙扎，看著它長出來 ----
+        K.drag = 1; K.struggle = 0.45 + 0.3 * Math.sin(t * 7); K.shock = 0.7;
+        msA(sh, 'top', E.look);
+        k = smooth(0.4, MS.SUM, pt);
+        for (i = 0; i < 2; i++) { msTether(sh, i, MV1); msA(sh, i ? 'ringR' : 'ringL', MV2); E.chainTo[i].copy(MV1).lerp(MV2, 0.25 * k); E.chainK[i] = 1; }
+        if (pt >= MS.SUM) { msGo(d, 'link', t); for (i = 0; i < 2; i++) d.tq[i].copy(E.chainTo[i]); }
+      } else if (ph === 'link') {
+        // ---- 鍊子飛過去，扣在台上的鐵環 ----
+        K.drag = 1; K.struggle = 0.7; K.shock = 0.8;
+        k = smooth(0, MS.LINK, pt);
+        for (i = 0; i < 2; i++) {
+          msA(sh, i ? 'ringR' : 'ringL', d.ring[i]);
+          E.chainTo[i].copy(d.tq[i]).lerp(d.ring[i], k); E.chainTo[i].y += Math.sin(Math.PI * k) * 0.8; E.chainK[i] = 1;
+        }
+        if (pt >= MS.LINK - 0.12 && msOnce(d, 'linkS')) sfx.play('miser.chain', { x: MS_CX, y: d.deckY, z: MS_CZ + 0.6 });     // 音檔的鏗一聲在 0.12 秒處：提早放，跟扣上的那一下對齊
+        if (pt >= MS.LINK && msOnce(d, 'link')) {
+          for (i = 0; i < 2; i++) fx.burst(d.ring[i].x, d.ring[i].y, d.ring[i].z, 12, 1.5, 5, 0.4, 0.05, [3.0, 1.8, 0.6], 8, 0.03, 1);
+          G.shake = Math.max(G.shake, 0.4);
+        }
+        if (pt >= MS.LINK + 0.25) { msGo(d, 'yank', t); d.Y0.copy(d.B); d.yawY = d.yaw; }
+      } else if (ph === 'yank') {
+        // ---- 鍊子收緊，把牠拽上台、跪下，脖子卡進頸枷 ----
+        k = smooth(0, MS.YANK, pt);
+        K.drag = 1 - k; K.kneel = k; K.struggle = 1; K.shock = 0.8;
+        for (i = 0; i < 2; i++) { msA(sh, i ? 'ringR' : 'ringL', E.chainTo[i]); E.chainK[i] = 1; }
+        msNeckRoot(sh, d.R);
+        d.B.copy(d.Y0).lerp(d.R, k); d.B.y += Math.sin(Math.PI * k) * 0.6;
+        d.yaw = msLerpA(d.yawY, 0, k);
+        if (pt >= MS.YANK + 0.15) { msGo(d, 'lock', t); if (SC) SC.lock(MS.LOCK); }
+      } else {
+        // 跪在台上之後：脖子一直卡在頸枷裡（姿勢變了，原點跟著修正）
+        for (i = 0; i < 2; i++) { msA(sh, i ? 'ringR' : 'ringL', E.chainTo[i]); E.chainK[i] = 1; }
+        if (!E.headOff) { msNeckRoot(sh, d.R); d.B.x = kit.damp(d.B.x, d.R.x, 12, dt); d.B.y = kit.damp(d.B.y, d.R.y, 12, dt); d.B.z = kit.damp(d.B.z, d.R.z, 12, dt); }
+        d.yaw = 0;
+        E.look.copy(cam.position);
+      }
+      if (ph === 'lock') {
+        // ---- 頸枷落鎖 ----
+        K.struggle = 1 - smooth(MS.LOCK, MS.LOCK + 0.5, pt); K.shock = 1;
+        if (pt >= MS.LOCK && msOnce(d, 'lock')) {
+          msA(sh, 'lunette', MV1); fx.burst(MV1.x, MV1.y + 0.2, MV1.z, 10, 1, 3, 0.4, 0.04, [2.4, 1.6, 0.6], 6, 0.03, 1);
+          sfx.play('scaffold.lock', { x: MV1.x, y: MV1.y, z: MV1.z }); G.shake = Math.max(G.shake, 0.5);
+        }
+        if (pt >= MS.LOCK + 0.7) msGo(d, 'draw', t);
+      } else if (ph === 'draw') {
+        // ---- 冷笑一聲，手伸到背後的錢袋裡抽出五張牌，在臉前攤開 ----
+        K.grin = smooth(0, 0.5, pt); K.reach = smooth(0.1, 0.5, pt) * (1 - smooth(0.95, 1.4, pt)); K.hold = smooth(1.0, 1.6, pt);
+        if (pt >= 0.8 && msOnce(d, 'deal')) {
+          anchor(m, 'bagMouth', MV1);
+          if (CD) CD.deal(5, { from: MV1, size: MS.CARDH });
+          d.cardsOn = true; sfx.play('card.draw', { x: MV1.x, y: MV1.y, z: MV1.z });
+        }
+        if (pt >= 1.45 && msOnce(d, 'fan')) sfx.play('card.fan', { x: d.B.x, y: 1.4, z: d.B.z + 0.5 });
+        if (pt >= 1.9 && msOnce(d, 'laugh')) sfx.play('miser.laugh', { x: d.B.x, y: 1.6, z: d.B.z });
+        if (pt >= MS.DRAW) { msGo(d, 'pick', t); d.gameT = d.gameT || t; }
+      } else if (ph === 'pick') {
+        // ---- 等玩家抽：牌往前遞、對著鏡頭得意地笑；指標停在哪張，哪張就抽出來一點 ----
+        K.hold = 1; K.push = 0.35 + 0.15 * Math.sin(t * 2.2); K.grin = 0.85;
+        if (!G.pick) G.pick = function (x, y, down) { return msPointer(sh, x, y, down); };
+        d.lim = G.auto ? MS.AUTO : MS.WAIT; d.left = d.lim - pt;
+        if (d.choice === undefined && d.left <= 0) { var hand = CD ? CD.inHand() : [0]; d.choice = hand[Math.floor(rnd() * hand.length)]; }
+        if (d.choice !== undefined) {
+          G.pick = null; if (CD) CD.hover(-1); d.hov = -1;
+          d.card = d.choice; d.choice = undefined;
+          if (d.pick >= d.plan.n) msGo(d, 'tug', t);
+          else {
+            msGo(d, 'show', t); msRevealAt(sh, d.revP, d.revQ);
+            if (CD) { CD.take(d.card); CD.reveal(d.card, d.plan.cards[d.pick], d.revP, d.revQ, MS.FLIP); }
+            sfx.play('card.pick', { x: d.revP.x, y: d.revP.y, z: d.revP.z });
+          }
+        }
+      } else if (ph === 'show') {
+        // ---- 數字牌：翻開、付錢；牠心疼得齜牙咧嘴 ----
+        K.hold = 1; K.grin = 1 - smooth(0.3, 0.7, pt); K.sneer = smooth(0.5, 0.9, pt) * (1 - smooth(MS.FLIP + MS.READ - 0.3, MS.FLIP + MS.READ, pt)); K.plead = 0.3 * K.sneer;
+        if (pt >= MS.FLIP * 0.45 && msOnce(d, 'flip' + d.pick)) sfx.play('card.flip', { x: d.revP.x, y: d.revP.y, z: d.revP.z });
+        if (pt >= MS.FLIP && msOnce(d, 'win' + d.pick)) miserWin(sh, d.plan.cards[d.pick]);
+        if (pt >= MS.FLIP + MS.READ) { if (CD) CD.discard(d.card); d.pick++; msGo(d, 'pick', t); }
+      } else if (ph === 'tug') {
+        // ---- 鬼牌：牠捨不得給——拉回去、又被抽出來、再拉回去，最後才鬆手 ----
+        K.hold = 1; K.tug = 1 - smooth(1.25, 1.45, pt); K.plead = 1;
+        var q = pt < 0.3 ? 0.55 * smooth(0, 0.3, pt) : pt < 0.65 ? 0.55 - 0.4 * smooth(0.3, 0.65, pt) : pt < 0.95 ? 0.15 + 0.55 * smooth(0.65, 0.95, pt) : pt < 1.3 ? 0.7 - 0.5 * smooth(0.95, 1.3, pt) : 0.2 + 0.8 * smooth(1.3, 1.6, pt);
+        if (CD) CD.tug(d.card, q);
+        if (pt >= 0.05 && msOnce(d, 'no')) sfx.play('miser.no', { x: d.B.x, y: 1.6, z: d.B.z });
+        if (pt >= 0.62 && msOnce(d, 'tug1')) sfx.play('card.pick', { x: d.B.x, y: 1.4, z: d.B.z + 0.5, gain: 0.7 });
+        if (pt >= MS.TUG) {
+          msGo(d, 'joker', t); msRevealAt(sh, d.revP, d.revQ);
+          if (CD) { CD.take(d.card); CD.reveal(d.card, 'joker', d.revP, d.revQ, MS.FLIP); }
+        }
+      } else if (ph === 'joker') {
+        // ---- 翻開是鬼牌：臉一垮，手上剩下的牌散落一地 ----
+        K.hold = pt < MS.FLIP + 0.7 ? 1 : 0; K.slump = smooth(MS.FLIP + 0.6, MS.FLIP + 1.1, pt); K.plead = 0.6; K.shock = smooth(MS.FLIP - 0.1, MS.FLIP + 0.1, pt);
+        if (pt >= MS.FLIP * 0.45 && msOnce(d, 'jflip')) sfx.play('card.flip', { x: d.revP.x, y: d.revP.y, z: d.revP.z });
+        if (pt >= MS.FLIP && msOnce(d, 'jok')) {
+          d.jokerT = t; S.flash(0.55, 0.3, 1.0, 0.25); fx.hitFlash(1.2);
+          SG.env.hitLight.position.copy(d.revP); SG.env.hitLight.color.setRGB(0.6, 0.35, 1.0);
+          fx.burst(d.revP.x, d.revP.y, d.revP.z, 18, 1, 4, 0.6, 0.05, [1.4, 0.6, 2.8], 2, 0.03, 0.5);
+          sfx.play('miser.gasp', { x: d.B.x, y: 1.6, z: d.B.z }); sfx.duck(-6, 1.5);
+        }
+        if (pt >= MS.FLIP + 0.7 && msOnce(d, 'scatter')) {
+          if (CD && CD.inHand().length) { CD.scatter(msDeckY(sh)); sfx.play('card.scatter', { x: d.B.x, y: 1.2, z: d.B.z + 0.5 }); }
+          if (CD) CD.discard(d.card);
+        }
+        if (pt >= MS.FLIP + 0.7 + MS.SCAT) msGo(d, 'aim', t);
+      } else if (ph === 'aim') {
+        // ---- 抬頭看刀：拉開成低角度全景，刀在畫面上方 ----
+        K.slump = 1; K.flinch = smooth(0.4, 1.0, pt); K.shock = 1;
+        msA(sh, 'blade', E.look);
+        if (pt >= MS.AIM) {
+          d.impT = t + (SC ? SC.drop() : 0.35); msGo(d, 'drop', t);
+          msA(sh, 'top', MV1); sfx.play('blade.drop', { x: MV1.x, y: MV1.y, z: MV1.z });
+        }
+      } else if (ph === 'drop') {
+        K.slump = 1; K.flinch = 1; K.shock = 1;
+        if (t >= d.impT) {
+          // ---- 刀落下：人頭落地（斷口只有灰燼與餘燼，沒有血）；錢袋炸開，金幣噴一地 ----
+          msA(sh, 'lunette', MV1); msA(sh, 'basket', MV2);
+          E.headOff = true; E.floorY = MV2.y;
+          sfx.play('blade.chop', { x: MV1.x, y: MV1.y, z: MV1.z }); sfx.play('boom', { x: MV1.x, y: MV1.y, z: MV1.z, gain: 0.6 });
+          S.flash(1.0, 0.9, 0.8, 0.3); G.shake = Math.max(G.shake, 1.4);          // 刀口的閃光由處刑台自己打（hitLight）
+          fx.smoke(MV1.x, MV1.y, MV1.z, 8, 0.6, 0.8, [0.08, 0.07, 0.07], 0.5, 0.8, 1.6);
+          fx.burst(MV1.x, MV1.y, MV1.z, 30, 2, 7, 0.6, 0.05, [3.0, 1.5, 0.4], 7, 0.04, 1);
+          anchor(m, 'bagMouth', MV2); fx.coins(MV2.x, MV2.y, MV2.z, 40, 0, { sp: 1.6, vy: [5, 10] }); sfx.play('coins.l', { x: MV2.x, y: MV2.y, z: MV2.z });
+          msGo(d, 'after', t);
+        }
+      } else if (ph === 'after') {
+        K.slump = 1;
+        if (pt >= MS.HOLD) {
+          // ---- 停一下，結清（正常是 0）、照一般的擊殺化成灰；表演繼續把落幕演完 ----
+          d.fin = t; sh.epi = true; d.mid = m.id;
+          sh.grade = [1.0, 0.95, 0.9, 0.2];
+          finish(sh); m.dieDur = MS.BURN;
+        }
+      }
+      // 姿勢：目標值平滑地追過去（表情快一點）
+      E.drag = kit.damp(E.drag, K.drag, 6, dt); E.kneel = kit.damp(E.kneel, K.kneel, 6, dt); E.reach = kit.damp(E.reach, K.reach, 7, dt);
+      E.hold = kit.damp(E.hold, K.hold, 7, dt); E.push = kit.damp(E.push, K.push, 6, dt); E.tug = kit.damp(E.tug, K.tug, 10, dt);
+      E.slump = kit.damp(E.slump, K.slump, 4, dt); E.flinch = kit.damp(E.flinch, K.flinch, 8, dt); E.struggle = kit.damp(E.struggle, K.struggle, 6, dt);
+      E.face.grin = kit.damp(E.face.grin, K.grin, 8, dt); E.face.sneer = kit.damp(E.face.sneer, K.sneer, 8, dt);
+      E.face.plead = kit.damp(E.face.plead, K.plead, 8, dt); E.face.shock = kit.damp(E.face.shock, K.shock, 12, dt);
+      var fl = m.data.flight; fl.x = d.B.x; fl.y = d.B.y; fl.z = d.B.z; fl.yaw = d.yaw;
+      if (CD && d.cardsOn && !d.once.scatter) {                  // 牌跟著雙手：扇心在 fan 定位點，牌背朝鏡頭
+        anchor(m, 'fan', MV1); MO.position.copy(MV1); MO.lookAt(cam.position); d.fanQ.copy(MO.quaternion);
+        MV2.set(0, 0.34 * MS.CARDH / 0.42, 0).applyQuaternion(d.fanQ).add(MV1);      // 傳扇心：握點 = 扇心往下一個半徑 = 雙手
+        CD.fan(MV2, d.fanQ);
+      }
+      miserCam(sh, dt); miserLight(sh, dt);
+      return false;
+    }
+  };
+
   S.trigger = function (m, bet, T) {
     var def = SHOWS[m.def.key];
     if (!def || !SG.fx || m.held || m.state !== 0) return false;
@@ -2862,6 +3295,8 @@
     if (SG.dice) SG.dice.update();
     if (SG.wheel) SG.wheel.update(dt);
     if (SG.slots) SG.slots.update(dt);
+    if (SG.scaffold) SG.scaffold.update(dt);              // 守財奴的處刑台與撲克牌：表演結束後還要把崩解演完
+    if (SG.cards) SG.cards.update(dt);
     stepStones(dt);
     stepSums(dt);
     // 調色、鏡頭、閃光：往目前表演的設定靠過去，表演結束後回復
