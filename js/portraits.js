@@ -17,7 +17,7 @@
     book: { yaw: 0.55, pitch: 0.30, ph: 0.5, t: 0.4 },
     fairy: { yaw: 0.45, pitch: 0.10, ph: 0.9, t: 1.3 },
     owl: { yaw: 0.50, pitch: 0.12, ph: 5.0, t: 0.8 },                          // 翅膀揚起的瞬間
-    brownie: { yaw: -0.45, pitch: 0.12, zoom: 1.1, ph: 0.6, t: 0.5 },
+    brownie: { yaw: 0.26, pitch: 0.035, zoom: 1.9, oy: 0.43, act: 0.25, t: 0.5, exp: 1.06, hideHalo: true },
     wraith: { yaw: 0.40, pitch: 0.06, zoom: 1.25, oy: 0.10, ph: 0.5, t: 1.1 },
     treant: { yaw: 0.45, pitch: 0.06, zoom: 1.35, oy: 0.14, ph: 0.7, t: 0.6 },   // 大型的只拍上半身，臉才看得清楚
     giant: { yaw: 0.45, pitch: 0.04, zoom: 1.6, oy: 0.20, ph: 0.7, t: 0.6 },
@@ -25,7 +25,7 @@
     gargoyle: { yaw: 0.45, pitch: 0.08, zoom: 1.15, ph: 0.7, t: 0.5, exp: 0.68 },
     chest: { yaw: 0.45, pitch: 0.14, zoom: 1.2, act: 0.3, ph: 0.7, t: 0.5 },           // 張嘴的那一刻：一眼看出不是普通的箱子
     cockatrice: { yaw: 0.55, pitch: 0.08, zoom: 1.08, ox: -0.08, ph: 0.7, t: 0.5 },
-    werewolf: { yaw: 0.45, pitch: 0.04, zoom: 1.5, oy: 0.20, ph: 0.7, t: 0.5 },
+    werewolf: { yaw: 0.33, pitch: 0.055, zoom: 2.44, ox: -0.131, oy: 0.61, ph: 0.7, t: 0.5, exp: 1.14 },   // 保留雙耳，縮成鎖定圖示時也看得見雙眼和獠牙
     miser: { yaw: 0.33, pitch: 0.05, zoom: 2.35, ox: -0.32, oy: 0.19, ph: 0.7, t: 0.5 },  // V6 臉部置中，兩側保留手銬與杖頭
     hydra: { yaw: 0.40, pitch: 0.06, zoom: 1.12, ox: -0.05, oy: 0.03, ph: 0.7, t: 0.5 }
   };
@@ -162,7 +162,8 @@
       fill.color.setRGB(0.55, 0.70, 1.0); fill.intensity = 3.0;
       fill.target.position.set(tx, ty, tz); fill.position.set(tx + bx * 30, ty + by * 30, tz + bz * 30);
 
-      grp.traverse(function (o) { o.layers.enable(1); });
+      // 去背頭像只拍燈芯和被照亮的手，避免加色光暈在圖示邊緣形成色塊。
+      grp.traverse(function (o) { if (!v.hideHalo || o !== m.inst.halo) o.layers.enable(1); });
       qMat.uniforms.uExposure.value = v.exp || 1.3;
       R.setRenderTarget(hdr); R.clear(); R.render(scene, pcam);
       R.setRenderTarget(ldr); R.clear(); R.render(qScene, qCam);
