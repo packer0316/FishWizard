@@ -6,83 +6,17 @@
   const solo = SG.qs.get('showcase') === 'gargoyle' && !SG.qs.has('cam');
   const names = ['01_Flight', '02_Glide', '04_Roar', '05_Hit', '06_Fall'];
 
-  // 消融與陰影共用遊戲雜訊、綁定姿勢座標。即使翅膀拍動，消融邊緣仍留在石材表面。
-  function dissolve(sh, u, depth) {
-    sh.uniforms.uDiss = u.uDiss;
-    sh.uniforms.uNoiseT = SG.cmat.charLight().uNoiseT;
-    sh.vertexShader = 'varying vec3 vRest;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nvRest=position;');
-    sh.fragmentShader = 'varying vec3 vRest;\nuniform sampler2D uNoiseT;\nuniform vec4 uDiss;\n' +
-      sh.fragmentShader.replace('#include <clipping_planes_fragment>', `
-        #include <clipping_planes_fragment>
-        float edge = 1.;
-        if (uDiss.a > 0.) {
-          float n = texture2D(uNoiseT, vRest.xy*.9 + vRest.z*.37).r*.65 + texture2D(uNoiseT, vRest.zy*2.1).g*.35;
-          edge = n - (uDiss.a*1.15 - .08);
-          if (edge < 0.) discard;
-        }
-      `);
-    if (!depth) sh.fragmentShader = sh.fragmentShader.replace('#include <output_fragment>', `
-      outgoingLight += uDiss.rgb * (1. - smoothstep(0., .09, edge)) * 3.;
-      #include <output_fragment>`);
-  }
-
   function spawn() {
-    const group = new T.Group(), rig = def.model.clone(true);
+    const inst = SG.kit.glbInstance(def), { rig, bones, mixer } = inst;
     rig.scale.setScalar(scale);
     rig.position.y = altitude;
-    group.add(rig);
-    const bones = Object.create(null), skins = [], materials = new Map();
-    const u = {
-      uScale: { value: 1 }, uTime: { value: 0 }, uStone: { value: 0 }, uCharK: { value: 1 },
-      uHit: { value: new T.Vector4(1, .85, .6, 0) }, uDiss: { value: new T.Vector4(1, .7, .3, 0) },
-      uTint: { value: new T.Vector4(1, 1, 1, 0) }, uRim: { value: new T.Vector4(.075, .105, .14, 3) }
-    };
-    function material(src) {
-      if (materials.has(src)) return materials.get(src);
-      const mat = src.clone();
-      mat.userData.u = u;
-      mat.customProgramCacheKey = () => 'gargoyle-v2-' + mat.type;
-      mat.onBeforeCompile = sh => {
-        if (mat.isMeshStandardMaterial) SG.cmat.importedPBR(sh, u);
-        dissolve(sh, u, false);
-      };
-      materials.set(src, mat);
-      return mat;
-    }
-    const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
-    depth.customProgramCacheKey = () => 'gargoyle-v2-depth';
-    depth.onBeforeCompile = sh => dissolve(sh, u, true);
-    rig.traverse(o => {
-      if (o.isBone) bones[o.name] = o;
-      if (!o.isMesh) return;
-      if (o.isSkinnedMesh) skins.push(o);
-      o.material = Array.isArray(o.material) ? o.material.map(material) : material(o.material);
-      o.frustumCulled = false;
-      o.receiveShadow = o.castShadow = true;
-      o.customDepthMaterial = depth;
-    });
-    // GLB 的石材、牙與眼共用骨架。每一隻各自重綁，材質獨立，幾何與貼圖共用。
-    if (!skins.length) throw Error('Gargoyle_v2.glb 缺少蒙皮網格');
-    const skeletons = new Map();
-    for (const mesh of skins) {
-      const src = mesh.skeleton;
-      if (!skeletons.has(src)) {
-        const joints = src.bones.map(b => bones[b.name]);
-        if (joints.some(b => !b)) throw Error('Gargoyle_v2.glb 骨架不完整');
-        skeletons.set(src, new T.Skeleton(joints, src.boneInverses));
-      }
-      mesh.bind(skeletons.get(src), mesh.bindMatrix);
-    }
-    const mixer = new T.AnimationMixer(rig);
     const actions = names.map(name => {
       const a = mixer.clipAction(def.clips[name]).setLoop(T.LoopOnce, 1).play();
       a.paused = a.clampWhenFinished = true;
       return a;
     });
     const base = [bones.Body, bones.Neck, bones.Head].map(b => ({ q: b.quaternion, pose: b.quaternion.clone() }));
-    return { group, rig, bones, mesh: skins[0], skeleton: skins[0].skeleton, mats: [...materials.values()],
-      mixer, actions, base, light: window.GargoyleLight.bind(rig) };
+    return Object.assign(inst, { actions, base, light: window.GargoyleLight.bind(rig) });
   }
 
   // 將預覽的 03_Gaze 定向動作換成遊戲鏡頭方位。頸頭最多轉 48 度，超出量交由軀幹。

@@ -25,7 +25,7 @@ const SHOTS = [
   { key: 'dragon', T: 150, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -10, t: 34.9, crop: [0, 0, 1280, 720] },   // 龍焰拉霸：最後一轉開出三個烈焰七
   { key: 'miser', T: 60, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -8, t: 20.5, crop: [0, 0, 1280, 720] },   // 斷頭抽牌：特寫翻開一張數字牌
   { key: 'giant', T: 60, extra: ['book', 'fairy', 'brownie', 'owl', 'book', 'fairy'], z: -8, t: 4.2, crop: [40, 20, 1200, 675], seed: 31 },
-  { key: 'werewolf', T: 60, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -8, t: 3.2, crop: [267, 150, 960, 540] },
+  { key: 'werewolf', T: 60, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -8, t: 2.783, crop: [298, 174, 560, 315], seed: 31 },   // 追上下一隻獵物前，側面保留尾巴與冷光殘影
   { key: 'treant', T: 40, extra: ['werewolf', 'cockatrice', 'brownie', 'book', 'owl', 'gargoyle'], z: -8.5, t: 2.25, crop: [320, 184, 640, 360], seed: 31 },
   { key: 'cockatrice', T: 40, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -8, t: 1.4, crop: [40, 75, 1120, 630] },
   { key: 'chest', T: 50, extra: [], z: -7, t: 4, crop: [0, 0, 1280, 720] },

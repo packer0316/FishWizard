@@ -57,7 +57,9 @@
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v6.glb', size: 22377228, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v2.glb', size: 17584172, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v2.glb', size: 4789132, loaded: 0 },
-    { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v2.glb', size: 9368324, loaded: 0 }
+    { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v2.glb', size: 9368324, loaded: 0 },
+    { key: 'werewolf', name: '月夜狼人', path: 'assets/models/werewolf/Werewolf_v1.glb', size: 11709332, loaded: 0 },
+    { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v1.glb', size: 19486604, loaded: 0 }
   ];
   var total = 0, got = [];
   models.forEach(function (model) { total += model.size; });

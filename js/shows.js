@@ -2200,7 +2200,7 @@
    *   狂獵  一隻接一隻撲過去（每次都挑離自己最近的下一隻，所以路線是一條折線），撲到就揮一爪 —— 三道爪痕、當場派彩。
    *         飛在空中的也逃不掉：牠會跳起來抓
    *   收尾  落地，最後一聲長嚎
-   * 狼人的位置由表演直接指定（改 m.offX / m.offZ / m.lift），姿勢靠 werewolf.js 讀 m.data.lunge / slash / slashArm。 */
+   * 狼人的位置由表演直接指定（改 m.offX / m.offZ / m.lift），werewolf.js 依階段、目標高度與左右手混合骨架動作。 */
   var WW_C = [0.7, 1.1, 2.2], WW_HOT = [1.9, 2.5, 3.6];
   SHOWS.werewolf = {
     title: '月下狂獵', grade: [0.72, 0.88, 1.35, 0.5], camK: 0.7,
@@ -2216,20 +2216,27 @@
         d.order.push({ v: v, id: v.id, odds: v.def.odds });
         px = v.x; pz = v.z;
       }
-      d.i = -1; d.st = 0; d.t0 = 0; d.howl = 0; d.arm = 0; d.lift = 0; d.y0 = 0; d.y1 = 0; d.jump = 0; d.dur = 0.2; d.lunge = 0;
+      d.i = -1; d.st = 0; d.t0 = 0; d.howl = 0; d.arm = 0; d.lift = 0; d.y0 = 0; d.y1 = 0; d.jump = 0; d.dur = 0.2;
       d.pos = new THREE.Vector3(m.x, 0, m.z); d.from = d.pos.clone(); d.to = d.pos.clone(); d.last = d.pos.clone(); d.yaw = m.yaw;
       sh.victims.forEach(function (o) { o.data.slow = 0.3; });
       S.flash(0.3, 0.5, 1.0, 0.18);
       sfx.play('night.wind');
     },
     update: function (sh, dt) {
-      var m = sh.m, d = sh.data, fx = SG.fx, G = SG.game, t = sh.t, D = m.data, s = m.size, L = SG.env.hitLight, e, k, i;
+      var m = sh.m, d = sh.data, fx = SG.fx, G = SG.game, t = sh.t, s = m.size, L = SG.env.hitLight, e, k, i;
       function howlRing(big) {
         anchor(m, 'mouth', V1);
         fx.nova(V1.x, V1.y, V1.z, 1.5 * big, WW_C, { n: 0.9, up: 1 });
         fx.groundBurst(m.x, m.z, 6.5 * big, [0.45, 0.7, 1.5]);
         G.shake = Math.max(G.shake, 0.35 * big);
         sfx.play('boom', { gain: 0.22 * big, pitch: 1.3 });
+      }
+      // 飛行獵物在長嚎後仍可能移動。追到出爪的一刻，避免只打到起跳時的位置。
+      function trackTarget(v) {
+        center(v, V1);
+        d.aimY = V1.y;
+        d.y1 = Math.max(0, d.aimY - m.C.clawHeight * s);
+        d.to.set(V1.x - Math.sin(d.yaw) * d.reach, 0, V1.z - Math.cos(d.yaw) * d.reach);
       }
       function next() {
         d.i++;
@@ -2239,12 +2246,13 @@
         var v = e.v, live = v.active && v.id === e.id;
         if (!live) { payMissing(e); next(); return; }
         center(v, V1);
-        var dx = V1.x - d.pos.x, dz = V1.z - d.pos.z, dl = Math.hypot(dx, dz) || 1, reach = Math.min(dl * 0.8, 1.25 * s);
-        d.to.set(V1.x - dx / dl * reach, 0, V1.z - dz / dl * reach);
-        d.y1 = Math.max(0, V1.y - 1.45 * s);                       // 目標在空中：跳到爪子搆得到的高度
+        var dx = V1.x - d.pos.x, dz = V1.z - d.pos.z, dl = Math.hypot(dx, dz);
+        d.yaw = dl > .01 ? Math.atan2(dx, dz) : m.yaw;
+        // 矮小目標需要俯身，手爪投影到地面的臂展也略短。
+        d.reach = (m.C.clawReach - .12 * (1 - smooth(.68, 1.3, V1.y / s))) * s;
+        trackTarget(v);
         d.jump = 0.25 + 0.05 * dl;
         d.dur = SG.clamp(dl / 26, 0.14, 0.34);
-        d.yaw = Math.atan2(dx, dz);
         sfx.play('pounce', { x: d.pos.x, y: 1, z: d.pos.z });
         d.st = 1;
       }
@@ -2267,29 +2275,34 @@
         pose(m, 0);
         k = Math.min(1, (t - d.t0) / d.dur);
         var ek = k * k * (3 - 2 * k);
+        e = d.order[d.i];
+        if (e.v.active && e.v.id === e.id) trackTarget(e.v);
         d.pos.lerpVectors(d.from, d.to, ek);
         d.lift = SG.lerp(d.y0, d.y1, ek) + Math.sin(Math.PI * k) * d.jump;
-        d.lunge = Math.min(1, d.lunge + dt * 12);
         // 殘影：這一幀掠過的路上留下幾團冷光與貼地的火星
         for (i = 0; i < 3; i++) {
           V2.copy(d.last).lerp(d.pos, (i + 1) / 3);
           fx.emit(V2.x, d.lift + 1.2 * s + (rnd() - 0.5) * 0.8, V2.z, 0, 0, 0, 0.22, 1.1 * s, 0.2, WW_C[0] * 0.5, WW_C[1] * 0.5, WW_C[2] * 0.5, fx.S.GLOW, 0, 0, 0, 0, 0, 0, 0, 0.05, 1.2);
           if (d.lift < 0.4) fx.emit(V2.x, 0.1, V2.z, (rnd() - 0.5) * 2, 1 + rnd() * 2, (rnd() - 0.5) * 2, 0.35, 0.09, 0.02, WW_HOT[0], WW_HOT[1], WW_HOT[2], fx.S.SPARK, 6, 1, 0.03);
         }
-        if (k >= 1) { d.st = 2; d.t0 = t; d.arm = 1 - d.arm; D.slashArm = d.arm; d.hit = false; sfx.play('whoosh', { x: d.pos.x, y: 1.5, z: d.pos.z, gain: 0.7, pitch: 1.3 }); }
+        if (k >= 1) { d.st = 2; d.t0 = t; d.arm = 1 - d.arm; d.hit = false; sfx.play('whoosh', { x: d.pos.x, y: 1.5, z: d.pos.z, gain: 0.7, pitch: 1.3 }); }
       } else if (d.st === 2) {
         // ---- 揮爪 ----
         pose(m, 0);
         k = (t - d.t0) / 0.3;
-        D.slash = Math.min(1, Math.max(0.001, k));
         e = d.order[d.i];
+        if (!d.hit && e.v.active && e.v.id === e.id) {
+          trackTarget(e.v);
+          d.pos.copy(d.to);
+          d.lift = d.y1;
+        }
         if (!d.hit && k >= 0.5) {
           d.hit = true;
           var v = e.v, live = v.active && v.id === e.id;
           if (live) center(v, V1); else V1.set(d.pos.x, 1, d.pos.z);
           sfx.play('claw', V1);
           // 三道爪痕：垂直於衝刺方向的平面上，斜斜劃過目標
-          var rx = Math.cos(d.yaw), rz = -Math.sin(d.yaw), sg = d.arm ? 1 : -1, len = 0.9 + 0.5 * (live ? v.size * (v.C.height || 1) : 1);
+          var rx = Math.cos(d.yaw), rz = -Math.sin(d.yaw), sg = d.arm ? -1 : 1, len = 0.9 + 0.5 * (live ? v.size * (v.C.height || 1) : 1);
           for (i = -1; i <= 1; i++) {
             var ox = i * 0.26, a = new THREE.Vector3(V1.x + rx * (sg * len * 0.5 + ox), V1.y + len * 0.55, V1.z + rz * (sg * len * 0.5 + ox));
             var b = new THREE.Vector3(V1.x + rx * (-sg * len * 0.5 + ox), V1.y - len * 0.55, V1.z + rz * (-sg * len * 0.5 + ox));
@@ -2303,16 +2316,15 @@
           G.shake = Math.max(G.shake, 0.4);
           if (live) payVictim(sh, v); else payMissing(e);
         }
-        if (k >= 1) { D.slash = 0; next(); }
+        if (k >= 1) next();
       } else {
         // ---- 落地，最後一聲長嚎 ----
         k = (t - d.t0) / 0.8;
         d.lift = d.y0 * Math.max(0, 1 - (t - d.t0) / 0.2);
-        d.lunge = Math.max(0, d.lunge - dt * 6);
         pose(m, 0.3 + 0.28 * Math.min(1, k * 1.6));
         if (!d.endHowl && k >= 0.45) { d.endHowl = true; sfx.play('howl', { x: m.x, y: m.y + 2, z: m.z, pitch: 1.06 }); howlRing(1.5); S.flash(0.35, 0.55, 1.0, 0.22); }
         if (k >= 1) {
-          D.lunge = 0; D.slash = 0; m.lift = 0;
+          m.lift = 0;
           center(m, V1);
           fx.glow(V1.x, V1.y, V1.z, 1.0, 5.5, 0.36, WW_HOT);
           sfx.play('shimmer', V1);
@@ -2321,7 +2333,6 @@
         }
       }
       // 把狼人擺到 d.pos：遊戲算出來的路徑位置加上偏移
-      D.lunge = d.lunge;
       m.offX += d.pos.x - m.x; m.offZ += d.pos.z - m.z; m.lift = d.lift;
       if (d.st === 1 || d.st === 2) m.yaw = d.yaw;
       d.last.copy(d.pos);
