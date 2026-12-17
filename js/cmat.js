@@ -1,0 +1,250 @@
+/* 怪物材質：Three.js 的標準 PBR 材質（MeshStandardMaterial）加上自訂著色器片段。
+ *   頂點屬性（sdf.js 產生）：color = 反照率（線性）、aM = (粗糙, 金屬, 自發光, 布料柔光)、aD = (細節 A 權重, 細節 B 權重, 細節強度, 環境遮蔽)
+ *   細節貼圖：以「靜止姿勢的模型座標」做三平面投影，所以紋理黏在身上、跟著骨架動；
+ *            R = 高度 → 螢幕空間凹凸（不需要切線，蒙皮後依然正確）、G = 明暗、B = 粗糙
+ *   每隻怪物各有一份材質（uniforms 各自獨立），但著色器程式共用。
+ *   uHit   = 受擊閃光（rgb, 強度）       uDiss = 溶解成魔法灰燼（邊緣光 rgb, 進度 0..1）
+ *   uRim   = 輪廓光（rgb, 次方），夜景裡讓怪物從背景跳出來
+ *   uTint  = 狀態調色（rgb, 強度），例如被幽魂的寒氣凍住、被龍焰燒焦
+ *   uStone = 石化（0..1）：顏色褪成灰白的石頭、表面變粗糙、金屬感與自發光（眼睛、提燈）消失
+ *   uCharK = 角色光的強度倍率（1 = 怪物；0 = 跟環境一起打光的道具，例如城牆石塊拼成的拉霸機）。
+ *            角色光本身（主光＋補光，SG.CFG.charLight）是所有怪物共用的 uniform，只加在這個材質上，場景的燈不動
+ *   選項 wave：布料飄動（模型座標 y 在 y0 以下開始擺動）；tatter：下擺破爛的鏤空；
+ *   charLight：角色光的倍率（預設 1；false = 不吃角色光，跟環境一起打光） */
+(function () {
+  'use strict';
+  var SG = window.SG;
+
+  var V_HEAD = `
+attribute vec4 aM;
+attribute vec4 aD;
+varying vec4 vM;
+varying vec4 vD;
+varying vec3 vRest;
+varying vec3 vRestN;
+uniform float uTime;
+uniform vec4 uWave;              // y0（開始擺動的高度）, y1（擺到最大的高度）, 幅度, 頻率
+`;
+  var V_BODY = `
+vRest = position; vRestN = normal; vM = aM; vD = aD;
+#ifdef WAVE
+{
+  float k = clamp((position.y - uWave.x) / (uWave.y - uWave.x), 0.0, 1.0); k = k * k * (3.0 - 2.0 * k);   // 邊界可以反過來（y0 > y1），不能用 smoothstep
+  float ph = uTime * uWave.w;
+  transformed += vec3(sin(ph + position.y * 4.1 + position.x * 3.0) * 0.6 + sin(ph * 1.7 + position.z * 5.0) * 0.3,
+                      sin(ph * 1.3 + position.x * 6.0) * 0.15,
+                      cos(ph * 0.9 + position.y * 3.3 + position.x * 2.0) * 0.6) * (uWave.z * k);
+}
+#endif
+`;
+
+  var F_HEAD = `
+varying vec4 vM;
+varying vec4 vD;
+varying vec3 vRest;
+varying vec3 vRestN;
+uniform sampler2D uDetA;
+uniform sampler2D uDetB;
+uniform sampler2D uNoiseT;
+uniform vec4 uDetS;              // 細節 A 的尺度, B 的尺度, A 的凹凸高度（公尺）, B 的凹凸高度
+uniform vec4 uHit;
+uniform vec4 uDiss;
+uniform vec4 uRim;
+uniform vec4 uTint;
+uniform float uStone;
+uniform vec4 uTatter;            // 鏤空的高度範圍 y0..y1, 門檻, 尺度
+uniform float uTime;
+uniform float uScale;            // 這隻怪物的整體縮放（凹凸高度要跟著放大）
+uniform float uCharK;
+uniform vec4 uCharKey;           // 角色主光 rgb, 強度
+uniform vec3 uCharDir;           // 主光方向（鏡頭座標，指向光源）
+uniform float uCharSpec;         // 主光高光的比例
+uniform vec4 uCharAmb;           // 角色補光 rgb, 強度
+vec3 triW(vec3 n){ vec3 w = pow(abs(n), vec3(4.0)); return w / (w.x + w.y + w.z); }
+vec3 triS(sampler2D t, vec3 p, vec3 w){
+  return texture2D(t, p.yz).rgb * w.x + texture2D(t, p.zx).rgb * w.y + texture2D(t, p.xy).rgb * w.z;
+}
+float gH = 0.5, gTone = 1.0, gRough = 0.0, gAO = 1.0;
+`;
+
+  var F_DISCARD = `
+#ifdef TATTER
+{
+  float k = clamp((vRest.y - uTatter.y) / (uTatter.x - uTatter.y), 0.0, 1.0); k = k * k * (3.0 - 2.0 * k);
+  float n = texture2D(uNoiseT, vRest.xz * uTatter.w + vec2(vRest.y * 0.6, 0.0)).r * 0.7 + texture2D(uNoiseT, vRest.xy * uTatter.w * 2.3).g * 0.3;
+  if (n < k * uTatter.z) discard;
+}
+#endif
+if (uDiss.a > 0.0){
+  float n = texture2D(uNoiseT, vRest.xy * 0.9 + vRest.z * 0.37).r * 0.65 + texture2D(uNoiseT, vRest.zy * 2.1).g * 0.35;
+  if (n < uDiss.a * 1.15 - 0.08) discard;
+}
+`;
+
+  var F_COLOR = `
+#include <color_fragment>
+{
+  vec3 w = triW(normalize(vRestN));
+  vec3 dA = vD.x > 0.001 ? triS(uDetA, vRest * uDetS.x, w) : vec3(0.5, 0.502, 0.5);
+  vec3 dB = vD.y > 0.001 ? triS(uDetB, vRest * uDetS.y, w) : vec3(0.5, 0.502, 0.5);
+  float amt = vD.z;
+  gH = (dA.r - 0.5) * vD.x * uDetS.z + (dB.r - 0.5) * vD.y * uDetS.w;
+  float tone = 1.0 + ((dA.g / 0.502 - 1.0) * vD.x + (dB.g / 0.502 - 1.0) * vD.y) * amt;
+  float cav = 1.0 + ((dA.r - 0.5) * vD.x + (dB.r - 0.5) * vD.y) * amt * 0.9;       // 溝縫較暗
+  gTone = max(tone * cav, 0.05);
+  gRough = ((dA.b - 0.5) * vD.x + (dB.b - 0.5) * vD.y) * amt * 0.5;
+  gAO = vD.w;
+  diffuseColor.rgb *= gTone;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uTint.rgb, uTint.a);
+  if (uStone > 0.0) {
+    float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.93) * (lum * 0.75 + 0.07 * gTone), uStone);
+  }
+}
+`;
+
+  var F_ROUGH = `float roughnessFactor = mix(clamp(vM.x + gRough, 0.04, 1.0), 0.88, uStone);`;
+  var F_METAL = `float metalnessFactor = vM.y * (1.0 - uStone);`;
+
+  // 螢幕空間凹凸：高度對螢幕座標的導數 → 擾動法線（與 three.js bumpMap 同一套公式）
+  var F_BUMP = `
+{
+  float H = gH * uScale;
+  vec3 sp = -vViewPosition;
+  vec3 sx = dFdx(sp), sy = dFdy(sp);
+  vec3 R1 = cross(sy, normal), R2 = cross(normal, sx);
+  float det = dot(sx, R1);
+  vec2 dH = vec2(dFdx(H), dFdy(H));
+  vec3 gr = sign(det) * (dH.x * R1 + dH.y * R2);
+  normal = normalize(abs(det) * normal - gr);
+}
+// 高光抗鋸齒：法線變化劇烈的地方把粗糙度調高，避免皮膚、鱗片上出現閃爍的亮點
+{
+  vec3 aaX = dFdx(normal), aaY = dFdy(normal);
+  float aaV = min(0.35, 2.5 * (dot(aaX, aaX) + dot(aaY, aaY)));
+  roughnessFactor = sqrt(clamp(roughnessFactor * roughnessFactor + aaV, 0.0, 1.0));
+}
+`;
+
+  var F_EMIS = `totalEmissiveRadiance += vColor.rgb * vM.z * (1.0 - uStone);`;
+
+  // 角色光：走 three.js 同一套 PBR 光照（漫射＋高光），所以鱗片、皮革的光澤跟場景的燈一致；放在環境遮蔽之前，凹處一樣會暗
+  var F_AO = `
+if (uCharK > 0.0) {
+  IncidentLight cl;
+  cl.direction = uCharDir;
+  cl.color = uCharKey.rgb * (uCharKey.a * uCharK);
+  cl.visible = true;
+  vec3 sp0 = reflectedLight.directSpecular;
+  RE_Direct( cl, geometry, material, reflectedLight );
+  reflectedLight.directSpecular = mix(sp0, reflectedLight.directSpecular, uCharSpec);
+  RE_IndirectDiffuse( uCharAmb.rgb * (uCharAmb.a * uCharK), geometry, material, reflectedLight );
+}
+reflectedLight.indirectDiffuse *= gAO;
+reflectedLight.indirectSpecular *= gAO * gAO;
+reflectedLight.directDiffuse *= mix(1.0, gAO, 0.45);
+reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
+`;
+
+  var F_OUT = `
+{
+  vec3 Vv = normalize(vViewPosition);
+  float NdV = clamp(dot(normal, Vv), 0.0, 1.0);
+  float fr = pow(1.0 - NdV, uRim.w);
+  outgoingLight += uRim.rgb * fr * gAO * (0.6 + vM.w * 1.5) + diffuseColor.rgb * vM.w * pow(1.0 - NdV, 2.0) * 0.12;
+  outgoingLight += uHit.rgb * uHit.a * (0.35 + 0.65 * pow(1.0 - NdV, 1.5));
+  if (uDiss.a > 0.0){
+    float n = texture2D(uNoiseT, vRest.xy * 0.9 + vRest.z * 0.37).r * 0.65 + texture2D(uNoiseT, vRest.zy * 2.1).g * 0.35;
+    float e = n - (uDiss.a * 1.15 - 0.08);
+    outgoingLight += uDiss.rgb * (smoothstep(0.09, 0.0, e) * 6.0 + smoothstep(0.25, 0.0, e) * 0.8);
+  }
+}
+#include <output_fragment>
+`;
+
+  var shared = null;
+  function sharedUniforms() {
+    if (!shared) {
+      var c = SG.CFG.charLight, on = SG.qs.get('char') !== '0' ? 1 : 0;
+      shared = {
+        uNoiseT: { value: SG.assets.tex.noise },
+        uCharKey: { value: new THREE.Vector4(c.key[0], c.key[1], c.key[2], c.key[3] * on) },
+        uCharDir: { value: new THREE.Vector3().fromArray(c.dir).normalize() },
+        uCharSpec: { value: c.spec },
+        uCharAmb: { value: new THREE.Vector4(c.amb[0], c.amb[1], c.amb[2], c.amb[3] * on) }
+      };
+    }
+    return shared;
+  }
+
+  /* o = { detA, detB（細節貼圖名稱：bark/burlap/linen/leather/rock/skin/scales/feather/flat）,
+   *       scaleA, scaleB（每公尺重複幾次）, bumpA, bumpB（凹凸高度，公尺）, rim: [r,g,b,次方],
+   *       wave: [y0, y1, 幅度, 頻率], tatter: [y0, y1, 門檻, 尺度], side: THREE.DoubleSide, key（程式快取用） } */
+  function make(o) {
+    o = o || {};
+    var T = SG.assets.tex;
+    var m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: o.side || THREE.FrontSide, envMapIntensity: o.env !== undefined ? o.env : 1 });
+    var u = m.userData.u = {
+      uDetA: { value: T['det_' + (o.detA || 'flat')] },
+      uDetB: { value: T['det_' + (o.detB || 'flat')] },
+      uDetS: { value: new THREE.Vector4(o.scaleA || 2, o.scaleB || 2, o.bumpA !== undefined ? o.bumpA : 0.01, o.bumpB !== undefined ? o.bumpB : 0.01) },
+      uHit: { value: new THREE.Vector4(1.0, 0.85, 0.6, 0) },
+      uDiss: { value: new THREE.Vector4(1.0, 0.7, 0.3, 0) },
+      uRim: { value: new THREE.Vector4().fromArray(o.rim || [0.10, 0.14, 0.26, 3.0]) },
+      uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
+      uStone: { value: 0 },
+      uTatter: { value: new THREE.Vector4().fromArray(o.tatter || [0, 0, 0, 1]) },
+      uWave: { value: new THREE.Vector4().fromArray(o.wave || [0, 0, 0, 0]) },
+      uTime: { value: 0 },
+      uScale: { value: 1 },
+      uCharK: { value: o.charLight === false ? 0 : o.charLight !== undefined ? o.charLight : 1 }
+    };
+    if (o.wave) m.defines = Object.assign(m.defines || {}, { WAVE: '' });
+    if (o.tatter) m.defines = Object.assign(m.defines || {}, { TATTER: '' });
+    var key = 'cm|' + (o.wave ? 'w' : '') + (o.tatter ? 't' : '') + (o.side === THREE.DoubleSide ? 'd' : '');
+    m.customProgramCacheKey = function () { return key; };
+    m.onBeforeCompile = function (sh) {
+      var su = sharedUniforms();
+      for (var k in u) sh.uniforms[k] = u[k];
+      sh.uniforms.uNoiseT = su.uNoiseT;
+      sh.uniforms.uCharKey = su.uCharKey; sh.uniforms.uCharDir = su.uCharDir; sh.uniforms.uCharSpec = su.uCharSpec; sh.uniforms.uCharAmb = su.uCharAmb;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\n' + V_HEAD)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + V_BODY);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + F_HEAD)
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + F_DISCARD)
+        .replace('#include <color_fragment>', F_COLOR)
+        .replace('#include <roughnessmap_fragment>', F_ROUGH)
+        .replace('#include <metalnessmap_fragment>', F_METAL)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + F_BUMP)
+        .replace('#include <emissivemap_fragment>', F_EMIS)
+        .replace('#include <aomap_fragment>', F_AO)
+        .replace('#include <output_fragment>', F_OUT);
+    };
+    return m;
+  }
+
+  /* 陰影用的深度材質：要跟著溶解與鏤空一起消失，影子才不會留下一個實心的輪廓 */
+  function depthMat(mat) {
+    var u = mat.userData.u;
+    var d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    if (mat.defines && mat.defines.WAVE !== undefined) d.defines = { WAVE: '' };
+    if (mat.defines && mat.defines.TATTER !== undefined) d.defines = Object.assign(d.defines || {}, { TATTER: '' });
+    var key = 'cmd|' + (mat.defines ? Object.keys(mat.defines).join('') : '');
+    d.customProgramCacheKey = function () { return key; };
+    d.onBeforeCompile = function (sh) {
+      sh.uniforms.uDiss = u.uDiss; sh.uniforms.uTatter = u.uTatter; sh.uniforms.uWave = u.uWave; sh.uniforms.uTime = u.uTime;
+      sh.uniforms.uNoiseT = sharedUniforms().uNoiseT;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 aM;\nattribute vec4 aD;\nvarying vec3 vRest;\nuniform float uTime;\nuniform vec4 uWave;\n')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + V_BODY.replace('vRestN = normal; vM = aM; vD = aD;', ''));
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform sampler2D uNoiseT;\nuniform vec4 uDiss;\nuniform vec4 uTatter;\n')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + F_DISCARD);
+    };
+    return d;
+  }
+
+  SG.cmat = { make: make, depth: depthMat, charLight: function () { return sharedUniforms(); } };
+})();

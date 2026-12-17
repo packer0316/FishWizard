@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>巫師戰紀1</title>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="loading">
+  <div class="ld-bg"></div><div class="ld-vig"></div><div class="ld-motes" id="ldMotes"></div>
+  <div class="ld-circle" id="ldCircle"></div>
+  <div class="ld-title">巫師戰紀1</div>
+  <div class="ld-sub">WIZARD WARS</div>
+  <div class="ld-bar"><i id="ldBar"></i><b id="ldHead"></b></div>
+  <div class="ld-row"><span id="ldText">喚醒古老的魔法…</span><span id="ldPct">0%</span></div>
+</div>
+<script src="js/preload.js"></script>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="fx2d" width="1280" height="720"></canvas>
+  <div id="hud">
+    <div id="room">休閒178房</div>
+    <div id="score"><em>積分</em><span class="bmf" id="scoreNum"></span></div>
+    <div id="fps">— FPS</div>
+
+    <button id="btnHelp" type="button" aria-label="說明"><i class="ic"></i></button>
+    <div id="lockIcon"><img alt=""><span class="bmf" id="lockOdds"></span></div>
+    <div id="side">
+      <button id="btnLock" type="button" aria-label="鎖定"><i class="ic"></i></button>
+      <button id="btnAuto" type="button" aria-label="自動"><i class="ic"></i><span class="bmf" id="autoLeft"></span></button>
+      <button id="btnSpread" type="button" aria-label="擴散彈"><i class="ic"></i><i class="ring"></i><span class="cost"><i></i><span class="bmf" id="spreadCost"></span></span></button>
+      <button id="btnRank" type="button" aria-label="排行榜"><i class="ic"></i></button>
+    </div>
+
+    <div id="balance"><i class="coin"></i><span class="bmf" id="balNum"></span></div>
+    <div id="betBox">
+      <button id="betMinus" type="button" aria-label="降低押注"></button>
+      <div id="bet"><span class="bmf" id="betNum"></span></div>
+      <button id="betPlus" type="button" aria-label="提高押注"></button>
+    </div>
+
+    <div id="bigwin"><div class="bw-title" id="bwTitle">BIG WIN</div><div class="bw-name" id="bwName"></div><div class="bw-val"><span class="bmf" id="bwVal"></span></div></div>
+    <div id="toast"></div>
+    <div id="hint">按住畫面施法　L 鎖定　A 自動　S 擴散　R 排行　H 說明　M 音效　↑↓ 押注</div>
+  </div>
+</div>
+<pre id="err"></pre>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/GLTFLoader.js"></script>
+<script src="assets/ui/fonts.js"></script>
+<script src="js/config.js"></script>
+<script src="js/sfx.js"></script>
+<script src="js/bgm.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/gfx.js"></script>
+<script src="js/sdf.js"></script>
+<script src="js/cmat.js"></script>
+<script src="js/kit.js"></script>
+<script src="js/creatures/book.js"></script>
+<script src="js/creatures/fairy.js"></script>
+<script src="js/creatures/owl.js"></script>
+<script src="js/creatures/brownie.js"></script>
+<script src="js/creatures/wraith.js"></script>
+<script src="js/creatures/treant.js"></script>
+<script src="js/creatures/giant.js"></script>
+<script src="js/creatures/dragon.js"></script>
+<script src="js/creatures/gargoyle.js"></script>
+<script src="js/creatures/chest.js"></script>
+<script src="js/creatures/cockatrice.js"></script>
+<script src="js/creatures/werewolf.js"></script>
+<script src="js/creatures/hydra.js"></script>
+<script src="js/wizard.js"></script>
+<script src="js/env.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/uikit.js"></script>
+<script src="js/overlay.js"></script>
+<script src="js/game.js"></script>
+<script src="js/dice.js"></script>
+<script src="js/wheel.js"></script>
+<script src="js/slots.js"></script>
+<script src="js/shows.js"></script>
+<script src="js/portraits.js"></script>
+<script src="js/autopanel.js"></script>
+<script src="js/platform.js"></script>
+<script src="js/rankpanel.js"></script>
+<script src="js/helppanel.js"></script>
+<script src="js/devpanel.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

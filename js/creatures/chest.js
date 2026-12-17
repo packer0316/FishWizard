@@ -1,0 +1,404 @@
+/* 貪婪寶箱（會咬人的寶箱，原創造型）：一口包鐵的舊橡木箱，約 0.96 × 0.52 × 0.62 公尺（場上再放大，見 config.js）。
+ * 箱子本身是真的 —— 用的就是城門旁那口寶箱的模型（Poly Haven「treasure_chest」，CC0；箱身、箱蓋、提把、鎖扣是分開的零件）。
+ * 住在裡面的東西把它當殼背著走，像寄居蟹：箱口一圈暗紅的牙齦與參差的長牙，一條又厚又長的舌頭從嘴角垂出來，
+ * 箱口的暗處有兩顆發著琥珀光的眼睛；四條粗短、帶爪的腿從箱底往兩側撐開，嘴裡深處卡著幾枚金幣（誘餌）。
+ * 平常箱蓋半開，走路時一開一合地喀喀作響；不時把箱蓋掀到最大、舌頭甩出來，再「啪」地咬合。
+ *
+ * 做法：
+ *   箱子  寶箱模型的五個零件合併成兩個不蒙皮的網格，分別掛在 body、lid 兩根骨頭上（lid 的關節就是箱蓋的鉸鏈）。
+ *         材質沿用模型原本的貼圖，另外接上怪物材質那一套參數（受擊閃光、溶解、狀態調色），所以死亡、被表演定住時跟其他怪物一樣。
+ *   肉    雕塑（SDF）。箱身裡的（口腔、下排牙、舌頭、眼睛、腿）與箱蓋裡的（上顎、上排牙）分成兩個模型雕 ——
+ *         靜止姿勢是闔上的，雕在一起的話上下兩排牙會融成一片；雕完再合併成一個蒙皮網格。 */
+(function () {
+  'use strict';
+  var SG = window.SG, kit = SG.kit, P = SG.SDF.P, N3 = SG.SDF.noise3, sm = SG.smooth;
+  var PI = Math.PI, TAU = PI * 2;
+  var rng = SG.rng(4711);
+
+  function opt(base, extra) { var r = {}, k; for (k in base) r[k] = base[k]; for (k in extra) r[k] = extra[k]; return r; }
+  function mix3(a, b, t, out) { out[0] = a[0] + (b[0] - a[0]) * t; out[1] = a[1] + (b[1] - a[1]) * t; out[2] = a[2] + (b[2] - a[2]) * t; return out; }
+
+  /* ---------- 尺寸（公尺）。箱子座標：箱底 y = 0、正面（鎖扣）+z、鉸鏈在背面上緣 ---------- */
+  var LIFT = 0.15;                                  // 腿把箱底撐離地面多高
+  var HINGE = [0, 0.4205, -0.2571];                 // 鉸鏈（箱子座標；寶箱模型裡箱蓋零件的原點）
+  var RIM = 0.427;                                  // 箱口的高度
+  var IX = 0.425, IZ = 0.212;                       // 箱子內側的半寬、半深
+  var AJAR = 0.37;                                  // 平常箱蓋開多大（弧度）
+  function c(x, y, z) { return [x, y + LIFT, z]; }
+  /* 寶箱模型的零件：掛在哪根骨頭、零件原點在箱子座標的位置 */
+  var GLB = [['treasure_chest_bottom', 'body', [0, 0.0165, 0]], ['treasure_chest_handle_left', 'body', [-0.4682, 0.294, 0]], ['treasure_chest_handle_right', 'body', [0.4682, 0.294, 0]],
+    ['treasure_chest_lid', 'lid', HINGE], ['treasure_chest_lock', 'lid', [0, 0.4223, 0.2578]]];
+  var LEGS = [['FL', -1, 1], ['FR', 1, 1], ['BL', -1, -1], ['BR', 1, -1]];
+  /* 舌頭的中心線（箱子座標）：[x, y, z, 半徑]。由口腔底部往上翻過箱口右前方的邊，垂在箱子外面，舌尖微微往回捲 */
+  var TG = [[0.11, 0.26, -0.11, 0.05], [0.12, 0.35, 0.03, 0.056], [0.14, 0.455, 0.165, 0.05], [0.155, 0.462, 0.272, 0.045], [0.165, 0.37, 0.345, 0.039], [0.17, 0.25, 0.372, 0.03], [0.165, 0.17, 0.356, 0.017]];
+  var TGB = ['tg1', 'tg1', 'tg2', 'tg3', 'tg4', 'tg4'];   // 每一段跟哪根骨頭
+  var TX0 = 0.15, TK = 1.65;                        // 舌頭是扁的：雕的時候以 x = TX0 為中心橫向拉寬 TK 倍
+  function tx(x) { return TX0 + (x - TX0) * TK; }
+  /* 把一個形體沿 z 拉寬 k 倍（以 z0 為中心） */
+  function deep(prim, z0, k) {
+    var b = prim.bb;
+    return { d: function (x, y, z) { return prim.d(x, y, z0 + (z - z0) / k); }, bb: [b[0], b[1], z0 + (b[2] - z0) * k, b[3], b[4], z0 + (b[5] - z0) * k] };
+  }
+  /* 把一個形體沿 x 拉寬 k 倍（以 x0 為中心） */
+  function wide(prim, x0, k) {
+    var b = prim.bb;
+    return { d: function (x, y, z) { return prim.d(x0 + (x - x0) / k, y, z); }, bb: [x0 + (b[0] - x0) * k, b[1], b[2], x0 + (b[3] - x0) * k, b[4], b[5]] };
+  }
+
+  function rig(M) {
+    M.bone('root', null, [0, 0, 0])
+      .bone('body', 'root', c(0, 0, 0))
+      .bone('lid', 'body', c(HINGE[0], HINGE[1], HINGE[2]))
+      .bone('tg1', 'body', c(tx(TG[0][0]), TG[0][1], TG[0][2]))
+      .bone('tg2', 'tg1', c(tx(TG[2][0]), TG[2][1], TG[2][2]))
+      .bone('tg3', 'tg2', c(tx(TG[3][0]), TG[3][1], TG[3][2]))
+      .bone('tg4', 'tg3', c(tx(TG[4][0]), TG[4][1], TG[4][2]));
+    LEGS.forEach(function (L) {
+      M.bone('la' + L[0], 'body', c(L[1] * 0.33, 0.03, L[2] * 0.15))
+        .bone('lb' + L[0], 'la' + L[0], c(L[1] * 0.585, 0.12, L[2] * 0.25));
+    });
+    return M;
+  }
+  var FLESH = SG.lin(0x4b1a20), FLESH_DK = SG.lin(0x1c090c), GUM = SG.lin(0x7e2c34), TONGUE = SG.lin(0x7c2b3a), TIP = SG.lin(0x9c4a56), GROOVE = SG.lin(0x4a1522);
+  var HIDE = SG.lin(0x3d2824), HIDE_DK = SG.lin(0x1d1412);
+  function mats(M) {
+    return M.mat('flesh', { color: FLESH, rough: 0.52, det: 1, amt: 0.6 })
+      .mat('maw', { color: FLESH_DK, rough: 0.56, det: 1, amt: 0.5 })
+      .mat('gum', { color: GUM, rough: 0.44, det: 1, amt: 0.4 })
+      .mat('tongue', { color: TONGUE, rough: 0.42, det: 1, amt: 0.5, sheen: 0.1 })
+      .mat('tooth', { color: SG.lin(0xcfc096), rough: 0.3 })
+      .mat('eye', { color: [1.0, 0.5, 0.07], rough: 0.14, emis: 1.25 })
+      .mat('pupil', { color: SG.lin(0x070403), rough: 0.1 })
+      .mat('hide', { color: HIDE, rough: 0.62, det: 2, amt: 1.0 })
+      .mat('claw', { color: SG.lin(0x1a1613), rough: 0.3 })
+      .mat('gold', { color: [1.0, 0.72, 0.26], rough: 0.3, metal: 1, emis: 0.05 });
+  }
+  var fleshCol = kit.mottle(FLESH, FLESH_DK, 9, 2.0, 2), hideCol = kit.mottle(HIDE, HIDE_DK, 7, 2.2, 5);
+  /* 牙：基部泛黃、帶一點牙垢，尖端較白 */
+  function toothCol(base, L) {
+    var c0 = SG.lin(0x8a7448), c1 = SG.lin(0xe6dcc0);
+    return function (x, y, z, out) { mix3(c0, c1, SG.clamp(Math.abs(y - base) / L * 1.3, 0, 1), out); };
+  }
+  /* 一排牙：沿著箱口的 U 形（左側 → 正面 → 右側）排，長短粗細不一；dir = +1 往上長（下排）、-1 往下長（上排）。
+   * 越靠近鉸鏈的越短（箱蓋半開時那裡的縫很窄）；skip(x, z) 回傳 true 的位置不長牙（留給舌頭） */
+  function teeth(M, bone, y0, dir, phase, skip, shortK) {
+    var path = [], i, x, z;
+    for (z = -0.12; z < IZ - 0.02; z += 0.012) path.push([-IX + 0.012, z]);
+    for (x = -IX + 0.03; x < IX - 0.03; x += 0.012) path.push([x, IZ - 0.012]);
+    for (z = IZ - 0.02; z > -0.12; z -= 0.012) path.push([IX - 0.012, z]);
+    var step = 5.4, pos = phase * step;
+    while (pos < path.length - 1) {
+      var q = path[Math.round(pos)];
+      pos += step * (0.8 + rng() * 0.45);
+      if (skip && skip(q[0], q[1])) continue;
+      var reach = (q[1] - HINGE[2]) / 0.47, L = (0.022 + 0.068 * reach) * (0.6 + rng() * 0.5), r = 0.0135 + 0.007 * rng() + 0.004 * reach;
+      if (shortK) L *= shortK(q[0], q[1]);
+      var lean = [(rng() - 0.5) * 0.02 - q[0] * 0.035, (rng() - 0.5) * 0.02 - (q[1] > 0 ? 0.02 : 0)];
+      var b = c(q[0], y0 - dir * 0.012, q[1]), t = c(q[0] + lean[0], y0 + dir * L, q[1] + lean[1]);
+      M.add(P.cone(b, t, r, 0.0035), { bone: bone, mat: 'tooth', k: 0.006, color: toothCol(b[1], L) });
+    }
+  }
+  /* 獠牙：比一般的牙長得多、微微往內彎 */
+  function fang(M, bone, x, z, y0, dir, L, r) {
+    var b = c(x, y0 - dir * 0.014, z), mid = c(x - x * 0.03, y0 + dir * L * 0.55, z - 0.012), t = c(x - x * 0.1, y0 + dir * L, z - 0.03);
+    M.add(P.chain([b.concat(r), mid.concat(r * 0.62), t.concat(0.004)]), { bone: bone, mat: 'tooth', k: 0.008, color: toothCol(b[1], L) });
+  }
+  /* 牙齦：沿著箱口內緣的一圈肉 */
+  function gum(M, bone, y) {
+    var pts = [], i, z, x, ridge = function (px, py, pz) { return N3(px * 38, py * 38, pz * 38) * 0.004; };
+    for (z = -0.19; z <= IZ - 0.02; z += 0.045) pts.push(c(-IX + 0.012, y, z).concat(0.026));
+    for (x = -IX + 0.05; x <= IX - 0.05; x += 0.045) pts.push(c(x, y, IZ - 0.012).concat(0.026));
+    for (z = IZ - 0.02; z >= -0.19; z -= 0.045) pts.push(c(IX - 0.012, y, z).concat(0.026));
+    for (i = 0; i < pts.length - 1; i += 6) M.add(P.chain(pts.slice(i, i + 7)), { bone: bone, mat: 'gum', k: 0.02, disp: ridge });
+  }
+
+  /* ==================================================================== 箱身裡的：口腔、下排牙、舌頭、眼睛、腿 */
+  function buildLower() {
+    var M = mats(rig(new SG.SDF.Model({ cell: 0.0125, soft: 0.03, matSoft: 0.006, aoScale: 0.07, dispMax: 0.012 })));
+    var wet = function (x, y, z) { return N3(x * 22, y * 22, z * 22) * 0.006; };
+    // 口腔：塞滿箱身的肉，中間凹下去一個坑
+    M.add(P.box(c(0, 0.235, 0), [IX, 0.19, IZ], 0.03), { bone: 'body', mat: 'flesh', color: fleshCol, disp: wet });
+    M.add(P.ellipsoid(c(0, 0.5, 0.01), [0.37, 0.235, 0.165]), { bone: 'body', mat: 'maw', sub: true, k: 0.04 });
+    gum(M, 'body', RIM + 0.004);
+    teeth(M, 'body', RIM + 0.012, 1, 0.3, function (x, z) { return (z > 0.1 && x > 0.02 && x < 0.28) || (z > 0.15 && Math.abs(Math.abs(x) - 0.36) < 0.035); });
+    fang(M, 'body', -0.36, IZ - 0.014, RIM + 0.012, 1, 0.135, 0.026);
+    fang(M, 'body', 0.36, IZ - 0.014, RIM + 0.012, 1, 0.12, 0.025);
+    // 喉嚨深處卡著的金幣（誘餌）
+    [[-0.15, 0.285, 0.02, 0.5, 0.3], [-0.07, 0.28, 0.07, -0.3, 0.9], [-0.22, 0.3, 0.06, 0.9, -0.4], [-0.03, 0.276, -0.01, 0.2, 0.2], [-0.12, 0.305, 0.05, 1.2, 0.5], [-0.27, 0.32, 0.0, -0.7, 0.3], [-0.2, 0.31, -0.02, 0.4, -0.8], [-0.1, 0.29, -0.06, -0.5, -0.3]].forEach(function (q) {
+      M.add(P.ellipsoid(c(q[0], q[1], q[2]), [0.037, 0.0065, 0.037], [q[3] * 0.4, 0, q[4] * 0.4]), { bone: 'body', mat: 'gold', k: 0.002 });
+    });
+    // 眼睛：箱口暗處的兩個肉突，上面各一顆琥珀色的眼珠（虹膜外圈較暗、直瞳），朝前上方盯著；厚重的眉骨往中間壓低
+    var ED = [0, 0.447, 0.894];                                    // 視線的方向（前上方，剛好對著遊戲鏡頭）
+    [-1, 1].forEach(function (s) {
+      var ex = s * 0.2, ez = -0.05, E = c(ex, RIM + 0.02, ez + 0.01), R = 0.031;
+      var iris = function (x, y, z, out) {
+        var dx = x - E[0], dy = y - E[1], dz = z - E[2], al = dx * ED[0] + dy * ED[1] + dz * ED[2];
+        var rr = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - al * al)) / R;
+        var k = sm(0.35, 0.8, rr);
+        out[0] = 1.0 - 0.75 * k; out[1] = 0.5 - 0.42 * k; out[2] = 0.07 - 0.05 * k;
+      };
+      M.add(P.ellipsoid(c(ex, RIM - 0.035, ez - 0.012), [0.06, 0.075, 0.06]), { bone: 'body', mat: 'flesh', k: 0.035, color: fleshCol });
+      M.add(P.sphere(E, R), { bone: 'body', mat: 'eye', k: 0.002, color: iris });
+      M.add(P.ellipsoid([E[0], E[1] + ED[1] * (R - 0.004), E[2] + ED[2] * (R - 0.004)], [0.0055, 0.019, 0.008], [-0.46, 0, 0]), { bone: 'body', mat: 'pupil', k: 0.0015 });
+      M.add(P.ellipsoid(c(ex + s * 0.004, RIM + 0.047, ez - 0.012), [0.046, 0.019, 0.04], [0.5, 0, s * 0.42]), { bone: 'body', mat: 'flesh', k: 0.012, color: fleshCol });   // 眉骨
+      M.add(P.ellipsoid(c(ex, RIM - 0.002, ez + 0.03), [0.038, 0.014, 0.022]), { bone: 'body', mat: 'flesh', k: 0.012, color: fleshCol });                             // 下眼瞼
+    });
+    // 舌頭：又扁又寬，表面一粒粒的舌乳頭，中間一道深色的溝；越往舌尖顏色越淺
+    var pap = function (x, y, z) { return N3(x * 48, y * 48, z * 48) * 0.0028 + N3(x * 15, y * 15, z * 15) * 0.005; };
+    var tgCol = function (x, y, z, out) {
+      mix3(TONGUE, TIP, sm(0.2, 0.42, z) * 0.7, out);
+      mix3(out, FLESH, sm(0.1, 0.7, N3(x * 26, y * 26, z * 26)) * 0.3, out);
+      var cx = tx(0.11 + 0.06 * sm(-0.11, 0.37, z));                 // 舌頭中線的 x（大致）
+      mix3(out, GROOVE, sm(0.022, 0.004, Math.abs(x - cx)) * 0.55, out);
+    };
+    for (var i = 0; i < TG.length - 1; i++) {
+      var a = TG[i], b = TG[i + 1];
+      M.add(wide(P.cone(c(a[0], a[1], a[2]), c(b[0], b[1], b[2]), a[3], b[3]), TX0, TK), { bone: TGB[i], mat: 'tongue', k: i ? 0.03 : 0.05, disp: pap, color: tgCol, soft: 0.05 });
+    }
+    // 肚子：從箱底往下鼓出來的一團肉，腿就長在這上面
+    M.add(P.ellipsoid(c(0, -0.012, 0), [0.4, 0.085, 0.19]), { bone: 'body', mat: 'hide', color: hideCol, disp: kit.bumpy(14, 0.008, 3) });
+    // 腿：往兩側撐開的粗短爬蟲腿，膝蓋高過箱底，腳掌三趾帶爪
+    LEGS.forEach(function (L) {
+      var k = L[0], sx = L[1], sz = L[2], la = 'la' + k, lb = 'lb' + k, o = { mat: 'hide', color: hideCol, disp: kit.bumpy(16, 0.006, 7), soft: 0.035 };
+      var H = c(sx * 0.33, 0.02, sz * 0.15), K = c(sx * 0.585, 0.12, sz * 0.25), A = [sx * 0.67, 0.07, sz * 0.31], F = [sx * 0.7, 0.035, sz * 0.33];
+      M.add(P.cone(H, K, 0.085, 0.066), opt(o, { bone: la, k: 0.05 }));
+      M.add(P.sphere(K, 0.07), opt(o, { bone: lb, k: 0.03 }));
+      M.add(P.cone(K, A, 0.062, 0.046), opt(o, { bone: lb, k: 0.03 }));
+      M.add(P.ellipsoid(F, [0.062, 0.035, 0.066]), opt(o, { bone: lb, k: 0.03 }));
+      for (var t = -1; t <= 1; t++) {
+        var an = Math.atan2(sx, sz * 0.9) + t * 0.55, d = [Math.sin(an), Math.cos(an)];
+        var t0 = [F[0] + d[0] * 0.04, 0.03, F[2] + d[1] * 0.04], t1 = [F[0] + d[0] * 0.105, 0.024, F[2] + d[1] * 0.105];
+        M.add(P.cone(t0, t1, 0.03, 0.022), opt(o, { bone: lb, k: 0.015 }));
+        M.add(P.cone(t1, [F[0] + d[0] * 0.165, 0.006, F[2] + d[1] * 0.165], 0.018, 0.004), { bone: lb, mat: 'claw', k: 0.008 });
+      }
+    });
+    M.build();
+    return M;
+  }
+  /* ==================================================================== 箱蓋裡的：上顎、上排牙 */
+  function buildUpper() {
+    var M = mats(rig(new SG.SDF.Model({ cell: 0.0125, soft: 0.03, matSoft: 0.006, aoScale: 0.07, dispMax: 0.012 })));
+    // 上顎：一道道橫向的皺褶
+    var ruga = function (x, y, z) { return Math.sin(z * 60 + N3(x * 8, y * 8, z * 8) * 2) * 0.006 + N3(x * 22, y * 22, z * 22) * 0.005; };
+    // 箱蓋是拱形的：肉也照著拱形填（橫躺的膠囊，前後方向拉寬），再把箱口以下的部分削平、中間挖出上顎的凹陷
+    M.add(deep(P.cone(c(-0.3, RIM - 0.02, 0), c(0.3, RIM - 0.02, 0), 0.132, 0.132), 0, 1.6), { bone: 'lid', mat: 'flesh', color: fleshCol, disp: ruga });
+    M.add(P.box(c(0, RIM - 0.21, 0), [0.6, 0.2, 0.4], 0.01), { bone: 'lid', mat: 'flesh', sub: true, k: 0.02, color: fleshCol });
+    M.add(P.ellipsoid(c(0, 0.385, 0.0), [0.36, 0.115, 0.165]), { bone: 'lid', mat: 'maw', sub: true, k: 0.04 });
+    gum(M, 'lid', RIM - 0.006);
+    teeth(M, 'lid', RIM - 0.012, -1, 0.8, function (x, z) { return z > 0.15 && Math.abs(Math.abs(x) - 0.27) < 0.035; },
+      function (x, z) { return z > 0.1 && x > 0.0 && x < 0.3 ? 0.45 : 1; });     // 舌頭上方的牙短一些
+    fang(M, 'lid', -0.27, IZ - 0.012, RIM - 0.012, -1, 0.125, 0.025);
+    fang(M, 'lid', 0.27, IZ - 0.012, RIM - 0.012, -1, 0.1, 0.024);
+    M.build();
+    return M;
+  }
+
+  /* ---------- 寶箱模型 ---------- */
+  /* 把幾個零件合併成一個幾何（各自先平移 off），省幾次繪製 */
+  function mergeParts(list) {
+    var nv = 0, ni = 0, hasT = true;
+    list.forEach(function (q) { nv += q.g.attributes.position.count; ni += q.g.index.count; if (!q.g.attributes.tangent) hasT = false; });
+    var pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), tan = hasT ? new Float32Array(nv * 4) : null;
+    var idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), vo = 0, io = 0;
+    list.forEach(function (q) {
+      var a = q.g.attributes, n = a.position.count, i;
+      for (i = 0; i < n; i++) {
+        var j = vo + i;
+        pos[j * 3] = a.position.getX(i) + q.off[0]; pos[j * 3 + 1] = a.position.getY(i) + q.off[1]; pos[j * 3 + 2] = a.position.getZ(i) + q.off[2];
+        nor[j * 3] = a.normal.getX(i); nor[j * 3 + 1] = a.normal.getY(i); nor[j * 3 + 2] = a.normal.getZ(i);
+        uv[j * 2] = a.uv.getX(i); uv[j * 2 + 1] = a.uv.getY(i);
+        if (tan) { tan[j * 4] = a.tangent.getX(i); tan[j * 4 + 1] = a.tangent.getY(i); tan[j * 4 + 2] = a.tangent.getZ(i); tan[j * 4 + 3] = a.tangent.getW(i); }
+      }
+      for (i = 0; i < q.g.index.count; i++) idx[io + i] = q.g.index.getX(i) + vo;
+      vo += n; io += q.g.index.count;
+    });
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if (tan) g.setAttribute('tangent', new THREE.BufferAttribute(tan, 4));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeBoundingSphere();
+    return g;
+  }
+  /* 寶箱模型的材質（每隻一份）：原本的貼圖，加上怪物材質的受擊閃光、溶解、狀態調色、輪廓光 */
+  var G_DISCARD = [
+    'if (uDiss.a > 0.0){',
+    '  float n = texture2D(uNoiseT, vRest.xy * 2.2 + vRest.z * 0.9).r * 0.65 + texture2D(uNoiseT, vRest.zy * 4.6).g * 0.35;',
+    '  if (n < uDiss.a * 1.15 - 0.08) discard;',
+    '}'].join('\n');
+  var G_OUT = [
+    '{',
+    '  vec3 Vv = normalize(vViewPosition);',
+    '  float NdV = clamp(dot(normal, Vv), 0.0, 1.0);',
+    '  outgoingLight += uRim.rgb * pow(1.0 - NdV, uRim.w) * 0.6;',
+    '  outgoingLight += uHit.rgb * uHit.a * (0.35 + 0.65 * pow(1.0 - NdV, 1.5));',
+    '  if (uDiss.a > 0.0){',
+    '    float n = texture2D(uNoiseT, vRest.xy * 2.2 + vRest.z * 0.9).r * 0.65 + texture2D(uNoiseT, vRest.zy * 4.6).g * 0.35;',
+    '    float e = n - (uDiss.a * 1.15 - 0.08);',
+    '    outgoingLight += uDiss.rgb * (smoothstep(0.09, 0.0, e) * 6.0 + smoothstep(0.25, 0.0, e) * 0.8);',
+    '  }',
+    '}',
+    '#include <output_fragment>'].join('\n');
+  function woodMat(src) {
+    var m = src.clone();
+    var u = m.userData.u = {
+      uHit: { value: new THREE.Vector4(1.0, 0.85, 0.6, 0) }, uDiss: { value: new THREE.Vector4(1.0, 0.7, 0.3, 0) }, uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
+      uRim: { value: new THREE.Vector4(0.10, 0.12, 0.2, 3.0) }, uStone: { value: 0 }, uTime: { value: 0 }, uScale: { value: 1 },
+      uTatter: { value: new THREE.Vector4(0, 0, 0, 1) }, uWave: { value: new THREE.Vector4(0, 0, 0, 0) }
+    };
+    m.customProgramCacheKey = function () { return 'chest|wood'; };
+    m.onBeforeCompile = function (sh) {
+      for (var k in u) sh.uniforms[k] = u[k];
+      sh.uniforms.uNoiseT = { value: SG.assets.tex.noise };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform sampler2D uNoiseT;\nuniform vec4 uHit;\nuniform vec4 uDiss;\nuniform vec4 uTint;\nuniform vec4 uRim;\nuniform float uStone;')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + G_DISCARD)
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uTint.rgb, uTint.a);\n' +
+          'if (uStone > 0.0) { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.93) * (lum * 0.75 + 0.07), uStone); }')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.88, uStone);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - uStone;')
+        .replace('#include <output_fragment>', G_OUT);
+    };
+    return m;
+  }
+
+  var def = kit.define('chest', {
+    height: 0.85,
+    hit: [['body', 0.36, [0, 0.27, 0]], ['body', 0.3, [-0.27, 0.25, 0]], ['body', 0.3, [0.27, 0.25, 0]], ['lid', 0.27, [0, 0.07, 0.27]]],
+    stride: 0.8,
+    mass: 1.3,
+    margin: 2.2,
+    faceCam: 0.7,
+    dieDur: 1.5,
+    actEvery: [5, 9],
+    actDur: 1.7,
+    actHit: 0.6,
+    /* 掛點：嘴（箱口正中央）、舌尖、箱蓋前緣 */
+    anchors: { mouth: ['body', [0, 0.47, 0.03]], tongue: ['tg4', [0.02, -0.19, 0.01]], lid: ['lid', [0, 0.05, 0.5]] },
+
+    build: function () {
+      var A = buildLower(), B = buildUpper();
+      var lower = A.stats.tris, upper = B.stats.tris;
+      A.geometry = merge([A.geometry, B.geometry]);
+      A.stats = { verts: A.geometry.attributes.position.count, tris: A.geometry.index.count / 3, lower: lower, upper: upper };
+      def.model = A;
+      // 寶箱模型：箱身 + 兩個提把、箱蓋 + 鎖扣，各合併成一個幾何（座標改成相對於所掛的骨頭）
+      var src = SG.assets.models.chest, by = {}, groups = { body: [], lid: [] };
+      if (!src) throw new Error('chest model missing');
+      src.traverse(function (o) { if (o.isMesh) by[o.name] = o; });
+      GLB.forEach(function (q) {
+        var o = by[q[0]];
+        if (!o) throw new Error('chest part missing: ' + q[0]);
+        var bone = q[1] === 'lid' ? HINGE : [0, 0, 0];
+        groups[q[1]].push({ g: o.geometry, off: [q[2][0] - bone[0], q[2][1] - bone[1], q[2][2] - bone[2]] });
+        def.wood = o.material;
+      });
+      def.box = { body: mergeParts(groups.body), lid: mergeParts(groups.lid) };
+      A.stats.box = (def.box.body.index.count + def.box.lid.index.count) / 3;
+    },
+
+    spawn: function () {
+      var inst = kit.instance(def.model, { detA: 'skin', detB: 'leather', scaleA: 8, scaleB: 5, bumpA: 0.0016, bumpB: 0.004, rim: [0.10, 0.07, 0.07, 3.0] });
+      var wood = woodMat(def.wood), depth = SG.cmat.depth(wood);
+      ['body', 'lid'].forEach(function (b) {
+        var mesh = new THREE.Mesh(def.box[b], wood);
+        mesh.customDepthMaterial = depth;
+        mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+        kit.attach(inst, b, mesh, [0, 0, 0]);
+      });
+      return inst;
+    },
+
+    /* 平常的特殊動作在咬合的那一刻：嘴邊濺出幾點金色的火花 */
+    onAct: function (m) {
+      if (!SG.fx || !m.inst) return;
+      var p = kit.anchor(def, m.inst, 'lid', V);
+      SG.fx.burst(p.x, p.y, p.z, 10, 1.5, 5, 0.4, 0.06, [2.6, 1.9, 0.6], 8, 0.03, 1.5);
+      if (SG.game && SG.game.shake < 0.12) SG.game.shake = 0.12;
+    },
+
+    /* m.ph：步態相位、m.t：時間、m.act / m.actT：掀蓋 → 咬合、m.kick：受擊、m.dieK：死亡進度
+     * 表演用（shows.js 寫入）：m.data.open = 箱蓋的角度（弧度；有設定就蓋過平常的開合）、m.data.rattle = 發抖的幅度 0..1、m.data.tongue = 舌頭往上甩的程度 0..1 */
+    animate: function (inst, m, dt) {
+      kit.reset(inst);
+      var B = inst.bones, ph = m.ph, t = m.t, D = m.data || {}, seed = m.seed || 0;
+      var go = m.moveK === undefined ? 1 : m.moveK, sn = Math.sin(ph);
+      // ---- 腿：對角步態；腿是往兩側撐開的，往前邁 = 繞垂直軸轉，抬腳 = 整條腿往上翹 ----
+      LEGS.forEach(function (L, i) {
+        var p = ph + (i === 0 || i === 3 ? 0 : PI), sw = Math.sin(p), lift = Math.max(0, Math.cos(p)); lift = lift * lift * (3 - 2 * lift);
+        var la = B['la' + L[0]], lb = B['lb' + L[0]];
+        la.rotation.y = -L[1] * 0.42 * sw * go;
+        la.rotation.z = L[1] * 0.3 * lift * go;
+        lb.rotation.z = -L[1] * 0.42 * lift * go;
+        lb.rotation.y = -L[1] * 0.2 * sw * go;
+      });
+      // ---- 箱身：隨步伐左右搖、前後點，每一步沉一下 ----
+      var body = B.body;
+      body.position.y += (-0.018 * (0.5 - 0.5 * Math.cos(2 * ph)) + 0.006 * Math.sin(t * 1.7)) * go;
+      body.rotation.z = 0.07 * sn * go;
+      body.rotation.x = 0.035 * Math.sin(2 * ph + 0.6) * go + 0.012 * Math.sin(t * 1.7);
+      body.rotation.y = 0.05 * sn * go;
+      // ---- 箱蓋：半開著喘氣，每走一步喀地合一下 ----
+      var chomp = Math.pow(Math.max(0, Math.sin(2 * ph + 1.0)), 3) * go;
+      var open = AJAR + 0.05 * Math.sin(t * 1.7 + seed * 6) - 0.16 * chomp, lash = 0, lunge = 0;
+      // ---- 平常的特殊動作：箱蓋掀到最大、舌頭甩出來 → 「啪」地咬合 → 回到半開 ----
+      if (m.act === 1) {
+        var k = m.actT, up = sm(0, 0.3, k), snap = sm(0.56, 0.6, k), back = sm(0.7, 1, k);
+        open = SG.lerp(SG.lerp(open, 1.3 + 0.05 * Math.sin(k * 60), up), 0.04, snap);
+        open = SG.lerp(open, AJAR, back);
+        lash = up * (1 - snap);
+        lunge = snap * (1 - back) - 0.6 * up * (1 - snap);
+      }
+      if (D.tongue) lash = Math.max(lash, D.tongue);
+      if (D.open !== undefined) open = D.open;
+      if (m.kick > 0) { open += 0.45 * m.kick; body.rotation.x -= 0.14 * m.kick; }
+      body.rotation.x += 0.16 * lunge;
+      body.position.z += 0.05 * lunge;
+      if (D.rattle) {
+        var rt = D.rattle;
+        body.rotation.z += 0.07 * rt * Math.sin(t * 61); body.rotation.x += 0.05 * rt * Math.sin(t * 47 + 1);
+        body.position.y += 0.012 * rt * Math.abs(Math.sin(t * 53));
+        open += 0.05 * rt * Math.sin(t * 71);
+      }
+      // ---- 舌頭：垂在嘴角晃；掀蓋時整條往上甩、舌尖捲起來 ----
+      var sway = Math.sin(t * 1.9 + seed * 4), sway2 = Math.sin(t * 1.9 + seed * 4 - 0.9);
+      B.tg1.rotation.x = -0.45 * lash; B.tg1.rotation.z = -0.25 * lash;
+      B.tg2.rotation.x = -0.8 * lash + 0.04 * sway; B.tg2.rotation.z = 0.1 * sway * (1 - lash) + 0.1 * sn * go + 0.3 * lash * Math.sin(t * 7);
+      B.tg3.rotation.x = -0.3 * lash + 0.07 * sway2 - 0.12 * chomp; B.tg3.rotation.z = 0.14 * sway2 + 0.12 * sn * go + 0.3 * lash * Math.sin(t * 7 - 0.8);
+      B.tg4.rotation.x = 0.55 * lash + 0.12 * Math.sin(t * 1.9 + seed * 4 - 1.8) + 0.3 * lash * Math.sin(t * 9); B.tg4.rotation.z = 0.16 * sway2 + 0.3 * lash * Math.sin(t * 7 - 1.6);
+      // ---- 死亡：腿一軟趴下去，箱蓋整個往後翻開，舌頭癱在外面 ----
+      if (m.dieK > 0) {
+        var d = m.dieK, drop = sm(0, 0.35, d), flop = sm(0.05, 0.5, d), side = seed < 0.5 ? -1 : 1;
+        open = SG.lerp(open, 1.95 + 0.12 * Math.exp(-d * 9) * Math.sin(d * 40), flop);
+        body.position.y -= (LIFT - 0.045) * drop;
+        body.rotation.z += side * 0.16 * drop; body.rotation.x -= 0.08 * drop;
+        LEGS.forEach(function (L) {
+          B['la' + L[0]].rotation.z = SG.lerp(B['la' + L[0]].rotation.z, L[1] * 0.55, drop);
+          B['lb' + L[0]].rotation.z = SG.lerp(B['lb' + L[0]].rotation.z, L[1] * 0.5, drop);
+        });
+        B.tg2.rotation.x += 0.12 * flop; B.tg3.rotation.x += 0.35 * flop; B.tg4.rotation.x += 0.3 * flop;
+      }
+      B.lid.rotation.x = -Math.max(0, open);
+    }
+  });
+  var V = new THREE.Vector3();
+
+  /* 把幾個雕好的模型合併成一個幾何（屬性格式相同、共用骨架） */
+  function merge(geos) {
+    var names = ['position', 'normal', 'color', 'aM', 'aD', 'skinIndex', 'skinWeight'], nv = 0, ni = 0;
+    geos.forEach(function (g) { nv += g.attributes.position.count; ni += g.index.count; });
+    var out = new THREE.BufferGeometry();
+    names.forEach(function (nm) {
+      var isz = geos[0].attributes[nm].itemSize, arr = nm === 'skinIndex' ? new Uint16Array(nv * isz) : new Float32Array(nv * isz), o = 0;
+      geos.forEach(function (g) { arr.set(g.attributes[nm].array, o); o += g.attributes[nm].array.length; });
+      out.setAttribute(nm, new THREE.BufferAttribute(arr, isz));
+    });
+    var idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), base = 0, k = 0;
+    geos.forEach(function (g) { var I = g.index.array; for (var i = 0; i < I.length; i++) idx[k++] = I[i] + base; base += g.attributes.position.count; });
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    out.computeBoundingSphere();
+    return out;
+  }
+})();

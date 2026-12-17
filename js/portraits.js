@@ -1,0 +1,192 @@
+/* 怪物頭像：載入時把每種怪物的 3D 模型各拍一張去背的圖（自動面板的格子、鎖定圖示用），不需要另外準備圖檔。
+ *   SG.portraits.make()      拍全部種類，結果放在 SG.portraits.url[key]（PNG 的 data URL）
+ *
+ * 做法：怪物仍然放在遊戲場景裡（材質的著色器是依場景的燈光數量編譯的，換一個場景就得全部重新編譯），
+ * 只是搬到遠離城堡的高空、標上圖層 1，用只看圖層 1 的相機拍；拍的時候暫時把月光與補光改成攝影棚的打光，拍完還原。
+ * 畫面先畫進高動態範圍的緩衝區（跟遊戲一樣），再做色調映射、轉 sRGB、把透明度整理成瀏覽器要的格式。 */
+(function () {
+  'use strict';
+  var SG = window.SG;
+  var P = SG.portraits = { url: {}, size: 256 };
+
+  /* 取景微調：yaw / pitch = 相機繞到怪物的哪一側、抬多高（弧度；0 = 正前方）
+   *           zoom = 放大（大於 1 會裁掉邊緣，例如龍的尾巴），ox / oy = 畫面平移（佔畫面的比例）
+   *           ph / t = 動作相位與時間（挑一個好看的姿勢），act = 特殊動作的進度
+   *           exp = 曝光（預設 1.3）：攝影棚的打光比遊戲裡亮很多，顏色淺的（例如石頭）會被洗成一片白，個別調低 */
+  var VIEW = {
+    book: { yaw: 0.55, pitch: 0.30, ph: 0.5, t: 0.4 },
+    fairy: { yaw: 0.45, pitch: 0.10, ph: 0.9, t: 1.3 },
+    owl: { yaw: 0.50, pitch: 0.12, ph: 5.0, t: 0.8 },                          // 翅膀揚起的瞬間
+    brownie: { yaw: -0.45, pitch: 0.12, zoom: 1.1, ph: 0.6, t: 0.5 },
+    wraith: { yaw: 0.40, pitch: 0.06, zoom: 1.25, oy: 0.10, ph: 0.5, t: 1.1 },
+    treant: { yaw: 0.45, pitch: 0.06, zoom: 1.35, oy: 0.14, ph: 0.7, t: 0.6 },   // 大型的只拍上半身，臉才看得清楚
+    giant: { yaw: 0.45, pitch: 0.04, zoom: 1.6, oy: 0.20, ph: 0.7, t: 0.6 },
+    dragon: { yaw: 0.5, pitch: 0.06, zoom: 1.9, ox: -0.2, oy: 0.2, ph: 0.8, t: 0.6 },
+    gargoyle: { yaw: 0.45, pitch: 0.08, zoom: 1.15, ph: 0.7, t: 0.5, exp: 0.68 },
+    chest: { yaw: 0.45, pitch: 0.14, zoom: 1.2, act: 0.3, ph: 0.7, t: 0.5 },           // 張嘴的那一刻：一眼看出不是普通的箱子
+    cockatrice: { yaw: 0.55, pitch: 0.08, zoom: 1.08, ox: -0.08, ph: 0.7, t: 0.5 },
+    werewolf: { yaw: 0.45, pitch: 0.04, zoom: 1.5, oy: 0.20, ph: 0.7, t: 0.5 },
+    hydra: { yaw: 0.40, pitch: 0.06, zoom: 1.12, ox: -0.05, oy: 0.03, ph: 0.7, t: 0.5 }
+  };
+  P.VIEW = VIEW;
+
+  var FRAG = [
+    'precision highp float;',
+    'uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uExposure;',
+    'varying vec2 vUv;',
+    'vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }',
+    'void main() {',
+    '  // 4 點雙線性 = 4x4 像素平均（原圖是 4 倍大）',
+    '  vec4 s = texture2D(tSrc, vUv + uTexel * vec2(-1.0, -1.0)) + texture2D(tSrc, vUv + uTexel * vec2(1.0, -1.0))',
+    '         + texture2D(tSrc, vUv + uTexel * vec2(-1.0, 1.0)) + texture2D(tSrc, vUv + uTexel * vec2(1.0, 1.0));',
+    '  s *= 0.25;',
+    '  vec3 c = pow(aces(max(s.rgb, 0.0) * uExposure), vec3(1.0 / 2.2));',
+    '  // 邊緣像素的顏色已經乘過覆蓋率，要除回去；發光（加色混合）的部分沒有寫入透明度，用亮度當透明度',
+    '  float a = max(clamp(s.a, 0.0, 1.0), max(c.r, max(c.g, c.b)));',
+    '  gl_FragColor = vec4(a > 0.002 ? min(c / a, 1.0) : vec3(0.0), a);',
+    '}'
+  ].join('\n');
+
+  var V = new THREE.Vector3(), B = new THREE.Vector3(), M = new THREE.Matrix4();
+  /* 實際姿勢下的所有頂點（世界座標）：蒙皮的網格要自己算骨架變形。每個網格最多取約 6000 點 */
+  function eachPoint(root, fn) {
+    root.traverse(function (o) {
+      if (!o.isMesh || !o.visible || !o.geometry || !o.geometry.attributes.position) return;
+      var pos = o.geometry.attributes.position, n = pos.count, step = Math.max(1, Math.floor(n / 6000));
+      var si = o.isSkinnedMesh ? o.geometry.attributes.skinIndex : null, sw = si ? o.geometry.attributes.skinWeight : null, sk = o.skeleton;
+      for (var i = 0; i < n; i += step) {
+        B.fromBufferAttribute(pos, i);
+        if (si && sk) {
+          B.applyMatrix4(o.bindMatrix);
+          var x = 0, y = 0, z = 0;
+          for (var k = 0; k < 4; k++) {
+            var w = sw.array[i * 4 + k];
+            if (!w) continue;
+            var bi = si.array[i * 4 + k];
+            M.multiplyMatrices(sk.bones[bi].matrixWorld, sk.boneInverses[bi]);
+            V.copy(B).applyMatrix4(M);
+            x += V.x * w; y += V.y * w; z += V.z * w;
+          }
+          fn(x, y, z);
+        } else {
+          B.applyMatrix4(o.matrixWorld);
+          fn(B.x, B.y, B.z);
+        }
+      }
+    });
+  }
+
+  P.make = function (only) {
+    var gfx = SG.gfx, R = gfx.renderer, scene = gfx.scene, env = SG.env, G = SG.game, kit = SG.kit;
+    var S = P.size, SS = 4;
+    var hdr = new THREE.WebGLRenderTarget(S * SS, S * SS, { type: THREE.HalfFloatType, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    var ldr = new THREE.WebGLRenderTarget(S, S, { depthBuffer: false });
+    var qMat = new THREE.ShaderMaterial({
+      uniforms: { tSrc: { value: hdr.texture }, uTexel: { value: new THREE.Vector2(1 / (S * SS), 1 / (S * SS)) }, uExposure: { value: 1.3 } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: FRAG, depthTest: false, depthWrite: false
+    });
+    var qScene = new THREE.Scene(), qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    var quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), qMat);
+    quad.frustumCulled = false; qScene.add(quad);
+    var pcam = new THREE.PerspectiveCamera(22, 1, 0.1, 400);
+    pcam.layers.set(1);
+    var cv = document.createElement('canvas'); cv.width = cv.height = S;
+    var g2 = cv.getContext('2d'), img = g2.createImageData(S, S), buf = new Uint8Array(S * S * 4);
+
+    // ---- 暫時改動的場景狀態（全部記下來，拍完還原）----
+    var O = new THREE.Vector3(0, 400, 0);                      // 攝影位置：遠離城堡的高空（火盆的點光源照不到、也不在陰影範圍裡）
+    var lights = [];
+    scene.traverse(function (o) { if (o.isLight) { lights.push(o); o.layers.enable(1); } });
+    var moon = env.moon, hemi = env.hemi, fill = env.fill;
+    var keep = {
+      moonC: moon.color.clone(), moonI: moon.intensity, moonP: moon.position.clone(), moonT: moon.target.position.clone(),
+      fillC: fill.color.clone(), fillI: fill.intensity, fillP: fill.position.clone(), fillT: fill.target.position.clone(),
+      hemiC: hemi.color.clone(), hemiG: hemi.groundColor.clone(), hemiI: hemi.intensity,
+      fog: scene.fog ? scene.fog.density : 0, bg: scene.background,
+      smAuto: R.shadowMap.autoUpdate, smNeed: R.shadowMap.needsUpdate,
+      clear: R.getClearColor(new THREE.Color()), clearA: R.getClearAlpha(), rt: R.getRenderTarget(), autoClear: R.autoClear
+    };
+    if (scene.fog) scene.fog.density = 0;
+    scene.background = null;
+    R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = false;
+    R.autoClear = true;
+    R.setClearColor(0x000000, 0);
+    hemi.color.setRGB(0.62, 0.70, 0.95); hemi.groundColor.setRGB(0.34, 0.24, 0.16); hemi.intensity = 1.25;
+
+    var types = SG.TYPES.filter(function (t) { return SG.CREATURES[t.key] && SG.CREATURES[t.key].ready && (!only || t.key === only); });
+    types.forEach(function (def) {
+      var v = VIEW[def.key] || {}, C = SG.CREATURES[def.key];
+      var m = G.spawn(def, { u: 0.5, size: 1 });
+      if (!m) return;
+      m.size = 1; m.x = O.x; m.y = O.y; m.z = O.z; m.yaw = 0; m.vx = 0; m.vz = 1;
+      m.ph = v.ph !== undefined ? v.ph : 0.7; m.t = v.t !== undefined ? v.t : 0.5;
+      m.moveK = 1; m.hitT = 0; m.kick = 0;
+      if (v.act !== undefined) { m.act = 1; m.actT = v.act; }
+      if (v.die !== undefined) m.dieK = v.die;                 // 開發用：檢查死亡動作
+      if (v.stone) kit.stone(m.inst, v.stone);                 // 開發用：檢查石化的樣子
+      var grp = m.inst.group;
+      grp.position.copy(O); grp.rotation.set(0, 0, 0); grp.scale.setScalar(1);
+      for (var i = 0; i < 24; i++) { C.animate(m.inst, m, 1 / 60); grp.updateMatrixWorld(true); }   // 多跑幾次：有些動作是平滑趨近的
+      m.inst.skeleton.update();
+      kit.uniforms(m.inst, 0, 0, m.t, 1);
+      kit.tint(m.inst, 1, 1, 1, 0);
+
+      // 相機方向（從怪物看向相機）與畫面的右、上
+      var yaw = v.yaw !== undefined ? v.yaw : 0.45, pit = v.pitch !== undefined ? v.pitch : 0.1;
+      var dx = Math.sin(yaw) * Math.cos(pit), dy = Math.sin(pit), dz = Math.cos(yaw) * Math.cos(pit);
+      var rx = Math.cos(yaw), rz = -Math.sin(yaw);                                   // 右 = (rx, 0, rz)
+      var ux = dy * rz, uy = dz * rx - dx * rz, uz = -dy * rx;                       // 上 = 方向 × 右
+      var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, d0 = 1e9, d1 = -1e9;
+      eachPoint(grp, function (x, y, z) {
+        var px = x * rx + z * rz, py = x * ux + y * uy + z * uz, pd = x * dx + y * dy + z * dz;
+        if (px < x0) x0 = px; if (px > x1) x1 = px;
+        if (py < y0) y0 = py; if (py > y1) y1 = py;
+        if (pd < d0) d0 = pd; if (pd > d1) d1 = pd;
+      });
+      var half = Math.max(x1 - x0, y1 - y0) * 0.5 * 1.08 / (v.zoom || 1);
+      var cx = (x0 + x1) * 0.5 + (v.ox || 0) * half * 2, cy = (y0 + y1) * 0.5 + (v.oy || 0) * half * 2, cd = (d0 + d1) * 0.5;
+      var dist = half / Math.tan(pcam.fov * Math.PI / 360) + (d1 - d0) * 0.5;
+      var tx = rx * cx + ux * cy + dx * cd, ty = uy * cy + dy * cd, tz = rz * cx + uz * cy + dz * cd;
+      pcam.position.set(tx + dx * dist, ty + dy * dist, tz + dz * dist);
+      pcam.near = Math.max(0.05, dist - (d1 - d0) - 2); pcam.far = dist + (d1 - d0) + 4;
+      pcam.up.set(0, 1, 0); pcam.lookAt(tx, ty, tz);
+      pcam.updateProjectionMatrix(); pcam.updateMatrixWorld(true);
+
+      // 打光：主光從相機左上方（暖白），輪廓光從右後方（冷色）
+      var kx = dx * 0.75 - rx * 0.62 + ux * 0.55, ky = dy * 0.75 + uy * 0.55 + 0.25, kz = dz * 0.75 - rz * 0.62 + uz * 0.55;
+      moon.color.setRGB(1.0, 0.93, 0.82); moon.intensity = 3.6;
+      moon.target.position.set(tx, ty, tz); moon.position.set(tx + kx * 30, ty + ky * 30, tz + kz * 30);
+      var bx = -dx * 0.8 + rx * 0.75, by = 0.45, bz = -dz * 0.8 + rz * 0.75;
+      fill.color.setRGB(0.55, 0.70, 1.0); fill.intensity = 3.0;
+      fill.target.position.set(tx, ty, tz); fill.position.set(tx + bx * 30, ty + by * 30, tz + bz * 30);
+
+      grp.traverse(function (o) { o.layers.enable(1); });
+      qMat.uniforms.uExposure.value = v.exp || 1.3;
+      R.setRenderTarget(hdr); R.clear(); R.render(scene, pcam);
+      R.setRenderTarget(ldr); R.clear(); R.render(qScene, qCam);
+      R.readRenderTargetPixels(ldr, 0, 0, S, S, buf);
+      for (var y = 0; y < S; y++) img.data.set(buf.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);   // 上下顛倒回來
+      g2.putImageData(img, 0, 0);
+      P.url[def.key] = cv.toDataURL('image/png');
+      grp.traverse(function (o) { o.layers.disable(1); });
+      if (m.act) { m.act = 0; m.actT = 0; }
+      kit.stone(m.inst, 0);
+      G.release(m);
+    });
+
+    // ---- 還原 ----
+    lights.forEach(function (o) { o.layers.disable(1); });
+    moon.color.copy(keep.moonC); moon.intensity = keep.moonI; moon.position.copy(keep.moonP); moon.target.position.copy(keep.moonT);
+    fill.color.copy(keep.fillC); fill.intensity = keep.fillI; fill.position.copy(keep.fillP); fill.target.position.copy(keep.fillT);
+    hemi.color.copy(keep.hemiC); hemi.groundColor.copy(keep.hemiG); hemi.intensity = keep.hemiI;
+    if (scene.fog) scene.fog.density = keep.fog;
+    scene.background = keep.bg;
+    R.shadowMap.autoUpdate = keep.smAuto; R.shadowMap.needsUpdate = keep.smNeed;
+    R.setClearColor(keep.clear, keep.clearA); R.autoClear = keep.autoClear;
+    R.setRenderTarget(keep.rt);
+    scene.updateMatrixWorld(true);
+    hdr.dispose(); ldr.dispose(); qMat.dispose(); quad.geometry.dispose();
+    return P.url;
+  };
+})();

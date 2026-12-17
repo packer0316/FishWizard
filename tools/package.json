@@ -1,0 +1,14 @@
+{
+  "name": "wizard-fish-tools",
+  "private": true,
+  "description": "資源下載與打包工具（只在開發時使用，遊戲本身不需要 node）",
+  "devDependencies": {
+    "three": "0.147.0",
+    "@gltf-transform/core": "^4.1.0",
+    "@gltf-transform/extensions": "^4.1.0",
+    "@gltf-transform/functions": "^4.1.0",
+    "meshoptimizer": "^0.22.0",
+    "sharp": "0.35.6",
+    "@fontsource/cinzel": "^5.1.0"
+  }
+}

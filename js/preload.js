@@ -1,0 +1,100 @@
+/* 載入畫面：頁面一打開就顯示（不等任何腳本、不等場景尺寸），並負責最大宗的下載進度。
+ *   1. 背景下載 assets/pack_*.js（貼圖、模型、音效的 base64，佔全部檔案九成），邊下載邊推進度條，全部到齊再執行
+ *      （它們只是把資料放進 window.ASSETS；main.js 開機時等 SG_PRELOAD.ready 才讀）。
+ *   2. 用 file:// 直接開 index.html 時瀏覽器不准 fetch，改用 <script> 一檔一檔載入（進度只能一檔一檔跳）。
+ *   3. SG_LOADING.set(進度 0..1, 文字)：main.js 後面建場景的各個步驟也用它更新（進度只會往前，不會倒退）。
+ * 魔法陣、光點、進度條上的流光都是 transform / opacity 動畫，由合成器執行：
+ * 主執行緒在編譯著色器、雕怪物而卡住的那幾秒，魔法陣照樣在轉，不會看起來像當機。 */
+(function () {
+  'use strict';
+  // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
+  var FILES = [['assets/pack_fort.js', 5755680], ['assets/pack_models.js', 3748024], ['assets/pack_tex.js', 2887052], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3433546]];
+  var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
+  var $ = function (id) { return document.getElementById(id); };
+  var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
+
+  window.SG_LOADING = {
+    set: function (p, text) {
+      if (p > shown) {
+        shown = Math.min(1, p);
+        bar.style.width = head.style.left = (shown * 100).toFixed(1) + '%';
+        pct.textContent = Math.floor(shown * 100) + '%';
+      }
+      if (text) txt.textContent = text;
+    }
+  };
+
+  /* ---------- 魔法陣（SVG）：外圈符文環、中圈六芒星、內圈小環，三層各自慢慢轉；正中央一彎新月 ---------- */
+  var RUNES = ['M0-3.5V3.5M0-3.5L3-1M0-.5L3 2', 'M-2-3.5V3.5M-2-3.5L2-1.5V3.5', 'M-1.5-3.5V3.5M-1.5-1.5L1.5 0L-1.5 1.5', 'M-2-3.5V3.5M-2-3.5L2-2L-2 0L2 3.5',
+    'M2-3.5L-2 0L2 3.5', 'M-2.5-3.5L2.5 3.5M2.5-3.5L-2.5 3.5', 'M-1.5-3.5V3.5M-1.5-3.5L2-2L-1.5-.5', 'M-2-3.5V3.5M2-3.5V3.5M-2-1L2 1',
+    'M0-3.5V3.5M-2-1.5L2 1.5', 'M0-3.5V3.5M-2.5-3.5L0-1L2.5-3.5', 'M-2-3.5L1-1L-1 1L2 3.5', 'M0-3.5V3.5M-2.5-1L0-3.5L2.5-1',
+    'M-1.5-3.5V3.5M-1.5-3.5L1.5-2L-1.5 0L1.5 2L-1.5 3.5', 'M-2.5 3.5V-3.5L0-1L2.5-3.5V3.5', 'M0-3.5L2.5 0L0 3.5L-2.5 0Z', 'M-2.5-3.5V3.5L2.5-3.5V3.5'];
+  function pts(n, r, a0) { var s = []; for (var i = 0; i < n; i++) { var a = (a0 + i * 360 / n) * Math.PI / 180; s.push((Math.cos(a) * r).toFixed(2) + ',' + (Math.sin(a) * r).toFixed(2)); } return s.join(' '); }
+  var svg = function (cls, body) { return '<svg class="' + cls + '" viewBox="-100 -100 200 200" aria-hidden="true">' + body + '</svg>'; };
+  var r1 = '<circle r="98" stroke-width=".7" opacity=".7"/><circle r="87" stroke-width="1.2"/>', i;
+  for (i = 0; i < 36; i++) r1 += '<path transform="rotate(' + i * 10 + ') translate(0 -92.5)" stroke-width=".9" d="' + RUNES[(i * 7) % RUNES.length] + '"/>';
+  for (i = 0; i < 4; i++) r1 += '<path transform="rotate(' + (i * 90 + 45) + ') translate(0 -98)" fill="#d9b264" d="M0-3L2 0L0 3L-2 0Z"/>';
+  var r2 = '<circle r="81" stroke-width=".6" stroke-dasharray="1.5 3" opacity=".8"/>' +
+    '<polygon points="' + pts(3, 78, -90) + '" stroke-width="1"/><polygon points="' + pts(3, 78, 90) + '" stroke-width="1"/><circle r="39" stroke-width=".8"/>';
+  var r3 = '<circle r="31" stroke-width=".7"/>';
+  for (i = 0; i < 6; i++) { var a = i * Math.PI / 3; r3 += '<circle cx="' + (Math.cos(a) * 31).toFixed(2) + '" cy="' + (Math.sin(a) * 31).toFixed(2) + '" r="2.6" stroke-width=".7" fill="#120e18"/>'; }
+  var moon = '<path fill="#e9c477" stroke="none" d="M7-12.12A14 14 0 1 0 7 12.12A12.2 12.2 0 0 1 7-12.12Z"/><path fill="#fff1c8" stroke="none" transform="translate(9 -4)" d="M0-4L1 -1L4 0L1 1L0 4L-1 1L-4 0L-1-1Z"/>';
+  $('ldCircle').innerHTML = svg('ld-r1', r1) + svg('ld-r2', r2) + svg('ld-r3', r3) + '<div class="ld-core"></div>' + svg('ld-moon', moon);
+
+  // 往上飄的金色光點（很淡、很少，只是讓畫面有點生氣）
+  var motes = '';
+  for (i = 0; i < 14; i++) {
+    var dur = 9 + (i * 37 % 10), s = 0.6 + (i * 53 % 10) / 10;
+    motes += '<i style="left:' + ((i * 61 + 7) % 100) + '%;animation-duration:' + dur + 's;animation-delay:-' + (i * 29 % dur) + 's;--dx:' + ((i * 41 % 9) - 4) + 'vw;--s:' + s.toFixed(2) + '"></i>';
+  }
+  $('ldMotes').innerHTML = motes;
+
+  // 淡出後整個拿掉（背後的動畫不要繼續耗效能）
+  root.addEventListener('transitionend', function (e) { if (e.target === root && root.classList.contains('hide')) root.style.display = 'none'; });
+
+  /* ---------- 下載資源包 ---------- */
+  var total = 0, got = [];
+  FILES.forEach(function (f) { total += f[1]; got.push(0); });
+  function report() {
+    var s = 0;
+    for (var j = 0; j < FILES.length; j++) s += Math.min(got[j], FILES[j][1]);
+    SG_LOADING.set(0.02 + (DL - 0.02) * s / total);
+  }
+  function viaTag(j) {
+    return new Promise(function (res, rej) {
+      var el = document.createElement('script');
+      el.src = FILES[j][0];
+      el.onload = function () { got[j] = FILES[j][1]; report(); res(null); };
+      el.onerror = function () { rej(new Error('載入失敗：' + FILES[j][0])); };
+      document.head.appendChild(el);
+    });
+  }
+  function viaFetch(j) {
+    return fetch(FILES[j][0]).then(function (r) {
+      if (!r.ok) throw new Error(FILES[j][0] + ' HTTP ' + r.status);
+      if (!r.body || !window.TextDecoder) return r.text();
+      var rd = r.body.getReader(), dec = new TextDecoder(), parts = [];
+      return (function pump() {
+        return rd.read().then(function (x) {
+          if (x.done) { parts.push(dec.decode()); return parts.join(''); }
+          got[j] += x.value.length; report();
+          parts.push(dec.decode(x.value, { stream: true }));
+          return pump();
+        });
+      })();
+    }).then(function (code) { got[j] = FILES[j][1]; report(); return code; },
+      function () { got[j] = 0; root.setAttribute('data-dl', 'tag'); return viaTag(j); });   // fetch 不行（例如跨來源被擋）：退回用 <script> 載
+  }
+  function run(code, src) {
+    var el = document.createElement('script');
+    el.text = code + '\n//# sourceURL=' + src;
+    document.head.appendChild(el);
+  }
+  SG_LOADING.set(0.02, '翻開古老的魔法典籍…');
+  var http = /^https?:$/.test(location.protocol) && !!window.fetch;
+  root.setAttribute('data-dl', http ? 'fetch' : 'tag');                 // 實際用哪種方式下載（除錯用）
+  window.SG_PRELOAD = {
+    ready: Promise.all(FILES.map(function (f, j) { return http ? viaFetch(j) : viaTag(j); }))
+      .then(function (codes) { codes.forEach(function (c, j) { if (c) run(c, FILES[j][0]); }); })
+  };
+})();
