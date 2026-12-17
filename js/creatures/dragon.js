@@ -556,6 +556,7 @@
     actEvery: [6, 10],
     actDur: 3.0,
     actHit: 0.35,
+    breath: true,                 // 平常的特殊動作會噴火（fx.js 只讓有這個旗標的噴）
     anchors: {
       mouth: ['head', hoff(0, -0.2, 1.55)],
       head: ['head', hoff(0, 0.02, 0.45)],

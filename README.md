@@ -10,9 +10,10 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請在載入畫面選取 `assets/models/miser/Miser_v6.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取兩個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示先選取 `assets/models/miser/Miser_v6.glb`，再選取 `assets/models/wraith/Wraith_v2.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
+要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
 
 | 操作 | |
 |---|---|
@@ -77,7 +78,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次）。
-- **上傳包**需保留 `assets/models/miser/Miser_v6.glb` 的相對路徑。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/models/miser/Miser_v6.glb` 與 `assets/models/wraith/Wraith_v2.glb` 的相對路徑。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。更新版本時到平台的遊戲管理頁上傳 zip 即可。
 
 ## 生物與倍率
@@ -134,6 +135,7 @@ index.html          頁面與 HUD
 開啟遊戲.cmd        在 Windows 啟動 tools/serve.js 並開啟本機遊戲
 css/                HUD 樣式
 assets/models/miser/Miser_v6.glb  鐵鍊守財奴 V6 模型、骨架、動畫與 PBR 貼圖
+assets/models/wraith/Wraith_v2.glb  黑袍幽魂 V2 模型、骨架、動畫與 PBR 貼圖
 assets/ui/          HUD 與自動面板的圖、點陣數字（由 tools/ui_sprites.js 產生）
 js/preload.js       載入畫面（魔法陣、進度條）與資源包的背景下載：頁面一打開就顯示，下載進度是真實的
 js/config.js        全域設定、生物數值、相機
@@ -173,7 +175,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 **角色光**（`SG.CFG.charLight`，[js/config.js](js/config.js)）：場景照月光與火光，怪物另外補一盞鏡頭左上前方的主光和一點中性補光，
 只加在怪物的材質上（[js/cmat.js](js/cmat.js)），所以牆、地板、天空的夜景明暗完全不變，怪物原本的顏色看得出來。
-巫師、拉霸機、石輪、骰子這些道具不吃角色光（材質選項 `charLight: false`）；黑袍幽魂只吃 0.45 倍，保留陰森感。
+巫師、拉霸機、石輪、骰子這些道具不吃角色光（材質選項 `charLight: false`）。黑袍幽魂 V2 使用 0.78 倍角色光，提燈的冷光只照亮持燈的幽魂。
 
 **開發人員面板**（[js/devpanel.js](js/devpanel.js)）：畫面右上角的「開發」鈕，按一下展開、再按一下或 Esc 收起來，開著照樣可以施法。
 
@@ -215,6 +217,9 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - **鐵鍊守財奴 V6** 使用獨立的 [Miser_v6.glb](assets/models/miser/Miser_v6.glb)。檔內有 12,885 個三角面、21 段動畫、18 組材質與 24 張貼圖（13 張底色、7 張法線、4 張金屬度與粗糙度合併圖），無須額外的角色貼圖目錄。
   [config.js](js/config.js) 的 MISER_SCALE 為 1.30。角色基準倍率由 1.75 調為 2.275，處刑台和牌組同步放大。第 07 至 10 段由念力拖行，雙鏈自由擺動。第 11 段開始拽上台時才甩鏈，左、右鏈尾分別在第 8、14 幀扣住。
   [miser.js](js/creatures/miser.js) 控制骨架動畫和消融，[cmat.js](js/cmat.js) 為原有 PBR 材質加上角色光、受擊閃光和石化，[env.js](js/env.js) 產生共用環境反射。卡牌與處刑台由 [cards.js](js/cards.js) 和 [scaffold.js](js/scaffold.js) 建立。
+- **黑袍幽魂 V2** 使用獨立的 [Wraith_v2.glb](assets/models/wraith/Wraith_v2.glb)。檔內有 14,775 個三角面、154 根骨骼、9 段動畫、10 組材質與 14 張貼圖。袖口和下襬的分片擺動已烘焙在動畫內。
+  兜帽、袖口和下襬的深藍灰色來自 GLB 內的 `CinderWool` 材質，`baseColorFactor` 為 `[0.475, 0.715, 1, 1]`。重新匯出時請保留這組線性 RGBA 值。
+  [wraith.js](js/creatures/wraith.js) 為每隻幽魂建立獨立骨架和動畫播放器。靈魂鎖鏈從提燈掛點出發，依 [shows.js](js/shows.js) 的出鏈、收鏈和引爆時間播放動作。
 - **其他生物與巫師**主要由程式雕塑（SDF）。貪婪寶箱的木箱本體使用下方 Poly Haven 的 `treasure_chest`（CC0），嘴、牙、舌頭、眼睛與四條腿由程式雕塑。
 - **場景模型與貼圖**：[Poly Haven](https://polyhaven.com)，授權 **CC0**（可商用、可修改、不需標示）。
   - 模型：`modular_fort_01`（城牆、城門、塔樓）、`large_castle_door`、`gothic_statue`、`stone_fire_pit`、`treasure_chest`、`Lantern_01`、`rock_moss_set_01`

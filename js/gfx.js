@@ -62,6 +62,7 @@ uniform vec4 uGrade;             // 調色目標 rgb, 強度
 uniform vec4 uFlash;             // 閃光 rgb, 強度
 uniform float uTime;
 uniform float uVignette;
+uniform float uGamma;           // 中間調：> 1 提亮暗部與中間調，白色不動（1 = 不調）
 uniform vec2 uRes;
 uniform float uFxaa;             // 1 = 場景沒有多重取樣，改在這裡做 FXAA
 varying vec2 vUv;
@@ -108,6 +109,7 @@ void main(){
       c = (lB < lMin || lB > lMax) ? A : B;
     }
   }
+  c = pow(c, vec3(1.0 / uGamma));
   c = toSRGB(c);
   // 抖色（不到一個色階，只為了讓暗部漸層不出現色階斷層；肉眼看不到顆粒）
   float g = texture2D(tNoise, vUv * uRes / 256.0 + vec2(fract(uTime * 13.7), fract(uTime * 7.3))).b - 0.5;
@@ -163,8 +165,8 @@ void main(){
     gfx.mComp = new THREE.ShaderMaterial({ vertexShader: FS_VS, fragmentShader: COMP_FS, depthTest: false, depthWrite: false,
       uniforms: {
         tScene: { value: null }, tBloom: { value: null }, tNoise: { value: null },
-        uExposure: { value: 1.0 }, uBloom: { value: 0.11 }, uGrade: { value: new THREE.Vector4(1, 1, 1, 0) },
-        uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uTime: { value: 0 }, uVignette: { value: 0.45 }, uRes: { value: new THREE.Vector2(1280, 720) }, uFxaa: { value: 0 }
+        uExposure: { value: 1.65 }, uBloom: { value: 0.11 }, uGrade: { value: new THREE.Vector4(1, 1, 1, 0) },
+        uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uTime: { value: 0 }, uVignette: { value: 0.15 }, uGamma: { value: 0.99 }, uRes: { value: new THREE.Vector2(1280, 720) }, uFxaa: { value: 0 }
       } });
     gfx.bloomThreshold = 1.15; gfx.bloomKnee = 0.6;
     gfx.levels = [];

@@ -19,7 +19,8 @@ const GAME_FILES = [
   /^\/(?:js\/(?:creatures\/)?|lib\/)[\w-]+(?:\.min)?\.js$/,
   /^\/assets\/(?:pack_\w+\.js|audio\/bgm\.mp3|help\/\w+\.jpg)$/,
   /^\/assets\/ui\/(?:fonts\.js|\w+\.png)$/,
-  /^\/assets\/models\/miser\/Miser_v[56]\.glb$/
+  /^\/assets\/models\/miser\/Miser_v[56]\.glb$/,
+  /^\/assets\/models\/wraith\/Wraith_v2\.glb$/
 ];
 
 // 只允許遊戲頁面和執行時資源。先驗證原始路徑，避免 URL 正規化吃掉 ../。

@@ -2,6 +2,9 @@
  *   出獎模式   開關。開 = 每一發光彈打到誰就擊殺誰（game.js 的 G.forceWin），用來看擊殺與特殊表演。
  *              開著的時候「開發」鈕會亮橘光；積分照常算。開遊戲時預設開（config.js 的 CFG.forceWin）
  *   召喚怪物   下拉選單挑種類（會記得上次選的），按「召喚」立刻在場中央放一隻（G.summon），可以連按
+ *   畫面亮度   可收合。拉桿即時調整後製（曝光、中間調、泛光、暗角）與場景燈光（月光、天光、暖補光、火盆燈、霧、角色光）。
+ *              調過的那一列變金色；雙擊名稱回到預設值，「全部重設」全部回去。調過的值存在 localStorage（重新整理還在）。
+ *              「複製數值」把整組數值複製成一行文字，貼給開發者寫回各自的預設值（gfx.js、env.js、config.js）。頭像卡片不受影響
  * 顯示與否：config.js 的 CFG.devTools；網址 ?dev=1 / ?dev=0 可以蓋過它。
  * 底板、勾選框、按鈕沿用自動面板的素材（assets/ui/），怪物小圖是 portraits.js 拍的頭像。 */
 (function () {
@@ -9,7 +12,7 @@
   var SG = window.SG;
   var DP = SG.devPanel = { isOpen: false };
   var KEY = 'starlight.dev.v1';
-  var btn, root, chk, state, sel, selImg, selName, selOdds, list, opts = {}, pick = '', listOpen = false;
+  var btn, root, chk, state, sel, selRow, selImg, selName, selOdds, list, opts = {}, pick = '', listOpen = false;
   function el(tag, cls, parent, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -46,6 +49,7 @@
       setPic(o.img, t.key);
     });
     list.classList.toggle('show', listOpen);
+    if (listOpen) list.style.top = (selRow.offsetTop + selRow.offsetHeight + 3) + 'px';   // 貼著下拉選單往下展開（下面還有畫面亮度那一段）
     sel.classList.toggle('open', listOpen);
     sel.setAttribute('aria-expanded', listOpen ? 'true' : 'false');
   }
@@ -70,6 +74,98 @@
     if (!SG.game.summon(pick)) SG.hud.toast(C && C.ready ? '場上滿了，召喚不出來' : SG.TYPE_BY_KEY[pick].name + ' 還沒準備好');
   }
 
+  /* ---------- 畫面亮度 ----------
+   * 每一項：get / set 直接讀寫遊戲裡的值，預設值 = 面板建立時讀到的值（也就是程式裡寫的預設）。localStorage 只存調過的項目 */
+  var LKEY = 'starlight.light.v2', LOPEN = 'starlight.light.open';
+  var lhead, lsec, lightOpen = false, torchK = 1;
+  function comp() { return SG.gfx.mComp.uniforms; }
+  function fog() { return SG.gfx.scene.fog; }
+  function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
+  var LP = [
+    { head: '後製' },
+    { k: 'exposure', name: '曝光', min: 0.3, max: 3, step: 0.01, get: function () { return comp().uExposure.value; }, set: function (v) { comp().uExposure.value = v; } },
+    { k: 'gamma', name: '中間調', min: 0.6, max: 2, step: 0.01, get: function () { return comp().uGamma.value; }, set: function (v) { comp().uGamma.value = v; } },
+    { k: 'bloom', name: '泛光', min: 0, max: 0.6, step: 0.005, dp: 3, get: function () { return comp().uBloom.value; }, set: function (v) { comp().uBloom.value = v; } },
+    { k: 'vignette', name: '暗角', min: 0, max: 1, step: 0.01, get: function () { return comp().uVignette.value; }, set: function (v) { comp().uVignette.value = v; } },
+    { head: '場景燈光' },
+    { k: 'moon', name: '月光', min: 0, max: 10, step: 0.05, get: function () { return SG.env.moon.intensity; }, set: function (v) { SG.env.moon.intensity = v; } },
+    { k: 'hemi', name: '天光', min: 0, max: 4, step: 0.05, get: function () { return SG.env.hemi.intensity; }, set: function (v) { SG.env.hemi.intensity = v; } },
+    { k: 'fill', name: '暖補光', min: 0, max: 4, step: 0.05, get: function () { return SG.env.fill.intensity; }, set: function (v) { SG.env.fill.intensity = v; } },
+    { k: 'torch', name: '火盆燈', min: 0, max: 3, step: 0.05, get: function () { return torchK; },
+      set: function (v) { torchK = v; SG.env.torchLights.forEach(function (o) { if (o.base0 === undefined) o.base0 = o.base; o.base = o.base0 * v; }); } },   // 倍率：火光閃爍是拿 base 去乘
+    { k: 'fog', name: '霧', min: 0, max: 0.03, step: 0.0005, dp: 4, get: function () { return fog() ? fog().density : 0; }, set: function (v) { if (fog()) fog().density = v; } },
+    { k: 'charKey', name: '角色主光', min: 0, max: 4, step: 0.05, get: function () { return SG.cmat.charLight().uCharKey.value.w; }, set: function (v) { SG.cmat.charLight().uCharKey.value.w = v; } },
+    { k: 'charAmb', name: '角色補光', min: 0, max: 1.5, step: 0.01, get: function () { return SG.cmat.charLight().uCharAmb.value.w; }, set: function (v) { SG.cmat.charLight().uCharAmb.value.w = v; } }
+  ];
+  function fmt(p, v) { return v.toFixed(p.dp || 2); }
+  function lapply(p, v) {
+    v = cl(v, p.min, p.max);
+    p.set(v); p.v = v;
+    p.inp.value = v;
+    p.inp.style.setProperty('--p', ((v - p.min) / (p.max - p.min) * 100).toFixed(1) + '%');
+    p.val.textContent = fmt(p, v);
+    p.mod = Math.abs(v - p.def) > p.step * 0.5;
+    p.r.classList.toggle('mod', p.mod);
+  }
+  function lsave() {
+    var o = {};
+    LP.forEach(function (p) { if (p.k && p.mod) o[p.k] = p.v; });
+    try { localStorage.setItem(LKEY, JSON.stringify(o)); } catch (e) { /* 存不了：只是重新整理後不會保留 */ }
+  }
+  function setLight(on) {
+    lightOpen = !!on;
+    lsec.classList.toggle('show', lightOpen);
+    lhead.classList.toggle('open', lightOpen);
+    lhead.setAttribute('aria-expanded', lightOpen ? 'true' : 'false');
+    try { localStorage.setItem(LOPEN, lightOpen ? '1' : '0'); } catch (e) { /* 同上 */ }
+  }
+  function copyVals() {
+    var t = '畫面亮度：' + LP.filter(function (p) { return p.k; }).map(function (p) { return p.name + ' ' + fmt(p, p.v) + (p.mod ? '＊' : ''); }).join('、');
+    function done() { SG.hud.toast('數值已複製'); }
+    function fallback() {
+      var ta = el('textarea', '', document.body), ok = false;
+      ta.value = t; ta.style.cssText = 'position:fixed;left:-9999px;top:0'; ta.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.remove();
+      if (ok) done(); else window.prompt('複製這一行：', t);
+    }
+    SG.sfx.play('ui.click');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
+  }
+  function lightUI(parent) {
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem(LKEY) || '{}') || {}; } catch (e) { saved = {}; }
+    lhead = button('dv-lhead', parent);
+    el('span', 'dv-label', lhead, '畫面亮度'); el('i', 'dv-arrow', lhead);
+    lhead.addEventListener('click', function () { SG.sfx.play('ui.click'); setLight(!lightOpen); });
+    lsec = el('div', 'dv-light', parent);
+    LP.forEach(function (p) {
+      if (p.head) { el('div', 'dv-sub', lsec, p.head); return; }
+      p.def = p.get();
+      p.r = el('div', 'dv-sl', lsec);
+      var nm = el('span', '', p.r, p.name);
+      p.inp = el('input', '', p.r); p.val = el('b', '', p.r);
+      p.inp.type = 'range'; p.inp.min = p.min; p.inp.max = p.max; p.inp.step = p.step;
+      p.inp.setAttribute('aria-label', p.name);
+      nm.title = '雙擊：回到預設值 ' + fmt(p, p.def);
+      p.inp.addEventListener('input', function () { lapply(p, parseFloat(p.inp.value)); lsave(); });
+      p.inp.addEventListener('pointerup', function () { p.inp.blur(); });                 // 放開就交還鍵盤：↑↓ 繼續調押注
+      p.inp.addEventListener('keydown', function (e) { if (e.key !== 'Escape') e.stopPropagation(); });
+      nm.addEventListener('dblclick', function () { lapply(p, p.def); lsave(); });
+      lapply(p, typeof saved[p.k] === 'number' ? saved[p.k] : p.def);
+    });
+    var f = el('div', 'dv-row dv-foot', lsec), b1 = button('dv-go', f), b2 = button('dv-go', f);
+    el('span', '', b1, '全部重設'); el('span', '', b2, '複製數值');
+    b1.addEventListener('click', function () {
+      LP.forEach(function (p) { if (p.k) lapply(p, p.def); });
+      lsave(); SG.sfx.play('ui.click'); SG.hud.toast('畫面亮度已重設');
+    });
+    b2.addEventListener('click', copyVals);
+    var o = null;
+    try { o = localStorage.getItem(LOPEN); } catch (e) { o = null; }
+    setLight(o !== '0');
+  }
+
   DP.init = function (host) {
     if (btn) return;
     var q = SG.qs.get('dev');
@@ -92,7 +188,7 @@
     r1.addEventListener('click', toggleWin);
     // 2. 召喚怪物：下拉選單 + 召喚
     el('div', 'dv-label dv-head', root, '召喚怪物');
-    var r2 = el('div', 'dv-row', root);
+    var r2 = selRow = el('div', 'dv-row', root);
     sel = button('dv-sel', r2, '選擇要召喚的魔法生物');
     sel.setAttribute('aria-haspopup', 'listbox');
     selImg = portrait(sel); selName = el('em', '', sel); selOdds = el('b', '', sel); el('i', 'dv-arrow', sel);
@@ -110,6 +206,8 @@
       o.addEventListener('click', function () { choose(t.key); });
       opts[t.key] = { el: o, img: im };
     });
+    // 3. 畫面亮度
+    lightUI(root);
 
     // 選單開著時點到別的地方（包括遊戲畫面）：收起選單
     document.addEventListener('pointerdown', function (e) {

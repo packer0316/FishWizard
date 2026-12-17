@@ -1089,10 +1089,11 @@ void main(){
       env.spellLight.color.setRGB(tipC[0], tipC[1], tipC[2]);
       env.spellLight.intensity = 1.2 + tipL * 22;
     }
-    // 會噴火的怪物（古龍平常的特殊動作）：外形檔有 mouth、head 兩個定位點，動作進度在 actHit 之後的一段時間內噴
+    // 會噴火的怪物（古龍平常的特殊動作）：外形檔要寫 breath: true，並有 mouth、head 兩個定位點，動作進度在 actHit 之後的一段時間內噴
+    //   （只看定位點的話，狼人、守財奴這些表演要用到 mouth 的也會跟著噴火）
     if (G) for (i = 0; i < G.monsters.length; i++) {
       var d = G.monsters[i];
-      if (!d.active || d.state !== 0 || !d.act || d.show || !d.C.actHit || !d.C.anchors || !d.C.anchors.mouth || !d.C.anchors.head || !d.inst.group.visible) continue;   // 被表演藏起來的不噴
+      if (!d.active || d.state !== 0 || !d.act || d.show || !d.C.actHit || !d.C.anchors || !d.C.breath || !d.C.anchors.mouth || !d.C.anchors.head || !d.inst.group.visible) continue;   // 被表演藏起來的不噴
       if (d.def.key === 'miser') continue;  // 守財奴的特殊動作是查看金幣
       if (d.actT < d.C.actHit + 0.02 || d.actT > 0.8) continue;
       SG.kit.anchor(d.C, d.inst, 'mouth', VA); SG.kit.anchor(d.C, d.inst, 'head', VB);

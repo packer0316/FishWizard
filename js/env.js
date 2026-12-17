@@ -777,7 +777,7 @@ void main(){
 
   /* ---------- 燈光 ---------- */
   function lights(scene) {
-    var moon = new THREE.DirectionalLight(0xa8b8ff, 3.4);
+    var moon = new THREE.DirectionalLight(0xa8b8ff, 1.4);
     moon.position.copy(MOON_DIR).multiplyScalar(48);
     moon.target.position.set(0, 0, -8);
     moon.castShadow = true;
@@ -788,12 +788,12 @@ void main(){
     scene.add(moon); scene.add(moon.target);
     env.moon = moon;
 
-    var hemi = new THREE.HemisphereLight(0x3a4c80, 0x1a120c, 0.9);
+    var hemi = new THREE.HemisphereLight(0x3a4c80, 0x1a120c, 0.85);
     scene.add(hemi);
     env.hemi = hemi;
 
     // 從鏡頭這一側（露台的火盆）補來的暖光，讓怪物正面不會全黑
-    var fill = new THREE.DirectionalLight(0xffa868, 0.9);
+    var fill = new THREE.DirectionalLight(0xffa868, 0.95);
     fill.position.set(2, 6, 18); fill.target.position.set(0, 0, -6);
     scene.add(fill); scene.add(fill.target);
     env.fill = fill;
@@ -811,14 +811,14 @@ void main(){
       var zs = env.torches.filter(function (p) { return p.z <= 0 && Math.sign(p.x) === sd; });
       if (!zs.length) return;
       var z = zs.reduce(function (a, p) { return a + p.z; }, 0) / zs.length;
-      torchLight(sd * (Math.abs(zs[0].x) - 1.7), zs[0].y + 1.1, z, 135, 25, i * 1.7);
+      torchLight(sd * (Math.abs(zs[0].x) - 1.7), zs[0].y + 1.1, z, 81, 25, i * 1.7);
     });
-    env.gateFires.forEach(function (p, i) { torchLight(p.x, p.y + 1.2, p.z + 0.6, 110, 16, 4 + i * 1.7); });
+    env.gateFires.forEach(function (p, i) { torchLight(p.x, p.y + 1.2, p.z + 0.6, 66, 16, 4 + i * 1.7); });
     // 露台上的兩座火盆（合用一盞燈）
-    var L2 = new THREE.PointLight(0xff8a3a, 55, 14, 2);
+    var L2 = new THREE.PointLight(0xff8a3a, 33, 14, 2);
     L2.position.set(0, SG.CFG.wizard.y + 1.7, 9.2);
     scene.add(L2);
-    env.torchLights.push({ L: L2, base: 55, seed: 9 });
+    env.torchLights.push({ L: L2, base: 33, seed: 9 });
 
     // 施法光：跟著魔杖與光彈走（遊戲邏輯更新位置與顏色）
     env.spellLight = new THREE.PointLight(0x88bbff, 0, 9, 2);
@@ -827,7 +827,7 @@ void main(){
     scene.add(env.hitLight);
 
     // 霧的顏色接近地平線的天色（月光下的薄霧）：遠處的塔樓會淡進夜空裡，而不是一塊死黑
-    scene.fog = new THREE.FogExp2(new THREE.Color(0.020, 0.031, 0.060), 0.0105);
+    scene.fog = new THREE.FogExp2(new THREE.Color(0.020, 0.031, 0.060), 0.006);
   }
 
   /* ---------- 環境反射：把天空、月亮與火光烘成一張預過濾的環境貼圖 ---------- */

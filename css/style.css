@@ -340,6 +340,27 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #devPanel .dv-opt img { width: 24px; height: 24px; }
 #devPanel .dv-opt:hover { background-color: rgba(255, 190, 90, 0.16); }
 #devPanel .dv-opt.on { background-color: rgba(120, 52, 14, 0.6); box-shadow: inset 0 0 0 1px rgba(255, 190, 90, 0.7); }
+/* 畫面亮度（可收合）：拉桿即時調整後製與場景燈光；調過的那一列名稱與數值變成金色 */
+#devPanel .dv-list { z-index: 3; }
+#devPanel .dv-lhead { display: flex; align-items: center; width: 100%; height: 34px; margin-top: 8px; padding: 6px 2px 0; text-align: left; border-top: 1px solid rgba(255, 214, 176, 0.16); }
+#devPanel .dv-lhead.open .dv-arrow { transform: rotate(180deg); }
+#devPanel .dv-light { display: none; }
+#devPanel .dv-light.show { display: block; }
+#devPanel .dv-sub { margin: 4px 0 1px; font-size: 12px; font-weight: 700; letter-spacing: 2px; color: #b89a80; text-shadow: 0 1px 0 #2a0f0e; }
+#devPanel .dv-sl { display: flex; align-items: center; gap: 7px; height: 25px; }
+#devPanel .dv-sl span { width: 62px; flex: none; font-size: 14px; font-weight: 700; color: #ffe6cc; white-space: nowrap; text-shadow: 0 1px 0 #2a0f0e; user-select: none; }
+#devPanel .dv-sl b { width: 44px; text-align: right; color: #e8d2b8; }
+#devPanel .dv-sl.mod span, #devPanel .dv-sl.mod b { color: #ffc53a; }
+#devPanel .dv-sl input { flex: 1; min-width: 0; height: 20px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+#devPanel .dv-sl input:focus { outline: none; }
+#devPanel .dv-sl input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #c97a2c var(--p, 0%), rgba(20, 6, 8, 0.8) var(--p, 0%)); box-shadow: inset 0 0 0 1px rgba(255, 214, 176, 0.28); }
+#devPanel .dv-sl input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff4cc, #ffc53a 55%, #9c5410); box-shadow: 0 0 0 1px #2a0f0e, 0 0 5px rgba(255, 170, 60, 0.75); }
+#devPanel .dv-sl input::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(20, 6, 8, 0.8); box-shadow: inset 0 0 0 1px rgba(255, 214, 176, 0.28); }
+#devPanel .dv-sl input::-moz-range-progress { height: 6px; border-radius: 3px; background: #c97a2c; }
+#devPanel .dv-sl input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff4cc, #ffc53a 55%, #9c5410); box-shadow: 0 0 0 1px #2a0f0e, 0 0 5px rgba(255, 170, 60, 0.75); }
+#devPanel .dv-foot { gap: 8px; margin-top: 8px; }
+#devPanel .dv-foot .dv-go { flex: 1; width: auto; }
+#devPanel .dv-foot .dv-go span { font-size: 15px; letter-spacing: 1px; }
 
 /* ---------- 載入畫面（js/preload.js）----------
  * 蓋住整個視窗（不跟著場景的尺寸，頁面一打開就看得到）。背景是壓暗的封面，中央一座慢慢轉的魔法陣。

@@ -1,6 +1,6 @@
 /* 載入畫面：頁面一打開就顯示（不等任何腳本、不等場景尺寸），並負責最大宗的下載進度。
  *   1. 背景下載獨立 GLB 與 assets/pack_*.js（其他貼圖、模型、音效），邊下載邊推進度條。
- *      GLB 放在 SG_PRELOAD.miser，資料包寫入 window.ASSETS。main.js 等 SG_PRELOAD.ready 才讀。
+ *      GLB 放在 SG_PRELOAD.models，資料包寫入 window.ASSETS。main.js 等 SG_PRELOAD.ready 才讀。
  *   2. 用 file:// 直接開 index.html 時瀏覽器不准 fetch，改用 <script> 載入資料包，獨立 GLB 由玩家選取。
  *   3. SG_LOADING.set(進度 0..1, 文字)：main.js 後面建場景的各個步驟也用它更新（進度只會往前，不會倒退）。
  * 魔法陣、光點、進度條上的流光都是 transform / opacity 動畫，由合成器執行：
@@ -53,12 +53,16 @@
   root.addEventListener('transitionend', function (e) { if (e.target === root && root.classList.contains('hide')) root.style.display = 'none'; });
 
   /* ---------- 下載資源包 ---------- */
-  var modelPath = 'assets/models/miser/Miser_v6.glb';
-  var modelSize = 22377228, modelBytes = 0;
-  var total = modelSize, got = [];
+  var models = [
+    { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v6.glb', size: 22377228, loaded: 0 },
+    { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v2.glb', size: 17584172, loaded: 0 }
+  ];
+  var total = 0, got = [];
+  models.forEach(function (model) { total += model.size; });
   FILES.forEach(function (f) { total += f[1]; got.push(0); });
   function report() {
-    var s = modelBytes;
+    var s = 0;
+    for (var i = 0; i < models.length; i++) s += models[i].loaded;
     for (var j = 0; j < FILES.length; j++) s += Math.min(got[j], FILES[j][1]);
     SG_LOADING.set(0.02 + (DL - 0.02) * s / total);
   }
@@ -96,47 +100,54 @@
   var http = /^https?:$/.test(location.protocol) && !!window.fetch;
   root.setAttribute('data-dl', http ? 'fetch' : 'tag');                 // 實際用哪種方式下載（除錯用）
   // GLB 含骨架、動畫和 PBR 貼圖，始終以獨立二進位檔讀取。
-  function fetchModel() {
+  function fetchModel(model) {
     return new Promise(function (resolve, reject) {
       var req = new XMLHttpRequest();
-      req.open('GET', modelPath);
+      req.open('GET', model.path);
       req.responseType = 'arraybuffer';
       req.onprogress = function (e) {
-        modelBytes = e.lengthComputable ? modelSize * e.loaded / e.total : Math.min(modelSize, e.loaded);
+        model.loaded = e.lengthComputable && e.total ? model.size * e.loaded / e.total : Math.min(model.size, e.loaded);
         report();
       };
       req.onload = function () {
         if (req.status >= 200 && req.status < 300) resolve(req.response);
-        else reject(new Error(modelPath + ' HTTP ' + req.status));
+        else reject(new Error(model.path + ' HTTP ' + req.status));
       };
-      req.onerror = function () { reject(new Error('讀取失敗 ' + modelPath)); };
+      req.onerror = function () { reject(new Error('讀取失敗 ' + model.path)); };
       req.send();
     });
   }
-  function chooseModel() {
+  function chooseModel(model) {
     // file: 不允許頁面自動讀取相鄰的二進位檔。由使用者選取，資料只在本機解析。
     return new Promise(function (resolve) {
       var box = document.createElement('div'), hint = document.createElement('p'), input = document.createElement('input');
       box.className = 'ld-model';
-      hint.textContent = '請選取 ' + modelPath + '，或改用「開啟遊戲.cmd」自動載入。';
-      input.type = 'file'; input.accept = '.glb'; input.setAttribute('aria-label', '選取鐵鍊守財奴模型');
+      hint.textContent = '請選取 ' + model.path + '，或改用「開啟遊戲.cmd」自動載入。';
+      input.type = 'file'; input.accept = '.glb'; input.setAttribute('aria-label', '選取' + model.name + '模型');
       input.onchange = async function () {
         var file = input.files[0];
         if (!file) return;
-        if (file.name !== 'Miser_v6.glb') { hint.textContent = '請選取 ' + modelPath; input.value = ''; return; }
+        if (file.name !== model.path.split('/').pop()) { hint.textContent = '請選取 ' + model.path; input.value = ''; return; }
         try {
           var bytes = await file.arrayBuffer();
           box.remove(); resolve(bytes);
-        } catch (err) { hint.textContent = '讀取失敗，請重新選取 ' + modelPath; input.value = ''; }
+        } catch (err) { hint.textContent = '讀取失敗，請重新選取 ' + model.path; input.value = ''; }
       };
       box.append(hint, input); root.appendChild(box);
     });
   }
-  var preload = window.SG_PRELOAD = {};
+  var preload = window.SG_PRELOAD = { models: {} };
   var packs = Promise.all(FILES.map(function (f, j) { return http ? viaFetch(j) : viaTag(j); }))
     .then(function (codes) { codes.forEach(function (c, j) { if (c) run(c, FILES[j][0]); }); });
-  var model = (location.protocol === 'file:' ? chooseModel() : fetchModel()).then(function (bytes) {
-    preload.miser = bytes; modelBytes = modelSize; report();
-  });
-  preload.ready = Promise.all([packs, model]);
+  async function loadModel(model) {
+    preload.models[model.key] = await (location.protocol === 'file:' ? chooseModel(model) : fetchModel(model));
+    model.loaded = model.size; report();
+  }
+  async function loadModels() {
+    // 直接開 HTML 時一次只顯示一個選檔框。伺服器模式則並行下載。
+    if (location.protocol === 'file:') {
+      for (var i = 0; i < models.length; i++) await loadModel(models[i]);
+    } else await Promise.all(models.map(loadModel));
+  }
+  preload.ready = Promise.all([packs, loadModels()]);
 })();

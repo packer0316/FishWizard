@@ -104,18 +104,20 @@
     A = window.ASSETS || {};
     var keys = Object.keys(A), jobs = [], done = 0, total = keys.length + 6;
     var tick = function () { done++; if (progress) progress(done / total); };
-    // 守財奴要保留完整場景與動作，其他靜態資產仍由資料包載入。
-    if (window.SG_PRELOAD && SG_PRELOAD.miser) {
-      total++;
+    // 獨立角色 GLB 需保留骨架與動作，資料包內的靜態模型只使用場景。
+    var buffers = (window.SG_PRELOAD && SG_PRELOAD.models) || {};
+    var characters = Object.keys(buffers);
+    total += characters.length;
+    characters.forEach(function (key) {
       jobs.push(new Promise(function (resolve, reject) {
-        var bytes = SG_PRELOAD.miser;
-        SG_PRELOAD.miser = null;
+        var bytes = buffers[key];
+        delete buffers[key];
         new THREE.GLTFLoader().parse(bytes, '', function (glb) {
-          models.miser = { scene: glb.scene, animations: glb.animations };
+          models[key] = { scene: glb.scene, animations: glb.animations };
           tick(); resolve();
-        }, reject);
+        }, function (err) { reject(new Error(key + ' GLB 解析失敗 ' + (err.message || err))); });
       }));
-    }
+    });
     keys.forEach(function (k) {
       if (k.indexOf('tex_') === 0 || k.indexOf('det_') === 0 || k.indexOf('sky_') === 0) {
         jobs.push(loadImage(A[k]).then(function (img) {
