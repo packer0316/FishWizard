@@ -28,11 +28,15 @@
  *   SG.cards.hide()                               立刻收掉
  *   SG.cards.update(dt)                           每幀呼叫（不會自己跑：要由表演的 update 叫；同一幀叫兩次只算一次）
  *   SG.cards.count / inHand()                     發了幾張／還在扇形裡的（由左到右）
- *   另外：SG.cards.grip（握牌點的世界座標，fan 之後更新）、SG.cards.pos(i, out)（第 i 張的中心）、SG.cards.state(i) */
+ *   另外：SG.cards.grip（握牌點的世界座標，fan 之後更新）、SG.cards.pos(i, out)（第 i 張的中心）、SG.cards.state(i)
+ *   SG.cards.faceK.value                          翻開給玩家看的那張（reveal）牌面受光的倍率：只乘燈光照出來的部分（表演的跟拍燈很近、整體曝光又高，
+ *                                                 不壓的話牌面過曝看不清字）。翻開時掃過的光、邊光、鬼牌的紫光、燒掉的餘燼都是自發光，不受影響；
+ *                                                 手上與散落在地上的牌不在跟拍燈下，維持 1 */
 (function () {
   'use strict';
   var SG = window.SG, PI = Math.PI, TAU = PI * 2, rnd = Math.random, sm = SG.smooth;
-  var C = SG.cards = { count: 0, on: false, onFlip: null, grip: new THREE.Vector3() };
+  var FACE_K = { value: 0.3 };
+  var C = SG.cards = { count: 0, on: false, onFlip: null, grip: new THREE.Vector3(), faceK: FACE_K };
   function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
   var MAXC = 8, CW = 2 / 3, CR = 0.035, CPX = 512, CPY = 768;
   var CT = 0.034;                                                        // 牌的厚度（以牌高為 1；0.34 公尺的牌 ≈ 12 公釐）：一片木牌，不是紙            // 牌的寬（以牌高為 1）、圓角、貼圖上一張牌的像素
@@ -366,9 +370,10 @@ uniform vec3 uCR;
 uniform vec3 uCS;
 uniform vec3 uInk;
 uniform vec4 uBurn;          // 從哪一角燒起（牌的 uv）、亂數
+uniform float uFaceK;        // 牌面受光的倍率（翻開的那張 = SG.cards.faceK，其餘 1）
 varying float vEdge;          // 1 = 木牌的側邊
 vec3 cE = vec3(0.0);
-float cGold = 0.0, cBurn = 1.0;
+float cGold = 0.0, cBurn = 1.0, cFace = 0.0;
 // 木紋：沿著牌的長邊拉長的雜訊，再疊一層被雜訊扭過的細條紋（年輪）
 #define woodG(p, s) woodK((p), texture2D(uNoiseT, vec2((p).x * 0.42 + (s), (p).y * 0.05 + (s) * 0.3)).r)
 float woodK(vec2 p, float n) {
@@ -395,6 +400,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     if (cBurn < 0.0) discard;
   }
   bool face = !gl_FrontFacing;
+  cFace = face ? 1.0 : 0.0;
   vec2 c2 = clamp(vec2(face ? 1.0 - cu.x : cu.x, cu.y), 0.003, 0.997);
   vec3 col;
   float rough = 0.36;
@@ -437,7 +443,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
   if (vEdge > 0.5) {                                                       // 側邊：木頭的切面
     float wg = woodG(vec2(cu.x * 2.0 + cu.y * 2.0, vRest.z * 30.0), uCard.w + 0.71);
     col = mix(vec3(0.36, 0.21, 0.09), vec3(0.72, 0.5, 0.26), wg);          // 蜂蜜色的木頭切面：跟深色的牌背分得開
-    cGold = 0.0; cE = vec3(0.0); rough = 0.55;
+    cGold = 0.0; cE = vec3(0.0); rough = 0.55; cFace = 0.0;
   }
   diffuseColor.rgb = col;
   gRough = mix(rough, 0.3, cGold) - vM.x;
@@ -445,7 +451,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
   cE += vec3(0.55, 0.42, 0.25) * exp(-edge / 0.008) * 0.1;
   cE += vec3(1.8, 1.15, 0.42) * uCs.x * (exp(-edge / 0.006) * 0.85 + exp(-edge / 0.035) * 0.22);
   // 翻開時一道光從左下掃到右上
-  if (uCs.w > 0.0) { float sw = (c2.x * 0.55 + c2.y * 0.85) - (1.7 - uCs.w * 2.0); cE += vec3(1.0, 0.86, 0.6) * exp(-sw * sw * 70.0) * 0.5 * min(1.0, (1.0 - uCs.w) * 4.0); }
+  if (uCs.w > 0.0) { float sw = (c2.x * 0.55 + c2.y * 0.85) - (1.7 - uCs.w * 2.0); cE += vec3(1.0, 0.86, 0.6) * exp(-sw * sw * 70.0) * 0.85 * min(1.0, (1.0 - uCs.w) * 4.0); }
   // 燒：焦黑的邊、餘燼
   if (uCs.z > 0.0) {
     diffuseColor.rgb *= smoothstep(0.0, 0.09, cBurn) * 0.9 + 0.1;
@@ -473,7 +479,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
   function makeMat() {
     var m = SG.cmat.make({ side: THREE.DoubleSide, rim: [0.09, 0.08, 0.07, 2.4], charLight: 1 }), base = m.onBeforeCompile, u = m.userData.u;
     var U = { tCol: { value: tCol }, tMsk: { value: tMsk }, uCard: { value: new THREE.Vector4(1, 0, 0, 0) }, uCs: { value: new THREE.Vector4() }, uGR: { value: new THREE.Vector4() }, uGS: { value: new THREE.Vector4() },
-      uCR: { value: new THREE.Vector3(1, 0, 0) }, uCS: { value: new THREE.Vector3(1, 0, 0) }, uInk: { value: new THREE.Vector3().fromArray(INK_K) }, uBurn: { value: new THREE.Vector4(0, 0, 0, 0) } };
+      uCR: { value: new THREE.Vector3(1, 0, 0) }, uCS: { value: new THREE.Vector3(1, 0, 0) }, uInk: { value: new THREE.Vector3().fromArray(INK_K) }, uBurn: { value: new THREE.Vector4(0, 0, 0, 0) }, uFaceK: { value: 1 } };
     m.userData.c = U;
     m.customProgramCacheKey = function () { return 'cards'; };
     m.onBeforeCompile = function (sh) {
@@ -485,6 +491,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
       f = patch(f, 'diffuseColor.rgb *= gTone;', 'diffuseColor.rgb *= gTone;\n' + F_C.replace(/CWF/g, CW.toFixed(6)).replace(/CRF/g, CR.toFixed(4)), 'f-color');
       f = patch(f, 'float metalnessFactor = vM.y * (1.0 - uStone);', 'float metalnessFactor = max(vM.y, cGold * 0.85);', 'f-metal');
       f = patch(f, 'totalEmissiveRadiance += vColor.rgb * vM.z * (1.0 - uStone);', 'totalEmissiveRadiance += cE + vec3(0.9, 0.62, 0.2) * cGold * 0.03;', 'f-emis');
+      f = patch(f, 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;', 'vec3 outgoingLight = (totalDiffuse + totalSpecular) * mix(1.0, uFaceK, cFace) + totalEmissiveRadiance;', 'f-face');
       sh.fragmentShader = f;
     };
     return m;
@@ -580,7 +587,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     for (i = 0; i < n; i++) {
       c = cards[i];
       c.st = 'deal'; c.t = 0; c.delay = i * 0.11; c.size = size; c.motionScale = o.motionScale || 1; c.sc = 0.3; c.pos.copy(from); c.vel.set((rnd() - 0.5) * 0.4, 1.6 + 0.6 * rnd(), (rnd() - 0.5) * 0.3).multiplyScalar(c.motionScale);
-      c.q.identity(); c.tq.identity(); c.tp.copy(from); c.hov = 0; c.hovT = 0; c.tug = 0; c.glow = 0; c.burn = 0; c.flipped = false; c.face = null;
+      c.q.identity(); c.tq.identity(); c.tp.copy(from); c.hov = 0; c.hovT = 0; c.tug = 0; c.glow = 0; c.burn = 0; c.flipped = false; c.face = null; c.u.uFaceK.value = 1;
       c.u.uCs.value.set(0, 0, 0, 0); c.u.uCard.value.set(1, 0, 0, c.seed);
       c.mesh.visible = false;
       hand.push(i);
@@ -623,7 +630,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     if (hand.indexOf(i) >= 0) C.take(i);
     pose(c, c.p0, c.q0);
     c.pos.copy(c.p0); c.q.copy(c.q0); c.tug = 0;
-    c.to.copy(to); c.toQ.copy(toQ); c.dur = Math.max(0.2, dur || 0.8); c.t = 0; c.st = 'reveal'; c.flipped = false; c.glow = 0;
+    c.to.copy(to); c.toQ.copy(toQ); c.dur = Math.max(0.2, dur || 0.8); c.t = 0; c.st = 'reveal'; c.flipped = false; c.glow = 0; c.u.uFaceK.value = FACE_K.value;
     c.fromGrip = FAN.set && FAN.gripScale !== undefined;
     setFace(c, face);
   };

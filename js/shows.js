@@ -3028,6 +3028,15 @@
   function msGo(d, ph, t) { d.ph = ph; d.t0 = t; }
   function msOnce(d, key) { if (d.once[key]) return false; d.once[key] = true; return true; }
 
+  /* 錢袋裡的金幣撒出來（只是道具、不算錢）：落地後留在地上，落幕時跟處刑台一起消融（fx.spill）。落在處刑台範圍內就停在台面上 */
+  var MVS = new THREE.Vector3();
+  function msSpill(sh, n, sp, vy) {
+    var SC = msSC();
+    anchor(sh.m, 'bagMouth', MVS);
+    SG.fx.spill(MVS.x, MVS.y, MVS.z, n, { sp: sp, vy: vy, r: 0.065 * MS_K, floor: SC && SC.floorAt ? SC.floorAt : null });
+    return MVS;
+  }
+
   /* 一張數字牌翻開：付這一張的錢、跳字、錢袋裡噴出一把金幣 */
   function miserWin(sh, c) {
     var d = sh.data, G = SG.game, fx = SG.fx, a = d.plan.u * c.rank, P = d.revP;
@@ -3183,6 +3192,7 @@
       if (SG.env.spellHold) { SG.env.spellHold = false; SG.env.spellLight.distance = 9; }     // 跟拍燈還給魔杖
       if (SC && SC.on) SC.hide();
       if (CD) CD.hide();
+      if (SG.fx.spillClear) SG.fx.spillClear();
       d.hideAll.forEach(function (o) { if (o !== m && o.active && o.inst) o.inst.group.visible = true; });
       if (m.id === d.mid || m.show === sh) { m.data.exe = null; m.data.flight = null; }
     },
@@ -3194,19 +3204,26 @@
       if (sh.epi) {
         // ---- 落幕：人頭落地、身體化成灰；處刑台崩解；鏡頭搖臂升起，回到平常視角，接著總結面板滾分 ----
         E.pt = E.clipTime = Math.min(MS.BURN, t - d.fin);
-        if (!d.col && t >= d.fin + 0.6) { d.col = true; if (SC) SC.dissolve(2.4); if (CD) CD.dissolve(1.0); }
+        if (!d.col && t >= d.fin + 0.6) { d.col = true; if (SC) SC.dissolve(2.4); if (CD) CD.dissolve(1.0); SG.fx.spillMelt(1.8); }   // 散落的金幣跟處刑台一起消融
         miserCam(sh, dt); miserLight(sh, dt);
         if (!d.summed && t >= d.fin + MS.OUT - 0.6) { d.summed = true; S.summary(SHOWS.miser.title, sh.T, sh.bet * sh.T); }
         return t >= d.fin + MS.OUT;
       }
       if (ph === 'fall') {
-        if (pt >= MS.FALL) { msGo(d, 'drag', t); sfx.hold(sh, 'drag', 'miser.drag', { x: d.B.x, y: 0.3 * MS_K, z: d.B.z, fade: 0.2 }); }
+        if (pt >= MS.FALL) {
+          msGo(d, 'drag', t); sfx.hold(sh, 'drag', 'miser.drag', { x: d.B.x, y: 0.3 * MS_K, z: d.B.z, fade: 0.2 });
+          var cp = msSpill(sh, 28, 1.3, [2.5, 5]); sfx.play('coins.m', { x: cp.x, y: cp.y, z: cp.z, gain: 0.8 });   // 被鍊子一扯：錢袋噴出一把金幣
+        }
       } else if (ph === 'drag') {
         // ---- 拖行：仰躺著被拖到中庭正中央；身後揚起塵土、鍊子擦出火星 ----
         k = Math.min(1, pt / d.dragD); sp = 6 * k * (1 - k);
         if (rnd() < dt * 30 * sp) fx.smoke(d.B.x - d.dir.x * 0.7 * MS_K, 0.12, d.B.z - d.dir.z * 0.7 * MS_K, 1, 0.5, 0.7, [0.13, 0.12, 0.1], 0.35, 0.5, 1.1);
         if (rnd() < dt * 40 * sp) fx.burst(d.B.x + d.dir.x * 0.6 * MS_K, 0.08, d.B.z + d.dir.z * 0.6 * MS_K, 3, 1.5, 4, 0.3, 0.035, [3.0, 1.7, 0.5], 9, 0.04, 0.6);
         if (d.snd && d.snd.drag) d.snd.drag.set({ x: d.B.x, y: 0.3 * MS_K, z: d.B.z, gain: 0.5 + 0.5 * Math.min(1, sp) });
+        if (rnd() < dt * 26 * Math.min(1, sp + 0.3)) {                                         // 一路從錢袋掉出金幣，留在拖過的地上
+          var tp = msSpill(sh, 1, 0.5, [0.5, 2]);
+          if (rnd() < 0.15) sfx.play('res.coin', { x: tp.x, y: tp.y, z: tp.z, gain: 0.35 });
+        }
         if (k >= 1) {
           msGo(d, 'summon', t); sfx.drop(sh, 'drag', 0.4);
           if (SC) SC.summon(MS.SUM);
@@ -3216,7 +3233,10 @@
         if (pt >= MS.SUM) msGo(d, 'link', t);
       } else if (ph === 'link') {
         // 第 10 段沿用原有的進台位移，兩條鍊子仍然自由擺動。
-        if (pt >= 26 / 30) msGo(d, 'yank', t);
+        if (pt >= 26 / 30) {
+          msGo(d, 'yank', t);
+          var yp = msSpill(sh, 32, 1.2, [3, 6]); sfx.play('coins.m', { x: yp.x, y: yp.y, z: yp.z, gain: 0.8 });   // 被扯上處刑台：再噴一把
+        }
       } else if (ph === 'yank') {
         if (pt >= MS.YANK) { msGo(d, 'lock', t); if (SC) SC.lock(MS.LOCK); }
       } else if (ph === 'lock') {

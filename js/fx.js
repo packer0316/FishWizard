@@ -560,6 +560,7 @@ void main(){
     coinMesh = new THREE.InstancedMesh(g, m, CMAX);
     coinMesh.count = 0; coinMesh.frustumCulled = false; coinMesh.castShadow = false;
     scene.add(coinMesh);
+    initSpill(scene, g, m);
   }
   /* 從 (x,y,z) 噴出 n 枚金幣，總值 win；金幣飛到餘額時才把數字加上去。
    * o（可省略）：{ sp 水平速度倍數, vy [最小, 最大] 往上的初速, ws 實際大小下限（公尺；特寫鏡頭裡看得出是一枚枚的錢）, hold 多停在地上幾秒 } */
@@ -612,6 +613,91 @@ void main(){
     }
     coinMesh.count = n;
     coinMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /* ====================================================================
+   * 散落金幣：場景道具（不帶分數，跟上面飛進餘額的金幣分開）。從一點噴出來、落地彈兩下躺平，一直留著，
+   * 直到 spillMelt() 全部一起消融：雜訊把金幣一塊塊溶掉，溶的邊緣發金光（邊上最亮、往裡淡掉），溶的時候冒出幾點金色的光屑。
+   *   fx.spill(x, y, z, n, o)   o = { sp 水平速度倍數, vy [最小, 最大] 往上的初速, r 半徑（公尺，預設 0.06）, floor(x, z) → 落腳的高度（預設 0 = 地面） }
+   *   fx.spillMelt(dur)         全部一起消融（預設 1.6 秒），溶完自動清掉
+   *   fx.spillClear()           立刻清掉
+   * ==================================================================== */
+  var SPMAX = 240, spill = [], spillMesh, DS = new THREE.Object3D(), SPU = { uMelt: { value: 0 } }, melt = { on: false, t: 0, dur: 1.6 };
+  DS.rotation.order = 'YXZ';
+  var SP_NOISE = `
+float spH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float spNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(spH(i), spH(i + vec3(1.0, 0.0, 0.0)), f.x), mix(spH(i + vec3(0.0, 1.0, 0.0)), spH(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+             mix(mix(spH(i + vec3(0.0, 0.0, 1.0)), spH(i + vec3(1.0, 0.0, 1.0)), f.x), mix(spH(i + vec3(0.0, 1.0, 1.0)), spH(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
+`;
+  function initSpill(scene, g, m) {
+    var mat = m.clone();
+    mat.onBeforeCompile = function (sh) {
+      sh.uniforms.uMelt = SPU.uMelt;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSp;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSp = transformed * 2.7 + instanceMatrix[3].xyz * 3.1;');   // 每一枚各自的溶法
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSp;\nuniform float uMelt;\n' + SP_NOISE)
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nfloat spN = spNoise(vSp);\nif (spN < uMelt) discard;\nfloat spE = uMelt > 0.0 ? smoothstep(uMelt + 0.14, uMelt, spN) : 0.0;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(3.2, 1.7, 0.45) * spE * spE + vec3(0.8, 0.45, 0.1) * spE;');
+    };
+    mat.customProgramCacheKey = function () { return 'fx-spill'; };
+    spillMesh = new THREE.InstancedMesh(g, mat, SPMAX);
+    spillMesh.count = 0; spillMesh.frustumCulled = false; spillMesh.castShadow = false;
+    scene.add(spillMesh);
+  }
+  fx.spill = function (x, y, z, n, o) {
+    o = o || {};
+    for (var i = 0; i < n && spill.length < SPMAX; i++) {
+      var a = rnd() * TAU, sp = (0.5 + rnd() * 1.5) * (o.sp === undefined ? 1 : o.sp);
+      spill.push({ x: x, y: y, z: z, py: y, vx: Math.cos(a) * sp, vy: o.vy ? o.vy[0] + rnd() * (o.vy[1] - o.vy[0]) : 2 + rnd() * 3, vz: Math.sin(a) * sp,
+        r: (o.r || 0.06) * (0.8 + rnd() * 0.45), yaw: rnd() * TAU, tx: rnd() * TAU, tz: rnd() * TAU,
+        wx: (rnd() - 0.5) * 26, wz: (rnd() - 0.5) * 26, wy: (rnd() - 0.5) * 8, hop: 0, rest: false, k: 0, floor: o.floor || null });
+    }
+  };
+  fx.spillMelt = function (dur) {
+    if (!spill.length || melt.on) return;
+    melt.on = true; melt.t = 0; melt.dur = dur || 1.6;
+  };
+  fx.spillClear = function () { spill.length = 0; melt.on = false; SPU.uMelt.value = 0; if (spillMesh) spillMesh.count = 0; };
+  function stepSpill(dt) {
+    var i, c, fl, h;
+    for (i = 0; i < spill.length; i++) {
+      c = spill[i];
+      if (c.rest) { if (c.k < 1) c.k = Math.min(1, c.k + dt / 0.14); continue; }           // 躺平：傾斜收到最近的一面朝上
+      c.py = c.y;
+      c.vy -= 13 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+      c.tx += c.wx * dt; c.tz += c.wz * dt; c.yaw += c.wy * dt;
+      fl = c.floor ? c.floor(c.x, c.z) : 0; h = c.r * 0.16;
+      if (fl > 0 && c.py < fl - 0.05) fl = 0;                                                  // 從側面飛進台子底下：落到地上（藏在台子裡）
+      if (c.y < fl + h && c.vy < 0) {
+        c.y = fl + h;
+        if (++c.hop >= 3 || c.vy > -1.3) { c.rest = true; c.vx = c.vz = 0; c.k = 0; }
+        else { c.vy *= -0.32; c.vx *= 0.5; c.vz *= 0.5; c.wx *= 0.45; c.wz *= 0.45; c.wy *= 0.6; }
+      }
+    }
+    if (melt.on) {
+      melt.t += dt;
+      var p = Math.min(1, melt.t / melt.dur);
+      SPU.uMelt.value = -0.02 + 1.04 * p;
+      if (spill.length && rnd() < dt * 36 * (1 - p)) {                                        // 溶的時候冒出來的金色光屑（越到後面越少）
+        c = spill[Math.floor(rnd() * spill.length)];
+        burst(c.x, c.y + 0.02, c.z, 1, 0.2, 0.7, 0.7, 0.03, [2.6, 1.6, 0.5], 0.6, 0.02, 1.1);
+      }
+      if (p >= 1) fx.spillClear();
+    }
+  }
+  function buildSpill() {
+    var n = 0, i, c, e, tx, tz;
+    for (i = 0; i < spill.length; i++) {
+      c = spill[i]; tx = c.tx; tz = c.tz;
+      if (c.rest) { e = c.k * c.k * (3 - 2 * c.k); tx += (Math.round(c.tx / Math.PI) * Math.PI - c.tx) * e; tz += (Math.round(c.tz / Math.PI) * Math.PI - c.tz) * e; }
+      DS.position.set(c.x, c.y, c.z); DS.rotation.set(tx, c.yaw, tz); DS.scale.setScalar(c.r);
+      DS.updateMatrix(); spillMesh.setMatrixAt(n++, DS.matrix);
+    }
+    spillMesh.count = n;
+    spillMesh.instanceMatrix.needsUpdate = true;
   }
 
   /* ====================================================================
@@ -1053,6 +1139,7 @@ void main(){
     var G = SG.game, i;
     stepParticles(dt);
     stepCoins(dt);
+    stepSpill(dt);
     for (i = beams.length - 1; i >= 0; i--) {
       var bm = beams[i];
       bm.age += dt; bm.flowPh += dt * bm.flowSpeed;
@@ -1202,6 +1289,7 @@ void main(){
     bGeo.instanceCount = nb;
     bA.needsUpdate = bB.needsUpdate = bC.needsUpdate = bK.needsUpdate = bE.needsUpdate = true;
     buildCoins(cam);
+    buildSpill();
   };
 
   fx.count = function () { return count; };

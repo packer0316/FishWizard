@@ -26,6 +26,7 @@
  *                                           並呼叫 SG.scaffold.onImpact(pos)（有設定的話；pos = 刀口中點的世界座標）；之後 phase = 'chopped'
  *   SG.scaffold.dissolve(dur)               整座崩成灰燼與餘燼、沉進地裡（預設 2.4 秒），結束時自動 hide()
  *   SG.scaffold.hide()                      立刻收掉
+ *   SG.scaffold.floorAt(x, z)               世界座標 (x, z) 的落腳高度：台子立好（ready）之後，台面範圍內 = 台面的世界高度，其餘 = 0（地面）
  *   SG.scaffold.update(dt)                  每幀呼叫（不會自己跑：要由表演的 update 叫，建議跟 SG.slots.update 放在一起，表演結束後崩解才跑得完；同一幀叫兩次只算一次）
  *   SG.scaffold.on / phase / ready / locked / impacted / impactT / progress / travel / dropTime
  *   SG.scaffold.anchors                     世界座標的定位點（THREE.Vector3，每幀更新；物件本身不換，可以直接拿著用）：
@@ -886,6 +887,11 @@ void main(){
   }
 
   /* ==================================================================== API */
+  D.floorAt = function (x, z) {
+    if (!D.on || !D.ready) return 0;
+    var dx = x - S.x, dz = z - S.z, c = Math.cos(S.yaw), s = Math.sin(S.yaw), lx = (dx * c - dz * s) / S.scale, lz = (dx * s + dz * c) / S.scale;
+    return Math.abs(lx) < DX && lz > DZ0 && lz < DZ1 ? DH * S.scale : 0;
+  };
   D.begin = function (o) {
     o = o || {};
     if (!group) D.init();
