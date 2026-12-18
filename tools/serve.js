@@ -19,7 +19,7 @@ const GAME_FILES = [
   /^\/(?:js\/(?:creatures\/)?|lib\/)[\w-]+(?:\.min)?\.js$/,
   /^\/assets\/(?:pack_\w+\.js|audio\/bgm\.mp3|help\/\w+\.jpg)$/,
   /^\/assets\/ui\/(?:fonts\.js|\w+\.png)$/,
-  /^\/assets\/models\/miser\/Miser_v[5-8]\.glb$/,
+  /^\/assets\/models\/miser\/Miser_v(?:[5-9]|11)\.glb$/,
   /^\/assets\/models\/wraith\/Wraith_v2\.glb$/,
   /^\/assets\/models\/treant\/Treant_v2\.glb$/,
   /^\/assets\/models\/gargoyle\/Gargoyle_v2\.glb$/,
