@@ -1,4 +1,4 @@
-/* 鐵鍊守財奴 V6。GLB 由 preload.js 讀取，assets.js 解析。場上與處刑台共用同一套骨架。 */
+/* 鐵鍊守財奴 V8。GLB 由 preload.js 讀取，assets.js 解析。場上與處刑台共用同一套骨架。 */
 (function () {
   'use strict';
   var SG = window.SG, kit = SG.kit, T = THREE, TAU = Math.PI * 2;
@@ -10,7 +10,7 @@
     'Blade_Release', 'Ash_Hold', 'Walk_Forward'
   ];
 
-  // 與 V6 預覽相同的三層立體噪訊。角色腳底為原點，蒙皮、金屬配件和深度通道共用同一個消融面。
+  // 與 V8 預覽相同的三層立體噪訊。角色腳底為原點，蒙皮、金屬配件和深度通道共用同一個消融面。
   var ashHead = `
   varying vec3 vAsh;
   uniform vec4 uDiss;
@@ -54,13 +54,13 @@
       uRim: { value: new T.Vector4(.054, .042, .072, 3) }, uCharK: { value: 1 }
     };
     var depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
-    depth.customProgramCacheKey = function () { return 'miser6-depth'; };
+    depth.customProgramCacheKey = function () { return 'miser8-depth'; };
     depth.onBeforeCompile = function (sh) { ash(sh, u, true); };
     function material(src) {
       if (!materials.has(src)) {
         var mat = src.clone();
         mat.userData.u = u;
-        mat.customProgramCacheKey = function () { return 'miser6-pbr'; };
+        mat.customProgramCacheKey = function () { return 'miser8-pbr'; };
         mat.onBeforeCompile = function (sh) { SG.cmat.importedPBR(sh, u); ash(sh, u, false); };
         materials.set(src, mat);
       }
@@ -94,6 +94,8 @@
     return inst.actions[id];
   }
   function sample(inst, id, time, overlay, seconds, weight) {
+    // 同一幀可能取樣兩次。先撤銷上一個握姿，避免關節旋轉和鏈節位移累加。
+    if (window.MiserGrip7) window.MiserGrip7.reset(inst.bones);
     var a = action(inst, id), b = overlay && weight > 0 ? action(inst, overlay) : null;
     if (inst.current !== a || inst.blend !== b) {
       if (inst.current && inst.current !== a && inst.current !== b) inst.current.stop();
@@ -151,18 +153,18 @@
     },
     build: function () {
       var glb = SG.assets.models.miser;
-      if (!glb) throw new Error('缺少 assets/models/miser/Miser_v6.glb');
+      if (!glb) throw new Error('缺少 assets/models/miser/Miser_v8.glb');
       def.model = glb.scene;
       def.actions = [null];
       clips.forEach(function (label, i) {
         var name = String(i + 1).padStart(2, '0') + '_' + label;
         var clip = T.AnimationClip.findByName(glb.animations, name);
-        if (!clip) throw new Error('Miser_v6.glb 缺少動作 ' + name);
+        if (!clip) throw new Error('Miser_v8.glb 缺少動作 ' + name);
         def.actions.push(clip);
       });
       Object.keys(def.anchors).forEach(function (key) {
         var name = def.anchors[key][0];
-        if (!def.model.getObjectByName(name)) throw new Error('Miser_v6.glb 缺少節點 ' + name);
+        if (!def.model.getObjectByName(name)) throw new Error('Miser_v8.glb 缺少節點 ' + name);
       });
     },
     spawn: function () { return skinInstance(def.model.clone(true)); },

@@ -2912,7 +2912,7 @@
       o.inst.group.visible = false; if (L.indexOf(o) < 0) L.push(o);
     });
   }
-  // V6 的骨架動作由表演時間取樣。模型以 +Z 為前方，處刑台原點在枷孔下方。
+  // 守財奴的骨架動作由表演時間取樣。模型以 +Z 為前方，處刑台原點在枷孔下方。
   var MS_CLIP = { fall: 7, drag: 8, summon: 9, link: 10, yank: 11, lock: 12, draw: 13, pick: 14, show: 15, tug: 16, joker: 17, aim: 18, drop: 19, after: 19, ash: 20 };
   // 第 11 段進台路徑，與離線檢視器同一個 30 fps 時基。各列為幀、局部 XYZ、偏航、側傾。
   var MS_PATH = [
@@ -2929,7 +2929,7 @@
   var msPath = new THREE.CubicInterpolant(new Float32Array(MS_PATH.map(function (p) { return p[0]; })),
     new Float32Array(MS_PATH.flatMap(function (p) { return p.slice(1); })), 5);
 
-  // 第 07～11 段的逐節動態都由 V6 提供。第 11 段扣合後，僅校正末節中心，
+  // 第 07～11 段的逐節動態都由模型提供。第 11 段扣合後，僅校正末節中心，
   // 抵消進台路徑和 GLB 插值之間的微小偏差。保留末節旋轉和前 15 節的軌道。
   function msLatch(sh, side, frame, pt) {
     var at = frame / 30, d = sh.data;
@@ -3273,6 +3273,7 @@
       } else if (ph === 'tug') {
         // ---- 鬼牌：牠捨不得給——拉回去、又被抽出來、再拉回去，最後才鬆手 ----
         var q = pt < 0.3 ? 0.55 * smooth(0, 0.3, pt) : pt < 0.65 ? 0.55 - 0.4 * smooth(0.3, 0.65, pt) : pt < 0.95 ? 0.15 + 0.55 * smooth(0.65, 0.95, pt) : pt < 1.3 ? 0.7 - 0.5 * smooth(0.95, 1.3, pt) : 0.2 + 0.8 * smooth(1.3, 1.6, pt);
+        if (CD && window.MiserGrip7) q = window.MiserGrip7.pull(pt, CD.inHand().length);
         if (CD) CD.tug(d.card, 0.37 * q);
         if (pt >= 0.05 && msOnce(d, 'no')) sfx.play('miser.no', { x: d.B.x, y: 1.6 * MS_K, z: d.B.z });
         if (pt >= 0.62 && msOnce(d, 'tug1')) sfx.play('card.pick', { x: d.B.x, y: 1.4 * MS_K, z: d.B.z + 0.5 * MS_K, gain: 0.7 });
@@ -3327,6 +3328,15 @@
         d.cardsOn = true; sfx.play('card.draw', { x: MV1.x, y: MV1.y, z: MV1.z });
       }
       if (CD && d.cardsOn && !d.once.scatter) msFan(sh, CD);
+      // 依剩餘手牌與所選牌在扇形中的位置補正雙手，保留 fan 掛點和原本的選牌區。
+      if (window.MiserGrip7 && E.clip >= 13 && E.clip <= 17) {
+        var held = CD && d.cardsOn ? CD.inHand() : [];
+        window.MiserGrip7.apply({
+          bones: m.inst.bones, clip: E.clip, t: E.clipTime,
+          count: held.length, index: E.clip === 16 ? held.indexOf(d.card) : -1
+        });
+        m.inst.group.updateMatrixWorld(true);
+      }
       miserCam(sh, dt); miserLight(sh, dt);
       return false;
     }
