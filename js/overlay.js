@@ -57,7 +57,7 @@
   }
 
   function fit() {
-    var k = Math.min(2, Math.max(1, (cv.clientWidth || 1280) / 1280 * (window.devicePixelRatio || 1)));
+    var k = Math.min(2, Math.max(SG.CFG.renderW / 1280, (cv.clientWidth || 1280) / 1280 * (window.devicePixelRatio || 1)));   // 跟 3D 的預設一樣：至少 FHD
     k = Math.round(k * 4) / 4;
     if (k !== K || cv.width !== Math.round(1280 * k)) { K = k; cv.width = Math.round(1280 * k); cv.height = Math.round(720 * k); }
   }

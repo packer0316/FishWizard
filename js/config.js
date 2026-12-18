@@ -24,6 +24,8 @@
       startBalance: 100000,
       refill: 50000,                   // 體驗幣不足時自動補充
       scoreK: 10,                      // 排行榜積分 = 贏得的金幣 × scoreK（platform.js）
+      renderW: 1920,                   // 預設渲染解析度（寬，16:9 → FHD 1920×1080）：畫面框較小時先用 FHD 算好再縮小顯示；螢幕更大就用原生解析度
+      renderMinW: 1280,                // 效能不足自動降畫質時的下限（HD 1280×720）
       devTools: true,                  // 右上角的「開發」鈕（devpanel.js：出獎模式、召喚怪物）。要對玩家隱藏就改成 false（網址加 ?dev=1 仍可叫出來）
       forceWin: true,                  // 出獎模式開遊戲時的預設值（每一發都擊殺，積分照常算）。網址 ?win=0 / ?win=1 可以蓋過它
       fireInterval: 0.16,

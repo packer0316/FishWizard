@@ -5,7 +5,7 @@
  *   ?t=秒數            啟動後先快轉模擬                 ?scale=倍率      固定渲染倍率（關閉動態解析度）
  *   ?demo=<key>        開場後 1.5 秒觸發該種類的特殊表演 ?msaa=0          關閉多重取樣
  *   ?sway=0            關閉鏡頭的緩慢飄移               ?nofx=1          關閉後製（除錯）
- *   ?level=0..3        固定畫質階梯（不自動調整）        ?lod=1           生物用原始雕塑精度
+ *   ?level=0..4        固定畫質階梯（不自動調整）        ?lod=1           生物用原始雕塑精度
  *   ?dev=1 / 0         顯示／隱藏右上角的「開發」鈕（預設看 CFG.devTools）
  * 音效在 sfx.js（第一次點畫面才會出聲；右上角喇叭鈕或 M 鍵靜音）。 */
 (function () {
@@ -138,14 +138,18 @@
   /* ---------- 版面與解析度 ---------- */
   var cssScale = 1, fixedScale = parseFloat(qs.get('scale')) || 0;
   var dprCap = Math.min(window.devicePixelRatio || 1, 2);
-  /* 畫質階梯（效能不足時自動往下走）：0 = 原生解析度 + 四倍多重取樣；1 = 原生解析度 + FXAA；2、3 = FXAA + 解析度 0.9、0.8（最低 80%，再低畫面就糊了） */
-  var level = 0, minLevel = 0, LEVELS = fixedScale ? 1 : 3, msaaOk = qs.get('msaa') !== '0';
+  /* 畫質階梯（效能不足時自動往下走）。基準解析度 = 原生與 CFG.renderW（FHD）取大的：
+   *   0 = 基準 + 四倍多重取樣；1 = 基準 + FXAA；2、3、4 = FXAA + 基準的 0.85、0.75、2/3（FHD 起跳時是 1632、1440、1280 寬）
+   * 不論哪一階都不低於 CFG.renderMinW（HD）；只有 ?scale= 可以蓋過這些規則 */
+  var RES_K = [1, 1, 0.85, 0.75, 2 / 3];
+  var level = 0, minLevel = 0, LEVELS = fixedScale ? 1 : RES_K.length - 1, msaaOk = qs.get('msaa') !== '0';
   if (!msaaOk) level = minLevel = 1;
   if (qs.get('level')) level = SG.clamp(parseInt(qs.get('level'), 10) || 0, 0, LEVELS);   // 開發用：固定畫質階梯
 
   function applyResolution() {
     if (!SG.gfx.renderer) return;
-    var px = fixedScale || cssScale * dprCap * (level <= 1 ? 1 : 1 - (level - 1) * 0.1), samples = level === 0 && msaaOk ? 4 : 0;
+    var base = Math.max(SG.CFG.renderW / SG.W, cssScale * dprCap);
+    var px = fixedScale || Math.max(SG.CFG.renderMinW / SG.W, base * RES_K[level]), samples = level === 0 && msaaOk ? 4 : 0;
     var w = Math.max(480, Math.round(SG.W * px)), h = Math.round(w * SG.H / SG.W);
     if (SG.gfx.w !== w || SG.gfx.h !== h || SG.gfx.samples !== samples) SG.gfx.resize(w, h, samples);
   }
