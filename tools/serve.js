@@ -25,6 +25,7 @@ const GAME_FILES = [
   /^\/assets\/models\/treant\/Treant_v2\.glb$/,
   /^\/assets\/models\/gargoyle\/Gargoyle_v2\.glb$/,
   /^\/assets\/models\/werewolf\/Werewolf_v1\.glb$/,
+  /^\/assets\/models\/snowling\/Snowling_v1\.glb$/,
   /^\/assets\/models\/brownie\/Brownie_v1\.glb$/
 ];
 

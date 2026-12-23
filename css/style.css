@@ -102,6 +102,15 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #betMinus:disabled { background-image: url(../assets/ui/bet_minus_off.png); cursor: default; }
 #betPlus:disabled { background-image: url(../assets/ui/bet_plus_off.png); cursor: default; }
 
+/* 左右兩個還沒有玩家的座位：「等待加入」，用透明度呼吸。
+   照 Zombie 的 SeatInfo（WaitNode、ShowWaitBreath）：本身半透明，1.2 秒淡到 150/255、再 1.2 秒淡回來；座位間距 320、大小 189×48，一樣放大 1.35 倍 */
+.seat-wait {
+  position: absolute; top: 646px; width: 255px; height: 65px; margin-left: -127.5px; pointer-events: none;
+  background: url(../assets/ui/seat_wait.png) 50% 50% / 159px 39px no-repeat, url(../assets/ui/plate_pill.png) 0 0 / 100% 100% no-repeat;
+  opacity: 0.5; will-change: opacity; animation: seatWait 1.2s linear infinite alternate;
+}
+@keyframes seatWait { from { opacity: 0.5; } to { opacity: 0.294; } }
+
 /* ---------- 提示與大獎 ---------- */
 #toast {
   position: absolute; left: 50%; top: 86px; transform: translateX(-50%) translateY(-10px); opacity: 0;

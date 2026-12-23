@@ -23,7 +23,7 @@ const ATLAS = [
     ['Zombie_btn_02', 'btn_side'], ['Zombie_font_11', 'icon_lock'], ['Zombie_font_10', 'icon_auto'],
     ['BetMinus', 'bet_minus'], ['BetMinus_On', 'bet_minus_on'], ['BetMinus_Off', 'bet_minus_off'],
     ['BetPlus', 'bet_plus'], ['BetPlus_On', 'bet_plus_on'], ['BetPlus_Off', 'bet_plus_off'],
-    ['Block_5', 'plate_pill'], ['Lightning_Purple', 'btn_spread'], ['Block_6', 'plate_cost']] },
+    ['Block_5', 'plate_pill'], ['EmptySeat_font', 'seat_wait'], ['Lightning_Purple', 'btn_spread'], ['Block_6', 'plate_cost']] },
   { plist: 'plist/common.plist', png: 'plist/common.png', frames: [
     ['SlipBoard', 'plate_room'], ['SlipBoard_common', 'plate_bar'], ['d_coin_min', 'coin'],
     ['aim_img', 'aim_ring'], ['aim_img1', 'aim_arrow'], ['DinosaurComing_bg', 'banner_bg'],

@@ -1411,6 +1411,21 @@ if (vBle.g + vBle.b > 0.0) {
   function dgCirc(th, R, h, out) { return out.set(DG_CX + Math.sin(th) * R, h, DG_CZ + Math.cos(th) * R); }
   function dgWrap(a) { return ((a + Math.PI) % TAU + TAU) % TAU - Math.PI; }
   function dgBez(a, b, c, e, out) { var b0 = (1 - e) * (1 - e), b1 = 2 * e * (1 - e), b2 = e * e; return out.set(a.x * b0 + b.x * b1 + c.x * b2, a.y * b0 + b.y * b1 + c.y * b2, a.z * b0 + b.z * b1 + c.z * b2); }
+  /* 停在機台頂上：四隻腳抓在哪（機台座標：x 是古龍在左邊時的，在右邊就鏡射；y 從頂板算起）。前兩個 = 靠外、靠爐口的前爪，扣在頂板前緣 */
+  var DG_EDGE = 1.14, DG_GRIP = [[-2.2, DG_EDGE, -0.16], [-0.82, DG_EDGE, 0.08]], DG_HIND = [[-2.78, -0.62], [-1.5, -1.3]];
+  var DGQ = new THREE.Quaternion(), DGE = new THREE.Euler();
+  function dgHold(sh, F) {
+    var m = sh.m, s = sh.data.s, fl = m.data.flight, SL = dgSlots(), z = 1 / m.size, i, H, g;
+    if (!SL) { F.hold = null; return; }
+    SL.perch(DV3); DGQ.setFromEuler(DGE.set(fl.pitch, fl.yaw, fl.roll, 'YXZ')).invert();
+    if (!F.hold) F.hold = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+    for (i = 0; i < 4; i++) {                                 // 古龍在左邊（s < 0）時牠的左腳在外側；在右邊時相反
+      g = (i < 2 ? DG_GRIP : DG_HIND)[(s < 0) === (i % 2 === 0) ? 0 : 1]; H = F.hold[i];
+      DV2.set(DG_CX - s * g[0] - fl.x, DV3.y - fl.y, DG_CZ + g[1] - fl.z).applyQuaternion(DGQ).multiplyScalar(z);
+      H[0] = DV2.x; H[1] = DV2.y; H[2] = DV2.z;
+      H[3] = i < 2 ? dgWrap(-s * g[2] - fl.yaw) : (i % 2 ? 1 : -1) * 0.34;
+    }
+  }
   /* 停在機台頂上時，身體中心在哪 */
   function dgPerch(sh, out) {
     var SL = dgSlots();
@@ -1514,6 +1529,8 @@ if (vBle.g + vBle.b > 0.0) {
     var cy = Math.cos(f.yaw), sy = Math.sin(f.yaw), cp = Math.cos(f.pitch), sp = Math.sin(f.pitch), cr = Math.cos(f.roll), sr = Math.sin(f.roll), fl = m.data.flight;
     fl.x = B.x - hb * (-sr * cy + cr * sp * sy); fl.y = Math.max(0, B.y - hb * cr * cp); fl.z = B.z - hb * (sr * sy + cr * sp * cy);
     fl.yaw = f.yaw; fl.pitch = f.pitch; fl.roll = f.roll;
+    if (perch > 0) dgHold(sh, F);
+    d.clench = Math.max(0, (d.clench || 0) - dt * 1.3); F.clench = SG.clamp(d.clench, 0, 1);
     // 拍翅：每一下往下拍都有風聲；貼近地面時把地上的灰吹開
     var p0 = f.ph; f.ph += dt * TAU * rate;
     if (air > 0.5 && amp > 0.25 && Math.floor(f.ph / TAU) !== Math.floor(p0 / TAU)) {
@@ -1638,7 +1655,7 @@ if (vBle.g + vBle.b > 0.0) {
       sfx.play('magic.swell', { x: DG_CX, y: 2, z: DG_CZ });
     }
     if (t >= DG.PERCH && !d.perched) {                         // 落在機台頂上：一震、頂上的灰全揚起來
-      d.perched = true;
+      d.perched = true; d.clench = 1.6;
       dgPerch(sh, DV2); DV2.y -= dgHB(m);
       fx.burst(DV2.x, DV2.y + 0.2, DV2.z, 26, 2, 8, 0.7, 0.07, [0.9, 0.8, 0.65], 9, 0.03, 2);
       for (i = 0; i < 10; i++) fx.smoke(DV2.x + (rnd() - 0.5) * 5, DV2.y + 0.2, DV2.z + (rnd() - 0.5) * 2.4, 1, 2.2, 1.5, [0.2, 0.18, 0.16], 0.4, 0.5, 1.6);
@@ -1681,7 +1698,7 @@ if (vBle.g + vBle.b > 0.0) {
       if (u >= DG_SP.MISS) {
         sp.st = 5; sp.t0 = t;
         if (SL) SL.nudge();
-        m.kickV += 2.2; G.shake = Math.max(G.shake, 1.1);
+        m.kickV += 2.2; d.clench = 1.4; G.shake = Math.max(G.shake, 1.1);
         dgPerch(sh, DV3); DV3.y -= dgHB(m);
         fx.burst(DV3.x, DV3.y + 0.1, DV3.z, 18, 2, 7, 0.6, 0.06, [0.9, 0.8, 0.65], 9, 0.03, 2);
         sfx.play('slam', { x: DV3.x, y: DV3.y, z: DV3.z, gain: 0.8 }); sfx.play('step.heavy', { x: DV3.x, y: DV3.y, z: DV3.z });

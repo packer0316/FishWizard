@@ -61,6 +61,7 @@
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v2.glb', size: 2368776, loaded: 0 },
     { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v2.glb', size: 1300200, loaded: 0 },
     { key: 'werewolf', name: '月夜狼人', path: 'assets/models/werewolf/Werewolf_v1.glb', size: 1409976, loaded: 0 },
+    { key: 'snowling', name: '小雪怪', path: 'assets/models/snowling/Snowling_v1.glb', size: 2494140, loaded: 0 },
     { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v1.glb', size: 2618708, loaded: 0 }
   ];
   var total = 0, got = [];

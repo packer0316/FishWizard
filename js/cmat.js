@@ -9,6 +9,7 @@
  *   uStone = 石化（0..1）：顏色褪成灰白的石頭、表面變粗糙、金屬感與自發光（眼睛、提燈）消失
  *   uCharK = 角色光的強度倍率（1 = 怪物；0 = 跟環境一起打光的道具，例如城牆石塊拼成的拉霸機）。
  *            角色光本身（主光＋補光，SG.CFG.charLight）是所有怪物共用的 uniform，只加在這個材質上，場景的燈不動
+ *   選項 footShadow：腳踩在地上的怪物用，貼近地面的影子補回陰影偏移量，影子才會接在腳底（見 depthMat）
  *   選項 wave：布料飄動（模型座標 y 在 y0 以下開始擺動）；tatter：下擺破爛的鏤空；
  *   charLight：角色光的倍率（預設 1；false = 不吃角色光，跟環境一起打光） */
 (function () {
@@ -205,6 +206,7 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
       uScale: { value: 1 },
       uCharK: { value: o.charLight === false ? 0 : o.charLight !== undefined ? o.charLight : 1 }
     };
+    m.userData.footShadow = !!o.footShadow;
     if (o.wave) m.defines = Object.assign(m.defines || {}, { WAVE: '' });
     if (o.tatter) m.defines = Object.assign(m.defines || {}, { TATTER: '' });
     var key = 'cm|' + (o.wave ? 'w' : '') + (o.tatter ? 't' : '') + (o.side === THREE.DoubleSide ? 'd' : '');
@@ -231,13 +233,20 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
     return m;
   }
 
+  /* 腳底的影子：影子的偏移量（env.js 的 bias、normalBias，防止表面自己投影到自己、冒出斑點）會把離地幾公分以內的影子整個吃掉，
+   * 腳掌跟影子之間就斷開一截。這裡讓貼近地面的部分在陰影貼圖裡往光源靠回同樣的距離（再多 2 公分），離地越高補得越少，身上其他地方不受影響。
+   * 只補背光面（FLIP_SIDED：陰影貼圖畫的是物體背光的那一面）；雙面材質畫的是受光面，補了會自己遮到自己 */
+  function footPull() {
+    var s = SG.env.moon.shadow, len = s.camera.far - s.camera.near;
+    return -s.bias + (s.normalBias + 0.02) / len;
+  }
   /* 陰影用的深度材質：要跟著溶解與鏤空一起消失，影子才不會留下一個實心的輪廓 */
   function depthMat(mat) {
     var u = mat.userData.u;
     var d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     if (mat.defines && mat.defines.WAVE !== undefined) d.defines = { WAVE: '' };
     if (mat.defines && mat.defines.TATTER !== undefined) d.defines = Object.assign(d.defines || {}, { TATTER: '' });
-    var key = 'cmd|' + (mat.defines ? Object.keys(mat.defines).join('') : '');
+    var foot = !!mat.userData.footShadow, key = 'cmd|' + (mat.defines ? Object.keys(mat.defines).join('') : '') + (foot ? '|foot' : '');
     d.customProgramCacheKey = function () { return key; };
     d.onBeforeCompile = function (sh) {
       sh.uniforms.uDiss = u.uDiss; sh.uniforms.uTatter = u.uTatter; sh.uniforms.uWave = u.uWave; sh.uniforms.uTime = u.uTime;
@@ -248,6 +257,15 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform sampler2D uNoiseT;\nuniform vec4 uDiss;\nuniform vec4 uTatter;\n')
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + F_DISCARD);
+      if (foot) {
+        sh.uniforms.uFootPull = { value: footPull() };
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying float vGroundY;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvGroundY = (modelMatrix * vec4(transformed, 1.0)).y;');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vGroundY;\nuniform float uFootPull;')
+          .replace(/(float fragCoordZ = [^;]*;)/, '$1\n#ifdef FLIP_SIDED\nfragCoordZ -= uFootPull * (1.0 - smoothstep(0.12, 0.35, vGroundY));\n#endif');
+      }
     };
     return d;
   }

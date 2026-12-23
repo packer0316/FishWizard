@@ -52,6 +52,11 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 與參考專案不同的地方：新怪物是從畫面外走進來的，所以「有沒有更優先的種類」改成每 0.25 秒檢查一次，
 而不是只在出怪的那一刻檢查；− ＋ 按住加速的級距依我們的金幣規模調整過。
 
+## 空座位
+
+一桌三個座位，玩家固定坐中間；左右兩個還沒有人，顯示「等待加入」，用透明度慢慢呼吸（1.2 秒淡出、1.2 秒淡入，數值照 TMDC_Zombie）。
+目前是單機，所以兩邊一直是空位。樣式在 [css/style.css](css/style.css) 的 `.seat-wait`。
+
 ## 獎圈與入帳
 
 每贏一筆獎，玩家座位上方就跳出一個獎圈：圓框裡是那隻怪物的頭像（跟自動面板同一張圖），底下是金額。
@@ -260,6 +265,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   [werewolf.js](js/creatures/werewolf.js) 依移動距離控制潛行，在步態上疊加嗅探與受擊。模型在遊戲中等比放大 6%，使壓低肩背後的高度接近原版。
   月下狂獵沿用 [shows.js](js/shows.js) 的選敵和派彩，取 11_Hunt 的開場及收尾，在中間依每個目標身高銜接撲擊、跳躍與左右揮爪。08_Leap 的預覽跳高曲線會在載入時扣掉，實際高度由場上目標決定。
 - **其他生物與巫師**主要由程式雕塑（SDF）。貪婪寶箱的木箱本體使用下方 Poly Haven 的 `treasure_chest`（CC0），嘴、牙、舌頭、眼睛與四條腿由程式雕塑。
+  貪婪寶箱的腿先決定腳掌踩在哪裡，再反推髖、膝、踝的角度（[chest.js](js/creatures/chest.js) 的 `legs`），箱身怎麼搖都不會把腳壓進地面。調步伐改 `stride`（一個週期前進幾公尺）、`DUTY`（著地的比例）、`STEP`（抬腳高度）；`stride` 太大腿會搆不到地。
 - **場景模型與貼圖**：[Poly Haven](https://polyhaven.com)，授權 **CC0**（可商用、可修改、不需標示）。
   - 模型：`modular_fort_01`（城牆、城門、塔樓）、`large_castle_door`、`gothic_statue`、`stone_fire_pit`、`treasure_chest`、`Lantern_01`、`rock_moss_set_01`
   - 貼圖：`monastery_stone_floor`、`stone_brick_wall_001`、`mossy_cobblestone`、`forest_leaves_02`、`roof_slates_02`、

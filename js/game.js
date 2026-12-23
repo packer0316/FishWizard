@@ -630,6 +630,11 @@
     var u = warm ? 0.05 + rnd() * 0.85 : 0;
     var dir = rnd() < 0.5 ? 1 : -1, z0 = SG.lerp(CFG.world.zFar, CFG.world.zNear, 0.05 + rnd() * 0.9), z1 = SG.lerp(CFG.world.zFar, CFG.world.zNear, 0.05 + rnd() * 0.9);
     var altK = rnd();
+    // 共同行進的地面隊伍等整隊離場再補，避免中途補一隊疊在一起。
+    if (C.spawnGroup) {
+      if (!G.count[def.id]) C.spawnGroup(def, n, warm, dir, z0, z1);
+      return;
+    }
     for (var i = 0; i < n; i++) {
       // 成群：同一條路線，彼此錯開一點
       var o = n > 1 ? { dir: dir, z0: z0, z1: z1, u: Math.max(0, u - i * 0.035), offZ: (rnd() - 0.5) * 1.6, offY: (rnd() - 0.5) * 0.6, altK: altK, speedK: 1 } : { u: u };

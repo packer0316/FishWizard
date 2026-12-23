@@ -8,7 +8,9 @@
  *   箱子  寶箱模型的五個零件合併成兩個不蒙皮的網格，分別掛在 body、lid 兩根骨頭上（lid 的關節就是箱蓋的鉸鏈）。
  *         材質沿用模型原本的貼圖，另外接上怪物材質那一套參數（受擊閃光、溶解、狀態調色），所以死亡、被表演定住時跟其他怪物一樣。
  *   肉    雕塑（SDF）。箱身裡的（口腔、下排牙、舌頭、眼睛、腿）與箱蓋裡的（上顎、上排牙）分成兩個模型雕 ——
- *         靜止姿勢是闔上的，雕在一起的話上下兩排牙會融成一片；雕完再合併成一個蒙皮網格。 */
+ *         靜止姿勢是闔上的，雕在一起的話上下兩排牙會融成一片；雕完再合併成一個蒙皮網格。
+ *   腿    髖 la → 膝 lb → 踝 lf 三個關節。先決定腳掌踩在哪裡（著地時釘在地上、跟身體前進的速度剛好抵銷），
+ *         再反推髖與膝的角度，所以箱身怎麼搖、怎麼沉、怎麼往前撲，腳掌都平貼著地，不會插進地面也不會滑。 */
 (function () {
   'use strict';
   var SG = window.SG, kit = SG.kit, P = SG.SDF.P, N3 = SG.SDF.noise3, sm = SG.smooth;
@@ -29,6 +31,9 @@
   var GLB = [['treasure_chest_bottom', 'body', [0, 0.0165, 0]], ['treasure_chest_handle_left', 'body', [-0.4682, 0.294, 0]], ['treasure_chest_handle_right', 'body', [0.4682, 0.294, 0]],
     ['treasure_chest_lid', 'lid', HINGE], ['treasure_chest_lock', 'lid', [0, 0.4223, 0.2578]]];
   var LEGS = [['FL', -1, 1], ['FR', 1, 1], ['BL', -1, -1], ['BR', 1, -1]];
+  /* 腿的關節（模型座標，右前腿；其他三條是鏡像）：髖、膝、踝 */
+  var HIP = [0.33, 0.03 + LIFT, 0.15], KNEE = [0.585, 0.12 + LIFT, 0.25], ANKLE = [0.67, 0.07, 0.31];
+  function leg3(p, L) { return [L[1] * p[0], p[1], L[2] * p[2]]; }
   /* 舌頭的中心線（箱子座標）：[x, y, z, 半徑]。由口腔底部往上翻過箱口右前方的邊，垂在箱子外面，舌尖微微往回捲 */
   var TG = [[0.11, 0.26, -0.11, 0.05], [0.12, 0.35, 0.03, 0.056], [0.14, 0.455, 0.165, 0.05], [0.155, 0.462, 0.272, 0.045], [0.165, 0.37, 0.345, 0.039], [0.17, 0.25, 0.372, 0.03], [0.165, 0.17, 0.356, 0.017]];
   var TGB = ['tg1', 'tg1', 'tg2', 'tg3', 'tg4', 'tg4'];   // 每一段跟哪根骨頭
@@ -54,8 +59,9 @@
       .bone('tg3', 'tg2', c(tx(TG[3][0]), TG[3][1], TG[3][2]))
       .bone('tg4', 'tg3', c(tx(TG[4][0]), TG[4][1], TG[4][2]));
     LEGS.forEach(function (L) {
-      M.bone('la' + L[0], 'body', c(L[1] * 0.33, 0.03, L[2] * 0.15))
-        .bone('lb' + L[0], 'la' + L[0], c(L[1] * 0.585, 0.12, L[2] * 0.25));
+      M.bone('la' + L[0], 'body', leg3(HIP, L))
+        .bone('lb' + L[0], 'la' + L[0], leg3(KNEE, L))
+        .bone('lf' + L[0], 'lb' + L[0], leg3(ANKLE, L));
     });
     return M;
   }
@@ -159,17 +165,17 @@
     M.add(P.ellipsoid(c(0, -0.012, 0), [0.4, 0.085, 0.19]), { bone: 'body', mat: 'hide', color: hideCol, disp: kit.bumpy(14, 0.008, 3) });
     // 腿：往兩側撐開的粗短爬蟲腿，膝蓋高過箱底，腳掌三趾帶爪
     LEGS.forEach(function (L) {
-      var k = L[0], sx = L[1], sz = L[2], la = 'la' + k, lb = 'lb' + k, o = { mat: 'hide', color: hideCol, disp: kit.bumpy(16, 0.006, 7), soft: 0.035 };
-      var H = c(sx * 0.33, 0.02, sz * 0.15), K = c(sx * 0.585, 0.12, sz * 0.25), A = [sx * 0.67, 0.07, sz * 0.31], F = [sx * 0.7, 0.035, sz * 0.33];
+      var k = L[0], sx = L[1], sz = L[2], la = 'la' + k, lb = 'lb' + k, lf = 'lf' + k, o = { mat: 'hide', color: hideCol, disp: kit.bumpy(16, 0.006, 7), soft: 0.035 };
+      var H = c(sx * 0.33, 0.02, sz * 0.15), K = leg3(KNEE, L), A = leg3(ANKLE, L), F = [sx * 0.7, 0.035, sz * 0.33];
       M.add(P.cone(H, K, 0.085, 0.066), opt(o, { bone: la, k: 0.05 }));
       M.add(P.sphere(K, 0.07), opt(o, { bone: lb, k: 0.03 }));
       M.add(P.cone(K, A, 0.062, 0.046), opt(o, { bone: lb, k: 0.03 }));
-      M.add(P.ellipsoid(F, [0.062, 0.035, 0.066]), opt(o, { bone: lb, k: 0.03 }));
+      M.add(P.ellipsoid(F, [0.062, 0.035, 0.066]), opt(o, { bone: lf, k: 0.03 }));
       for (var t = -1; t <= 1; t++) {
         var an = Math.atan2(sx, sz * 0.9) + t * 0.55, d = [Math.sin(an), Math.cos(an)];
         var t0 = [F[0] + d[0] * 0.04, 0.03, F[2] + d[1] * 0.04], t1 = [F[0] + d[0] * 0.105, 0.024, F[2] + d[1] * 0.105];
-        M.add(P.cone(t0, t1, 0.03, 0.022), opt(o, { bone: lb, k: 0.015 }));
-        M.add(P.cone(t1, [F[0] + d[0] * 0.165, 0.006, F[2] + d[1] * 0.165], 0.018, 0.004), { bone: lb, mat: 'claw', k: 0.008 });
+        M.add(P.cone(t0, t1, 0.03, 0.022), opt(o, { bone: lf, k: 0.015 }));
+        M.add(P.cone(t1, [F[0] + d[0] * 0.165, 0.006, F[2] + d[1] * 0.165], 0.018, 0.004), { bone: lf, mat: 'claw', k: 0.008 });
       }
     });
     M.build();
@@ -264,10 +270,71 @@
     return m;
   }
 
+  /* ---------- 腿：腳掌踩定，反推髖與膝 ----------
+   * 對角步態（左前＋右後、右前＋左後輪流），DUTY = 一個步態週期裡腳踩在地上的比例；略大於一半，換腳時四隻腳都著地。
+   * 座標都是模型座標（root 不動，y = 0 就是地面）。 */
+  var DUTY = 0.58, STEP = 0.095, SOLE = 0.007, T3 = THREE;     // STEP = 腳抬多高；SOLE = 腳掌墊高多少（雕出來的爪尖比 y = 0 低一點點）
+  var IK = LEGS.map(function (L) {
+    var v = function (p) { return new T3.Vector3().fromArray(leg3(p, L)); };
+    var h = v(HIP), k = v(KNEE), a = v(ANKLE), d0 = k.clone().sub(h), d1 = a.clone().sub(k), n = new T3.Vector3().crossVectors(d0, d1).normalize();
+    var toe = new T3.Vector3(L[1], 0, L[2] * 0.9).normalize();                          // 腳趾的方向（斜斜朝外）
+    return { hip: h.clone().sub(new T3.Vector3(0, LIFT, 0)), ankle: a, l0: d0.length(), l1: d1.length(), sg: L[1] * L[2],
+      r0: basis(d0, n, new T3.Quaternion()).invert(), r1: basis(d1, n, new T3.Quaternion()).invert(), axis: new T3.Vector3(toe.z, 0, -toe.x) };
+  });
+  var MB, BX, BY;
+  function basis(dir, n, out) {                      // 骨頭的方向 + 彎曲平面的法線 → 朝向
+    MB = MB || new T3.Matrix4(); BX = BX || new T3.Vector3(); BY = BY || new T3.Vector3();
+    BX.copy(dir).normalize(); BY.crossVectors(n, BX).normalize();
+    return out.setFromRotationMatrix(MB.makeBasis(BX, BY, n));
+  }
+  var AT = new T3.Vector3(), HP = new T3.Vector3(), DV = new T3.Vector3(), PL = new T3.Vector3(), NV = new T3.Vector3(), KP = new T3.Vector3(), SH = new T3.Vector3();
+  var QA = new T3.Quaternion(), QB = new T3.Quaternion(), QF = new T3.Quaternion(), QI = new T3.Quaternion();
+  /* 腳踝要在 AT、腳掌往下傾 tilt（弧度，趾尖朝下為正）：設定第 i 條腿的三個關節 */
+  function solveLeg(B, i, tilt) {
+    var q = IK[i], nm = LEGS[i][0], body = B.body;
+    HP.copy(q.hip).applyQuaternion(body.quaternion).add(body.position);
+    DV.subVectors(AT, HP);
+    var D = Math.min(DV.length(), q.l0 + q.l1 - 0.002), a = (q.l0 * q.l0 - q.l1 * q.l1 + D * D) / (2 * D), h = Math.sqrt(Math.max(0, q.l0 * q.l0 - a * a));
+    DV.normalize();
+    PL.set(LEGS[i][1] * 0.25, 1, 0); PL.addScaledVector(DV, -PL.dot(DV)).normalize();       // 膝蓋往上、往外拱
+    KP.copy(DV).multiplyScalar(a).addScaledVector(PL, h);                                    // 髖 → 膝
+    SH.copy(DV).multiplyScalar(D).sub(KP);                                                   // 膝 → 踝
+    NV.crossVectors(KP, SH).normalize();
+    basis(KP, NV, QA).multiply(q.r0); basis(SH, NV, QB).multiply(q.r1);
+    QF.setFromAxisAngle(q.axis, tilt);
+    B['la' + nm].quaternion.copy(QI.copy(body.quaternion).invert()).multiply(QA);
+    B['lb' + nm].quaternion.copy(QI.copy(QA).invert()).multiply(QB);
+    B['lf' + nm].quaternion.copy(QI.copy(QB).invert()).multiply(QF);
+  }
+  /* go = 走動的程度 0..1、drop = 死亡時趴下去的程度。要在箱身的位置與角度都決定之後呼叫 */
+  function legs(B, m, D, ph, go, drop) {
+    var reach = DUTY * def.stride / (m.size || 1.7), vx = 0, vz = 1, sp = Math.hypot(m.vx || 0, m.vz || 0);
+    // 步伐沿著真正前進的方向（牠會側著身子讓臉朝鏡頭，不一定是正前方）。停下來時記住剛才的方向，腳留在原地
+    if (sp > 0.05) {
+      var cy = Math.cos(m.yaw || 0), sy = Math.sin(m.yaw || 0);
+      vx = (m.vx * cy - m.vz * sy) / sp; vz = (m.vx * sy + m.vz * cy) / sp;
+      D.stepX = vx; D.stepZ = vz;
+    } else if (D.stepX !== undefined) { vx = D.stepX; vz = D.stepZ; }
+    var up = (1 - Math.pow(1 - go, 3)) * (1 - drop);                                         // 停步、倒下時，懸空的腳就地放下
+    for (var i = 0; i < 4; i++) {
+      var u = ph / TAU + (i === 0 || i === 3 ? 0 : 0.5) - (1 - DUTY) / 2, f, lift = 0, tilt = 0; u -= Math.floor(u);
+      if (u < DUTY) f = 0.5 - u / DUTY;                                                      // 著地：等速往後，剛好抵銷身體前進
+      else {
+        var s = (u - DUTY) / (1 - DUTY);
+        f = s * s * (3 - 2 * s) - 0.5;
+        lift = Math.pow(Math.sin(PI * s), 0.9);
+        tilt = s < 0.72 ? 0.36 * Math.sin(PI * s / 0.72) : -0.16 * Math.sin(PI * (s - 0.72) / 0.28);      // 離地時趾尖垂下、落地前微翹
+      }
+      AT.copy(IK[i].ankle);
+      AT.x += vx * reach * f + LEGS[i][1] * 0.05 * drop; AT.z += vz * reach * f; AT.y += SOLE + STEP * lift * up;
+      solveLeg(B, i, tilt * up);
+    }
+  }
+
   var def = kit.define('chest', {
     height: 0.85,
     hit: [['body', 0.36, [0, 0.27, 0]], ['body', 0.3, [-0.27, 0.25, 0]], ['body', 0.3, [0.27, 0.25, 0]], ['lid', 0.27, [0, 0.07, 0.27]]],
-    stride: 0.8,
+    stride: 0.72,                                  // 一個步態週期前進幾公尺（腿短，步子不能太大，否則腳搆不到地）
     mass: 1.3,
     margin: 2.2,
     faceCam: 0.7,
@@ -300,7 +367,7 @@
     },
 
     spawn: function () {
-      var inst = kit.instance(def.model, { detA: 'skin', detB: 'leather', scaleA: 8, scaleB: 5, bumpA: 0.0016, bumpB: 0.004, rim: [0.10, 0.07, 0.07, 3.0] });
+      var inst = kit.instance(def.model, { detA: 'skin', detB: 'leather', scaleA: 8, scaleB: 5, bumpA: 0.0016, bumpB: 0.004, rim: [0.10, 0.07, 0.07, 3.0], footShadow: true });
       var wood = woodMat(def.wood), depth = SG.cmat.depth(wood);
       ['body', 'lid'].forEach(function (b) {
         var mesh = new THREE.Mesh(def.box[b], wood);
@@ -325,15 +392,6 @@
       kit.reset(inst);
       var B = inst.bones, ph = m.ph, t = m.t, D = m.data || {}, seed = m.seed || 0;
       var go = m.moveK === undefined ? 1 : m.moveK, sn = Math.sin(ph);
-      // ---- 腿：對角步態；腿是往兩側撐開的，往前邁 = 繞垂直軸轉，抬腳 = 整條腿往上翹 ----
-      LEGS.forEach(function (L, i) {
-        var p = ph + (i === 0 || i === 3 ? 0 : PI), sw = Math.sin(p), lift = Math.max(0, Math.cos(p)); lift = lift * lift * (3 - 2 * lift);
-        var la = B['la' + L[0]], lb = B['lb' + L[0]];
-        la.rotation.y = -L[1] * 0.42 * sw * go;
-        la.rotation.z = L[1] * 0.3 * lift * go;
-        lb.rotation.z = -L[1] * 0.42 * lift * go;
-        lb.rotation.y = -L[1] * 0.2 * sw * go;
-      });
       // ---- 箱身：隨步伐左右搖、前後點，每一步沉一下 ----
       var body = B.body;
       body.position.y += (-0.018 * (0.5 - 0.5 * Math.cos(2 * ph)) + 0.006 * Math.sin(t * 1.7)) * go;
@@ -369,18 +427,17 @@
       B.tg3.rotation.x = -0.3 * lash + 0.07 * sway2 - 0.12 * chomp; B.tg3.rotation.z = 0.14 * sway2 + 0.12 * sn * go + 0.3 * lash * Math.sin(t * 7 - 0.8);
       B.tg4.rotation.x = 0.55 * lash + 0.12 * Math.sin(t * 1.9 + seed * 4 - 1.8) + 0.3 * lash * Math.sin(t * 9); B.tg4.rotation.z = 0.16 * sway2 + 0.3 * lash * Math.sin(t * 7 - 1.6);
       // ---- 死亡：腿一軟趴下去，箱蓋整個往後翻開，舌頭癱在外面 ----
+      var drop = 0;
       if (m.dieK > 0) {
-        var d = m.dieK, drop = sm(0, 0.35, d), flop = sm(0.05, 0.5, d), side = seed < 0.5 ? -1 : 1;
+        var d = m.dieK, flop = sm(0.05, 0.5, d), side = seed < 0.5 ? -1 : 1;
+        drop = sm(0, 0.35, d);
         open = SG.lerp(open, 1.95 + 0.12 * Math.exp(-d * 9) * Math.sin(d * 40), flop);
         body.position.y -= (LIFT - 0.045) * drop;
         body.rotation.z += side * 0.16 * drop; body.rotation.x -= 0.08 * drop;
-        LEGS.forEach(function (L) {
-          B['la' + L[0]].rotation.z = SG.lerp(B['la' + L[0]].rotation.z, L[1] * 0.55, drop);
-          B['lb' + L[0]].rotation.z = SG.lerp(B['lb' + L[0]].rotation.z, L[1] * 0.5, drop);
-        });
         B.tg2.rotation.x += 0.12 * flop; B.tg3.rotation.x += 0.35 * flop; B.tg4.rotation.x += 0.3 * flop;
       }
       B.lid.rotation.x = -Math.max(0, open);
+      legs(B, m, D, ph, go, drop);                                 // 最後才解腿：箱身這一幀的位置已經定了
     }
   });
   var V = new THREE.Vector3();

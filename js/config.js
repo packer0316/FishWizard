@@ -69,6 +69,7 @@
       { key: 'fairy', name: '林地妖精', odds: 3, size: 2.2, speed: 1.6, fly: [0.9, 2.4], target: 7, group: [1, 3], tier: 0, ui: '#9cffc8' },
       { key: 'owl', name: '灰林鴞', odds: 5, size: 2.0, speed: 2.1, fly: [2.2, 3.6], target: 5, tier: 0, ui: '#d8c2a0' },
       { key: 'brownie', name: '布朗尼家精', odds: 8, size: 1.6, speed: 1.15, fly: null, target: 4, tier: 1, ui: '#e0a060' },
+      { key: 'snowling', name: '小雪怪', odds: 8, size: 1.6, speed: 1.15, fly: null, target: 4, group: [4, 4], tier: 1, ui: '#b9e5f4' },
       { key: 'gargoyle', name: '石像鬼', odds: 12, size: 1.3, speed: 1.5, fly: [1.7, 3.3], target: 3, tier: 1, ui: '#a9b4c4' },
       { key: 'wraith', name: '黑袍幽魂', odds: 15, size: 1.25, speed: 0.95, fly: [0.35, 0.8], target: 3, tier: 1, ui: '#7fd8ff', special: true },
       { key: 'chest', name: '貪婪寶箱', odds: 15, size: 1.7, speed: 0.9, fly: null, target: 1, cd: 9, cd0: 4, tier: 1, ui: '#ffc94a', special: true },
