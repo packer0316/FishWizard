@@ -9,11 +9,14 @@
  *
  * 做法：
  *   身體  一個粗格點的 SDF 模型：軀幹、四肢、尾巴、九條脖子（圓錐鏈，跟肩上的肉丘平滑融合）、骨板。
+ *   腳    四隻腳掌與前臂、小腿的下半另外用細格點雕（buildFeet）；爪子不進雕塑，是沿著弧線拉出來的曲面（talon），尖端才不會被格點磨掉。
  *   頭    只雕一次（細格點、放在原點的「頭部局部座標」：原點 = 頭頸關節、+z = 吻端、+y = 頭頂），
  *         建好後把頂點複製九份，各自「縮放 + 旋轉 + 平移」到九條脖子的末端，蒙皮索引改寫成那顆頭自己的骨頭（hdN / jwN）。
  *   最後全部合併成一個蒙皮網格（一次繪製）。
  *
- * 骨架：root / hips / spine / chest / ribs、四條腿各 4 節、尾巴 5 節、每條脖子 4 節（nN_0..nN_3）＋ 頭 hdN ＋ 下顎 jwN。
+ * 骨架：root / hips / spine / chest / ribs、四條腿各 3 節（肩肘腕／髖膝踝，腕與踝帶著整個腳掌）＋四根腳趾各 2 節、尾巴 5 節、每條脖子 4 節（nN_0..nN_3）＋ 頭 hdN ＋ 下顎 jwN。
+ *
+ * 腿：腳踩在地上不動、身體從腳上面走過去（gait 決定每隻腳現在踩在哪，solveLeg 反推肩肘／髖膝的角度）。離地是腳跟先起、趾最後離地。
  *
  * 動作：m.act / m.actT = 九首齊嘯（0→0.3 蓄勢後收、0.3→0.8 扇形張開嘶吼、0.8→1 收回）。
  * 表演用的欄位（陣列可以不存在，元素沒有值就當成 0）：
@@ -50,6 +53,7 @@
     px -= bx * t; py -= by * t; pz -= bz * t;
     return Math.sqrt(px * px + py * py + pz * pz);
   }
+  function lerp3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
   function opt(base, extra) { var r = {}, k; for (k in base) r[k] = base[k]; for (k in extra) r[k] = extra[k]; return r; }
 
   /* ====================================================================
@@ -167,7 +171,7 @@
 
   /* ---------- 顏色 ---------- */
   var cD0 = SG.lin(0x18231b), cD1 = SG.lin(0x2c3d2b), cOl = SG.lin(0x55613a), cSide = SG.lin(0x435033);   // 夜景裡太深會只剩剪影
-  var cB0 = SG.lin(0xa3a47a), cB1 = SG.lin(0x6c7049), cMud = SG.lin(0x4a4436), cHornA = SG.lin(0x1c1d16), cHornB = SG.lin(0x6a6850), cPlA = SG.lin(0x10160f), cPlB = SG.lin(0x353a2a), cFlesh = SG.lin(0x47100d);
+  var cB0 = SG.lin(0xa3a47a), cB1 = SG.lin(0x6c7049), cMud = SG.lin(0x4a4436), cHornA = SG.lin(0x1c1d16), cHornB = SG.lin(0x6a6850), cPlA = SG.lin(0x10160f), cPlB = SG.lin(0x353a2a), cFlesh = SG.lin(0x47100d), cClA = SG.lin(0x100e0a), cClB = SG.lin(0x857b5e);
   var TMP = [0, 0, 0];
   /* 鱗片的底色：背面墨綠斑駁＋橄欖色橫斑 → 側面較淺 → 腹面淡黃綠的橫甲（接縫較暗）；用 Q（clq / nq 的結果） */
   function scaleCol(x, y, z, bandLen, seedK, out, v0, v1) {
@@ -215,6 +219,33 @@
     };
   }
 
+  /* ---------- 四條腿的關節（右側；左側鏡射）與腳趾 ---------- */
+  var LF = [[1.0, 1.5, 1.05], [1.5, 0.86, 0.80], [1.58, 0.2, 1.14]];            // 肩、肘、腕
+  var LH = [[0.92, 1.45, -1.35], [1.46, 0.9, -0.92], [1.56, 0.2, -1.44]];       // 髖、膝、踝
+  /* 一根腳趾：b0 趾根、d 方向（水平）、L = [第一節, 第二節] 長、R 粗細。趾節中間拱起來、趾尖往下壓；
+   * 爪順著最後一節的方向接出去，越往爪尖彎得越多（月牙），長度取到爪尖剛好碰地 */
+  function toe(b0, d, L, R, names) {
+    var b1 = [b0[0] + d[0] * L[0], b0[1] + 0.03, b0[2] + d[2] * L[0]], b2 = [b1[0] + d[0] * L[1], b0[1] - 0.008, b1[2] + d[2] * L[1]];
+    var y0 = b2[1] + R * 0.04, a0 = Math.atan2(b2[1] - b1[1], L[1]), N = 8, x = 0, y = 0, q = [[0, 0]], claw = [], i, a, z;
+    for (i = 0; i < N; i++) { a = 1.3 * Math.pow((i + 0.5) / N, 1.35) - a0; x += Math.cos(a); y += Math.sin(a); q.push([x, y]); }
+    z = (y0 - 0.012) / y;
+    for (i = 0; i <= N; i++) claw.push([b2[0] + d[0] * q[i][0] * z, y0 - q[i][1] * z, b2[2] + d[2] * q[i][0] * z, Math.max(0.005, R * 0.6 * (1 - Math.pow(i / N, 1.6)))]);
+    return { b0: b0, b1: b1, b2: b2, claw: claw, c2: claw[N].slice(0, 3), R: R, d: d, a: Math.atan2(d[0], d[2]), names: names };
+  }
+  function toesOf(s) {
+    var k = s < 0 ? 'L' : 'R', o = { f: [], h: [] };
+    [[-0.52, 0.19, 0.15, 0.080], [-0.07, 0.23, 0.18, 0.088], [0.38, 0.23, 0.18, 0.087], [0.85, 0.19, 0.15, 0.078]].forEach(function (q, i) {
+      var a = s * q[0], d = [Math.sin(a), 0, Math.cos(a)];
+      o.f.push(toe([s * LF[2][0] + d[0] * 0.19, 0.115, LF[2][2] + 0.19 + d[2] * 0.19], d, [q[1], q[2]], q[3], ['dg' + (i + 1) + k, 'dt' + (i + 1) + k]));
+    });
+    [[-0.44, 0.21, 0.16, 0.082], [-0.02, 0.27, 0.2, 0.090], [0.40, 0.28, 0.21, 0.089], [0.84, 0.21, 0.16, 0.079]].forEach(function (q, i) {
+      var a = s * q[0], d = [Math.sin(a), 0, Math.cos(a)];
+      o.h.push(toe([s * LH[2][0] + d[0] * 0.19, 0.115, LH[2][2] + 0.25 + d[2] * 0.2], d, [q[1], q[2]], q[3], ['tf' + (i + 1) + k, 'tg' + (i + 1) + k]));
+    });
+    return o;
+  }
+  var TOES = { '-1': toesOf(-1), '1': toesOf(1) };
+
   /* ---------- 骨架 ---------- */
   function rig(M) {
     M.bone('root', null, [0, 0, 0])
@@ -225,14 +256,11 @@
     for (var i = 1; i <= 5; i++) M.bone('tail' + i, i === 1 ? 'hips' : 'tail' + (i - 1), TP[i].slice(0, 3));
     [-1, 1].forEach(function (s) {
       var k = s < 0 ? 'L' : 'R';
-      M.bone('sh' + k, 'chest', [s * 1.0, 1.5, 1.05])
-        .bone('el' + k, 'sh' + k, [s * 1.5, 0.86, 0.84])
-        .bone('wr' + k, 'el' + k, [s * 1.55, 0.3, 1.14])
-        .bone('pa' + k, 'wr' + k, [s * 1.57, 0.13, 1.32])
-        .bone('hp' + k, 'hips', [s * 0.92, 1.45, -1.35])
-        .bone('kn' + k, 'hp' + k, [s * 1.45, 0.9, -0.95])
-        .bone('ak' + k, 'kn' + k, [s * 1.5, 0.36, -1.5])
-        .bone('ft' + k, 'ak' + k, [s * 1.52, 0.13, -1.3]);
+      var X = function (p) { return [s * p[0], p[1], p[2]]; };
+      M.bone('sh' + k, 'chest', X(LF[0])).bone('el' + k, 'sh' + k, X(LF[1])).bone('pa' + k, 'el' + k, X(LF[2]))
+        .bone('hp' + k, 'hips', X(LH[0])).bone('kn' + k, 'hp' + k, X(LH[1])).bone('ft' + k, 'kn' + k, X(LH[2]));
+      TOES[s].f.forEach(function (t) { M.bone(t.names[0], 'pa' + k, t.b0).bone(t.names[1], t.names[0], t.b1); });
+      TOES[s].h.forEach(function (t) { M.bone(t.names[0], 'ft' + k, t.b0).bone(t.names[1], t.names[0], t.b1); });
     });
     NECK.forEach(function (K) {
       for (var j = 0; j < 4; j++) M.bone(K.b[j], j ? K.b[j - 1] : 'chest', K.ctl[j].slice(0, 3));
@@ -242,12 +270,14 @@
   }
 
   /* ==================================================================== 身體 */
-  function buildBody() {
-    var M = rig(new SG.SDF.Model({ cell: 0.068, soft: 0.05, matSoft: 0.02, aoScale: 0.34, aoAmt: 0.9, dispMax: 0.05 }));
-    M.mat('scale', { color: cD0, rough: 0.5, det: 1, amt: 0.85, sheen: 0.05 })
+  function mats(M) {
+    return M.mat('scale', { color: cD0, rough: 0.5, det: 1, amt: 0.85, sheen: 0.05 })
       .mat('limb', { color: cD1, rough: 0.56, det: 1, amt: 0.9 })
       .mat('plate', { color: cHornA, rough: 0.6, det: 2, amt: 0.9 })
-      .mat('claw', { color: SG.lin(0x15140f), rough: 0.32, det: 2, amt: 0.4 });
+      .mat('claw', { color: cClA, rough: 0.34, det: 2, amt: 0.3 });
+  }
+  function buildBody() {
+    var M = mats(rig(new SG.SDF.Model({ cell: 0.068, soft: 0.05, matSoft: 0.02, aoScale: 0.34, aoAmt: 0.9, dispMax: 0.05 })));
 
     /* 位移：大塊的起伏＋腹面的橫向甲片（中間隆起、接縫凹下） */
     var dc = [NaN, NaN, NaN, 0];
@@ -285,41 +315,27 @@
         M.add(P.cone(p[j], p[j + 1], p[j][3], p[j + 1][3]), { bone: K.b[j >> 1], mat: 'scale', color: col, disp: lumpy, k: j > 1 ? 0.06 : j ? 0.1 : 0.18, soft: j > 1 ? 0.1 : 0.13 });
     });
 
-    // ---- 前腿：上臂往外下方撐、手肘朝後外、前臂落到地面，四趾朝外張 ----
+    // ---- 前腿：上臂往外下方撐、手肘朝後外（前臂下半與腳掌在 buildFeet） ----
     [-1, 1].forEach(function (s) {
       var k = s < 0 ? 'L' : 'R', lo = { mat: 'limb', color: limbCol, disp: kit.bumpy(3.6, 0.012, 3), soft: 0.08 };
       var Lg = function (o) { return opt(lo, o); };
       M.add(P.ellipsoid([s * 1.14, 1.34, 1.02], [0.42, 0.56, 0.46], [0.1, 0, s * 0.55]), Lg({ bone: 'sh' + k, k: 0.3, soft: 0.13 }));
-      M.add(P.cone([s * 1.06, 1.44, 1.02], [s * 1.5, 0.86, 0.84], 0.36, 0.27), Lg({ bone: 'sh' + k, k: 0.2 }));
-      M.add(P.sphere([s * 1.52, 0.86, 0.80], 0.24), Lg({ bone: 'el' + k, k: 0.1 }));
-      M.add(P.cone([s * 1.5, 0.86, 0.84], [s * 1.55, 0.32, 1.14], 0.25, 0.19), Lg({ bone: 'el' + k, k: 0.1 }));
-      M.add(P.ellipsoid([s * 1.56, 0.64, 0.94], [0.2, 0.3, 0.22], [-0.45, 0, 0]), Lg({ bone: 'el' + k, k: 0.1 }));        // 前臂肌
-      M.add(P.cone([s * 1.55, 0.32, 1.14], [s * 1.57, 0.15, 1.32], 0.18, 0.17), Lg({ bone: 'wr' + k, k: 0.07 }));
-      M.add(P.ellipsoid([s * 1.58, 0.115, 1.42], [0.28, 0.115, 0.25]), Lg({ bone: 'pa' + k, k: 0.08 }));
-      for (var t = 0; t < 4; t++) {
-        var a = s * (-0.3 + t * 0.36), d = [Math.sin(a), 0, Math.cos(a)];
-        var b0 = [s * 1.58 + d[0] * 0.14, 0.11, 1.42 + d[2] * 0.11], b1 = add(b0, [d[0] * 0.2, -0.01, d[2] * 0.2]), b2 = add(b0, [d[0] * 0.34, -0.03, d[2] * 0.34]);
-        M.add(P.chain([b0.concat(0.085), b1.concat(0.075), b2.concat(0.062)]), Lg({ bone: 'pa' + k, k: 0.05 }));
-        M.add(P.cone(b2, add(b0, [d[0] * 0.52, -0.09, d[2] * 0.52]), 0.056, 0.01), { bone: 'pa' + k, mat: 'claw', k: 0.02, soft: 0.08 });
-      }
+      M.add(P.cone([s * 1.06, 1.44, 1.02], [s * 1.5, 0.86, 0.80], 0.36, 0.26), Lg({ bone: 'sh' + k, k: 0.2 }));
+      M.add(P.sphere([s * 1.52, 0.87, 0.78], 0.235), Lg({ bone: 'el' + k, k: 0.1 }));
+      var Xf = function (p) { return [s * p[0], p[1], p[2]]; };
+      M.add(P.cone(Xf(LF[1]), Xf(lerp3(LF[1], LF[2], 0.72)), 0.25, 0.155), Lg({ bone: 'el' + k, k: 0.1 }));
+      M.add(P.ellipsoid([s * 1.55, 0.70, 0.90], [0.205, 0.26, 0.215], [-0.45, 0, 0]), Lg({ bone: 'el' + k, k: 0.1 }));       // 前臂肌
     });
-    // ---- 後腿：粗大的大腿、膝蓋朝前外、腳掌朝外 ----
+    // ---- 後腿：粗大的大腿、膝蓋朝前外 ----
     [-1, 1].forEach(function (s) {
       var k = s < 0 ? 'L' : 'R', lo = { mat: 'limb', color: limbCol, disp: kit.bumpy(3.6, 0.012, 7), soft: 0.08 };
       var Lg = function (o) { return opt(lo, o); };
       M.add(P.ellipsoid([s * 1.12, 1.24, -1.20], [0.48, 0.62, 0.62], [-0.3, 0, s * 0.5]), Lg({ bone: 'hp' + k, k: 0.3, soft: 0.13 }));
-      M.add(P.cone([s * 0.98, 1.40, -1.30], [s * 1.45, 0.9, -0.95], 0.42, 0.3), Lg({ bone: 'hp' + k, k: 0.2 }));
-      M.add(P.sphere([s * 1.47, 0.9, -0.92], 0.25), Lg({ bone: 'kn' + k, k: 0.1 }));
-      M.add(P.cone([s * 1.45, 0.9, -0.95], [s * 1.5, 0.38, -1.5], 0.28, 0.18), Lg({ bone: 'kn' + k, k: 0.1 }));
-      M.add(P.ellipsoid([s * 1.5, 0.68, -1.3], [0.2, 0.3, 0.22], [0.7, 0, 0]), Lg({ bone: 'kn' + k, k: 0.1 }));           // 小腿肌
-      M.add(P.cone([s * 1.5, 0.38, -1.5], [s * 1.52, 0.15, -1.3], 0.17, 0.16), Lg({ bone: 'ak' + k, k: 0.07 }));
-      M.add(P.ellipsoid([s * 1.54, 0.115, -1.16], [0.29, 0.115, 0.31]), Lg({ bone: 'ft' + k, k: 0.08 }));
-      for (var t = 0; t < 4; t++) {
-        var a = s * (-0.25 + t * 0.34), d = [Math.sin(a), 0, Math.cos(a)];
-        var b0 = [s * 1.54 + d[0] * 0.15, 0.11, -1.1 + d[2] * 0.13], b1 = add(b0, [d[0] * 0.21, -0.01, d[2] * 0.21]), b2 = add(b0, [d[0] * 0.36, -0.03, d[2] * 0.36]);
-        M.add(P.chain([b0.concat(0.09), b1.concat(0.078), b2.concat(0.064)]), Lg({ bone: 'ft' + k, k: 0.05 }));
-        M.add(P.cone(b2, add(b0, [d[0] * 0.55, -0.09, d[2] * 0.55]), 0.058, 0.01), { bone: 'ft' + k, mat: 'claw', k: 0.02, soft: 0.08 });
-      }
+      M.add(P.cone([s * 0.98, 1.40, -1.30], [s * 1.46, 0.9, -0.92], 0.42, 0.29), Lg({ bone: 'hp' + k, k: 0.2 }));
+      M.add(P.sphere([s * 1.47, 0.9, -0.9], 0.245), Lg({ bone: 'kn' + k, k: 0.1 }));
+      var Xh = function (p) { return [s * p[0], p[1], p[2]]; };
+      M.add(P.cone(Xh(LH[1]), Xh(lerp3(LH[1], LH[2], 0.72)), 0.275, 0.158), Lg({ bone: 'kn' + k, k: 0.1 }));
+      M.add(P.ellipsoid([s * 1.5, 0.72, -1.14], [0.205, 0.27, 0.215], [0.6, 0, 0]), Lg({ bone: 'kn' + k, k: 0.1 }));          // 小腿肌
     });
 
     // ---- 骨板：背上兩排（內排大、外排小）低矮的龍骨狀骨板；尾巴上一排三角形的尾脊 ----
@@ -350,6 +366,46 @@
 
     M.build();
     return M;
+  }
+
+  /* ==================================================================== 腳：前臂與小腿的下半、腳掌、腳趾、爪 */
+  /* 爪：沿著 t.claw 的弧線拉出來的曲面。截面上下厚、左右窄，根部埋在趾尖裡 */
+  function talon(X, t) {
+    var C = t.claw, N = C.length - 1, side = norm([t.d[2], 0, -t.d[0]]), col = [0, 0, 0], cf = hornCol(t.b2, len(sub(t.c2, t.b2)) * 0.85, cClA, cClB);
+    X.sheet(8, N, function (u, v, out) {
+      var i = Math.min(N, Math.round(v * N)), c = C[i], T = norm(sub(C[Math.min(N, i + 1)], C[Math.max(0, i - 1)])), B = cross(T, side), a = u * TAU, x = Math.cos(a) * c[3] * 0.86, y = Math.sin(a) * c[3] * 1.05;
+      out.p = [c[0] + side[0] * x + B[0] * y, c[1] + side[1] * x + B[1] * y, c[2] + side[2] * x + B[2] * y];
+      out.mat = 'claw'; out.bones = [[t.names[1], 1]]; out.ao = 0.45 + 0.55 * sm(0, 0.35, v);
+      cf(out.p[0], out.p[1], out.p[2], col); out.color = col;
+    }, { oneSided: true });
+  }
+  function buildFeet() {
+    var F = mats(rig(new SG.SDF.Model({ cell: 0.036, soft: 0.03, matSoft: 0.008, aoScale: 0.11, aoAmt: 1, dispMax: 0.014 })));
+    [-1, 1].forEach(function (s) {
+      var k = s < 0 ? 'L' : 'R', X = function (p) { return [s * p[0], p[1], p[2]]; };
+      [[LF, 'el', 'pa', TOES[s].f, 3, 0.19, 0.25, 0.8], [LH, 'kn', 'ft', TOES[s].h, 7, 0.25, 0.31, -0.8]].forEach(function (q) {
+        var J1 = X(q[0][1]), J2 = X(q[0][2]), lb = q[1] + k, fb = q[2] + k, cz = q[5], lz = q[6], x = J2[0], z = J2[2];
+        var lo = function (bone, kk, more) { return opt({ mat: 'limb', color: limbCol, disp: kit.bumpy(3.6, 0.012, q[4]), bone: bone, k: kk }, more || {}); };
+        // 前臂／小腿的下半：上端比身體那一段細一點（藏在裡面）、下端粗一點，兩個表面在中段平順地交叉過去
+        F.add(P.cone(lerp3(J1, J2, 0.42), J2, 0.192, 0.17), lo(lb, 0, { soft: 0.07 }));
+        // 腳掌：腳背從腕／踝斜斜降到趾根，腳跟有一塊圓墊
+        F.add(P.cone(J2, [x, 0.15, z + cz], 0.165, 0.11), lo(fb, 0.07, { soft: 0.06 }));
+        F.add(P.ellipsoid([x + s * 0.02, 0.11, z + cz], [0.235, 0.1, lz * 0.88]), lo(fb, 0.06));
+        F.add(P.ellipsoid([x, 0.085, z - 0.05], [0.15, 0.082, 0.14]), lo(fb, 0.05));
+        q[3].forEach(function (t) {
+          var R = t.R, p = t.names[0], e = t.names[1];
+          F.add(P.cone([x + t.d[0] * 0.05, 0.225, z + 0.09 + t.d[2] * 0.04], add(t.b0, [0, 0.032, 0]), 0.045, R * 0.72), lo(fb, 0.045));     // 掌骨：腳背上看得到一根根的稜
+          F.add(P.cone(t.b0, t.b1, R, R * 0.9), lo(p, 0.028));
+          F.add(P.cone(t.b1, t.b2, R * 0.9, R * 0.7), lo(e, 0.02));
+          F.add(P.sphere(add(t.b1, [0, 0.008, 0]), R * 0.98), lo(p, 0.02));                                                             // 趾節
+          F.add(P.cone([t.b0[0], 0.066, t.b0[2]], [t.b1[0], 0.062, t.b1[2]], R * 0.72, R * 0.7), lo(p, 0.035));                         // 趾底的肉墊：整根趾頭壓在地上，不是只有爪尖碰地
+          F.add(P.cone([t.b1[0], 0.062, t.b1[2]], [t.b2[0] - t.d[0] * 0.02, 0.055, t.b2[2] - t.d[2] * 0.02], R * 0.7, R * 0.6), lo(e, 0.035));
+          talon(F, t);
+        });
+      });
+    });
+    F.build();
+    return F;
   }
 
   /* ==================================================================== 頭（局部座標：原點 = 頭頸關節、+z = 吻端、+y = 頭頂） */
@@ -486,7 +542,7 @@
     headYaw: NECK.map(function (K) { return K.yaw0; }),
     hit: HIT,
     anchors: ANCH,
-    stride: 2.0,
+    stride: 1.65,
     faceCam: 0.5,
     mass: 5,
     margin: 6.8,
@@ -501,7 +557,9 @@
       var tm = def.tm = {}, t0 = performance.now(), lap = function (n) { var t = performance.now(); tm[n] = Math.round(t - t0); t0 = t; };
       var M = buildBody(); lap('body');
       var H = buildHead(); lap('head');
-      var geos = [M.geometry], body = M.stats.tris;
+      var F = buildFeet(); lap('feet');
+      var geos = [M.geometry, F.geometry], body = M.stats.tris;
+      F.sheets.forEach(function (sh) { geos.push(sh.geometry); });
       NECK.forEach(function (K) { geos.push(placeHead(H, M, K)); });
       M.geometry = merge(geos); lap('merge');
       M.stats = { verts: M.geometry.attributes.position.count, tris: M.geometry.index.count / 3, body: body, head: H.stats.tris, grid: M.stats.grid, ms: tm };
@@ -546,41 +604,68 @@
       }
     },
 
+    /* 體重大：起步、停步都慢慢來（臨界阻尼彈簧），懸空的腳才不會在起步那一刻突然彈起來 */
+    move: function (m, dt) {
+      var D = m.data, k = D.mk === undefined ? 1 : D.mk, v = D.mkV || 0, w = 4.6;
+      if (dt > 0) { dt = Math.min(dt, 0.05); v += ((m.act ? 0 : 1) - k) * w * w * dt; v /= 1 + 2 * w * dt; k = c01(k + v * dt); }
+      D.mk = m.moveK = k; D.mkV = v;
+      m.y = 0;
+    },
+
     /* m.ph：步態相位、m.t：時間、m.moveK：0 = 停下、m.act / m.actT：齊嘯、m.kick：受擊、m.dieK：死亡進度；m.data.hs / hy / hk 見檔頭 */
     animate: function (inst, m, dt) {
       kit.reset(inst);
       var B = inst.bones, ph = m.ph, t = m.t, seed = m.seed || 0, D = m.data || {}, i, j;
-      var go = m.moveK === undefined ? 1 : m.moveK, sn = Math.sin(ph), kick = m.kick > 0 ? m.kick : 0, dk = Math.max(m.dieK > 0 ? m.dieK : 0, D.down || 0);
+      var go = m.moveK === undefined ? 1 : m.moveK, kick = m.kick > 0 ? m.kick : 0, dk = Math.max(m.dieK > 0 ? m.dieK : 0, D.down || 0);
       var hsA = D.hs, hyA = D.hy, hkA = D.hk;
-      // ---- 腿：對角步態（左前＋右後、右前＋左後） ----
-      legF(B, 'L', -1, ph, go); legH(B, 'R', 1, ph, go); legF(B, 'R', 1, ph + PI, go); legH(B, 'L', -1, ph + PI, go);
-      // ---- 身體：像蜥蜴一樣左右扭動，每一步下沉；呼吸時胸腔起伏 ----
-      B.root.position.y = -0.05 * (0.5 - 0.5 * Math.cos(2 * ph)) * go;
-      B.hips.rotation.y = 0.075 * sn * go; B.hips.rotation.z = 0.03 * sn * go;
-      B.spine.rotation.y = -0.05 * sn * go;
-      B.chest.rotation.y = -0.085 * sn * go; B.chest.rotation.z = -0.035 * sn * go;
+      var actK = m.act === 1 ? m.actT : -1, back = 0, push = 0, L, T;
+      if (actK >= 0) { back = sm(0, 0.26, actK) * (1 - sm(0.28, 0.4, actK)); push = sm(0.29, 0.4, actK) * (1 - sm(0.78, 0.98, actK)); }      // 齊嘯：重心先往後坐，再往前頂
+      // ---- 身體：像蜥蜴一樣左右扭動（伸出去的那隻腳，同一側的肩、髖往前送），重心移到踩著的那一側，每一步下沉；呼吸時胸腔起伏 ----
+      var sF = Math.sin(ph - 0.6), sH = Math.sin(ph - 0.6 + HLEAD), yF = 0.075 * sF * go, yH = 0.08 * sH * go;
+      B.root.position.set(0.035 * Math.cos(ph - 0.6) * go, -0.04 * (0.5 - 0.5 * Math.cos(2 * ph)) * go - 0.03 * back - 0.05 * push, -0.1 * back + 0.09 * push);
+      B.root.rotation.x = -0.03 * back + 0.025 * push;
+      B.hips.rotation.y = yH; B.hips.rotation.z = -0.025 * Math.cos(ph - 0.6 + HLEAD) * go;
+      B.spine.rotation.y = (yF - yH) * 0.4;
+      B.chest.rotation.y = (yF - yH) * 0.6; B.chest.rotation.z = -0.03 * Math.cos(ph - 0.6) * go - B.hips.rotation.z;
       var br = Math.sin(t * 1.0);
       B.ribs.scale.set(1 + 0.016 * br, 1 + 0.022 * br, 1 + 0.01 * br);
       // ---- 尾巴：拖在地上左右掃，波動往尾端傳 ----
       for (i = 1; i <= 5; i++) {
         var bt = B['tail' + i];
-        bt.rotation.y = -(0.07 + 0.03 * i) * Math.sin(ph - i * 0.65) * go + 0.05 * Math.sin(t * 0.45 - i * 0.5);
+        bt.rotation.y = -(0.07 + 0.03 * i) * Math.sin(ph - 0.6 + HLEAD - i * 0.65) * go + 0.05 * Math.sin(t * 0.45 - i * 0.5);
         bt.rotation.x = 0.012 * Math.sin(t * 0.6 - i * 0.5);
       }
-      // ---- 死亡：腿軟跪倒、肚子貼地、身體往一側歪 ----
+      // ---- 死亡：腿軟跪倒、肚子貼地、身體往一側歪（腳留在地上往外滑，腿跟著摺起來） ----
+      var fall = 0;
       if (dk > 0) {
-        var buck = sm(0, 0.4, dk), fall = sm(0.05, 0.5, dk), sd = seed < 0.5 ? -1 : 1;
+        fall = sm(0.05, 0.5, dk); var sd = seed < 0.5 ? -1 : 1;
         B.root.position.y -= 0.6 * fall; B.root.rotation.z += sd * 0.1 * fall; B.root.rotation.x += 0.05 * fall;
-        ['L', 'R'].forEach(function (q, n) {
-          var o = n ? 1 : -1;
-          B['sh' + q].rotation.x -= 0.3 * buck; B['sh' + q].rotation.z += o * 0.42 * buck; B['el' + q].rotation.x += 0.7 * buck; B['wr' + q].rotation.x -= 0.5 * buck;
-          B['hp' + q].rotation.x -= 0.25 * buck; B['hp' + q].rotation.z += o * 0.42 * buck; B['kn' + q].rotation.x += 0.6 * buck; B['ak' + q].rotation.x -= 0.5 * buck;
-        });
         B.tail1.rotation.x += 0.1 * fall; B.tail2.rotation.x -= 0.06 * fall;
       }
 
+      // ---- 四條腿：先決定每隻腳踩在哪、腳掌與腳趾的姿勢，再反推關節 ----
+      fk(B.root.position, B.root.quaternion, B.hips, S.hipsP, S.hipsQ); fk(S.hipsP, S.hipsQ, B.spine, S.spineP, S.spineQ); fk(S.spineP, S.spineQ, B.chest, S.chestP, S.chestQ);
+      var stS = DUTY * def.stride / (m.size || 1), vx = 0, vz = 1, spd = Math.hypot(m.vx || 0, m.vz || 0);       // 踩著的那段時間身體走多遠（模型座標）
+      if (spd > 0.05) { var cy = Math.cos(m.yaw || 0), sy = Math.sin(m.yaw || 0); vx = (m.vx * cy - m.vz * sy) / spd; vz = (m.vx * sy + m.vz * cy) / spd; if (m.data) { if (!D.gdir) D.gdir = [0, 1]; D.gdir[0] = vx; D.gdir[1] = vz; } }
+      else if (D.gdir) { vx = D.gdir[0]; vz = D.gdir[1]; }                                                     // 停著：腳留在剛剛踩的地方，步伐方向不能跳掉
+      for (j = 0; j < 4; j++) {
+        L = LEG[j]; T = TG;
+        stepT(T, L, ph + LPH[j], go * (1 - sm(0, 0.3, dk)), stS, vx, vz);                                        // 倒下時正抬著的腳也放回地上
+        // 齊嘯：腳趾一根一根扣進地面，撐住往前頂的身體；平常站著時偶爾動一動
+        var br4 = Math.max(0.5 * back, push);
+        for (i = 0; i < 4; i++) {
+          var gr = actK >= 0 ? Math.max(0.45 * back, sm(0.29 + 0.018 * i, 0.37 + 0.018 * i, actK) * (1 - sm(0.8, 0.97, actK))) : 0;
+          T.fc[i] = (0.3 * gr + 0.012 * gr * Math.sin(t * 31 + i * 1.9 + j) + 0.05 * Math.max(0, Math.sin(t * 0.8 + j * 1.7 - i * 0.5)) * (1 - go)) * (1 - fall) + fall * (0.16 + 0.08 * Math.sin(i * 2.1 + j));
+        }
+        T.c1 -= 0.16 * br4 * (1 - fall); T.spread += 0.16 * br4;
+        if (fall > 0) { T.p.x += L.s * 0.2 * fall; T.out += 0.22 * fall; T.c1 *= 1 - fall; T.c2 *= 1 - fall; }
+        br4 = Math.max(T.fc[0], T.fc[1], T.fc[2], T.fc[3]);                                                    // 彎得最多的那根趾決定腳要墊多高
+        T.p.y += soleNeed(L.sole, T.tilt, T.c1 + 0.4 * br4, T.c2 + br4);
+        solveLeg(B, L, L.fore ? S.chestP : S.hipsP, L.fore ? S.chestQ : S.hipsQ, T);
+      }
+
       // ---- 九條脖子 ----
-      var look = lookAngle(m), actK = m.act === 1 ? m.actT : -1;
+      var look = lookAngle(m);
       for (i = 0; i < HEADS; i++) {
         var K = NECK[i], rk = K.rank, s = K.side;
         var dead = hkA ? c01(hkA[i] || 0) : 0;
@@ -624,22 +709,86 @@
     if (a < 1e-6) return;
     b.quaternion.setFromAxisAngle(QA.set(x / a, y / a, z / a), a);
   }
-  /* 腿：sw = 前後擺動（>0 往前）、lift = 抬腳（往前擺的那半個週期）；腿往外撐，抬腳時再往外張一點 */
-  function legF(B, k, s, p, go) {
-    var sw = Math.sin(p), lift = Math.max(0, Math.cos(p)); lift = lift * lift * (3 - 2 * lift);
-    B['sh' + k].rotation.x = (-0.3 * sw - 0.12 * lift) * go;
-    B['sh' + k].rotation.z = s * 0.1 * lift * go;
-    B['el' + k].rotation.x = (0.6 * lift + 0.05 * Math.max(0, -sw)) * go;
-    B['wr' + k].rotation.x = (0.5 * lift - 0.1 * Math.max(0, -sw)) * go;
-    B['pa' + k].rotation.x = (0.3 * lift - 0.18 * Math.max(0, -sw)) * go;
+  /* ---------- 腿：靜止資料。0 = 左前、1 = 右前、2 = 左後、3 = 右後（左 = -x） ---------- */
+  var V3 = THREE.Vector3, Q4 = THREE.Quaternion, YAX = new V3(0, 1, 0);
+  var DUTY = 0.68, HLEAD = 2.5, LPH = [0, PI, HLEAD, HLEAD + PI];                // 每隻腳踩在地上的時間比例；後腳比同側前腳早多少（弧度）
+  var J0 = new V3(), J1 = new V3(), J2 = new V3(), DD = new V3(), NV = new V3(), HV = new V3(), FX = new V3(), FY = new V3(), FZ = new V3();
+  var QU = new Q4(), QL = new Q4(), QF = new Q4(), QI = new Q4(), QT = new Q4(), MT = new THREE.Matrix4(), EU = new THREE.Euler(0, 0, 0, 'YXZ');
+  var S = { hipsP: new V3(), hipsQ: new Q4(), spineP: new V3(), spineQ: new Q4(), chestP: new V3(), chestQ: new Q4() };
+  var TG = { p: new V3(), out: 0, tilt: 0, c1: 0, c2: 0, spread: 0, fc: [0, 0, 0, 0] };
+  function basis(n, a, b, out) {                                                 // y = a → b、x = 腿那個平面的法線
+    FY.subVectors(b, a).normalize(); FX.copy(n).addScaledVector(FY, -n.dot(FY)).normalize(); FZ.crossVectors(FX, FY);
+    return out.setFromRotationMatrix(MT.makeBasis(FX, FY, FZ));
   }
-  function legH(B, k, s, p, go) {
-    var sw = Math.sin(p), lift = Math.max(0, Math.cos(p)); lift = lift * lift * (3 - 2 * lift);
-    B['hp' + k].rotation.x = (-0.28 * sw - 0.1 * lift) * go;
-    B['hp' + k].rotation.z = s * 0.08 * lift * go;
-    B['kn' + k].rotation.x = (0.6 * lift + 0.05 * sw) * go;
-    B['ak' + k].rotation.x = (-0.7 * lift - 0.05 * sw) * go;
-    B['ft' + k].rotation.x = (0.35 * lift - 0.14 * Math.max(0, -sw)) * go;
+  var LEG = [[-1, LF, ['sh', 'el', 'pa'], [0, 1.6, 0.9]], [1, LF, ['sh', 'el', 'pa'], [0, 1.6, 0.9]], [-1, LH, ['hp', 'kn', 'ft'], [0, 1.5, -1.3]], [1, LH, ['hp', 'kn', 'ft'], [0, 1.5, -1.3]]].map(function (d, n) {
+    var s = d[0], k = s < 0 ? 'L' : 'R', J = d[1].map(function (p) { return new V3(s * p[0], p[1], p[2]); }), to = n < 2 ? TOES[s].f : TOES[s].h, md = to[1], O = d[1][2];
+    var L = { s: s, fore: n < 2, n: d[2].map(function (q) { return q + k; }), J: J, pr: new V3().fromArray(d[3]), l0: J[0].distanceTo(J[1]), l1: J[1].distanceTo(J[2]) };
+    // 肘／膝往哪邊彎：靜止時的方向
+    DD.subVectors(J[2], J[0]).normalize(); L.pole = J[1].clone().sub(J[0]); L.pole.addScaledVector(DD, -L.pole.dot(DD)).normalize();
+    NV.crossVectors(L.pole, DD).normalize();
+    L.r0 = basis(NV, J[0], J[1], new Q4()).invert(); L.r1 = basis(NV, J[1], J[2], new Q4()).invert();
+    L.toes = to.map(function (t) { return { n: t.names, a: t.a, c: Math.cos(t.a), ax: new V3(Math.cos(t.a), 0, -Math.sin(t.a)) }; });
+    // 腳底的輪廓（相對於腕／踝的 [y, z, 半徑]）：soleNeed 用
+    var rel = function (p, r) { return [p[1] - O[1], p[2] - O[2], r]; };
+    L.sole = { b0: rel(md.b0, md.R), b1: rel(md.b1, md.R * 0.9), b2: rel(add(md.b2, [0, -0.05, 0]), md.R * 0.55), c2: rel(md.c2, 0.006), palm: [-0.1, L.fore ? 0.26 : 0.34, 0.098], back: [-0.115, -0.08, 0.08], base: 0 };
+    L.sole.base = soleNeed(L.sole, 0, 0, 0);
+    return L;
+  });
+  /* 骨頭在模型座標的位置與朝向（父 → 子） */
+  function fk(pp, pq, b, op, oq) { op.copy(b.position).applyQuaternion(pq).add(pp); oq.copy(pq).multiply(b.quaternion); }
+  /* 腳掌往下傾 p、趾根彎 c1、趾節彎 c2（弧度，+ = 往下勾）時，腕／踝要比平放時高多少，腳底與爪尖才不會插進地面 */
+  function smax(a, b) { var h = Math.max(0.05 - Math.abs(a - b), 0) / 0.05; return Math.max(a, b) + h * h * 0.0125; }
+  function soleNeed(K, p, c1, c2) {
+    var s0 = Math.sin(p), k0 = Math.cos(p), s1 = Math.sin(p + c1), k1 = Math.cos(p + c1), s2 = Math.sin(p + c1 + c2), k2 = Math.cos(p + c1 + c2);
+    var y0 = K.b0[0] * k0 - K.b0[1] * s0, y1 = y0 + (K.b1[0] - K.b0[0]) * k1 - (K.b1[1] - K.b0[1]) * s1, y2 = y1 + (K.b2[0] - K.b1[0]) * k2 - (K.b2[1] - K.b1[1]) * s2, y3 = y1 + (K.c2[0] - K.b1[0]) * k2 - (K.c2[1] - K.b1[1]) * s2;
+    var m = Math.max(K.palm[2] - (K.palm[0] * k0 - K.palm[1] * s0), K.back[2] - (K.back[0] * k0 - K.back[1] * s0));
+    return smax(smax(smax(smax(m, K.b0[2] - y0), K.b1[2] - y1), K.b2[2] - y2), K.c2[2] - y3) - K.base;
+  }
+  /* 步態：p = 這隻腳的相位 → u 週期進度、st 踩著的進度（-1 = 懸空）、sw 擺盪的進度、f 前後位置（0.5 = 最前、-0.5 = 最後） */
+  var GA = { u: 0, st: 0, sw: 0, f: 0 };
+  function gait(p) {
+    var u = (p - PI * 0.5) / TAU; u -= Math.floor(u); GA.u = u;
+    if (u < DUTY) { GA.st = u / DUTY; GA.sw = -1; GA.f = 0.5 - GA.st; }
+    else {                                                                      // 離地與落地的瞬間速度跟地面一致（Hermite），腳不會突然往前彈
+      var b = (u - DUTY) / (1 - DUTY), v = -(1 - DUTY) / DUTY;
+      GA.sw = b; GA.st = -1; GA.f = -0.5 + b * b * (3 - 2 * b) + v * (b * (1 - b) * (1 - b) - b * b * (1 - b));
+    }
+    return GA;
+  }
+  /* 走路時一隻腳的目標。停下來（go → 0）時不把腳拉回立正的位置：著地的釘在原地、懸空的就地放下，再起步時接著走 */
+  function stepT(T, L, p, go, stS, vx, vz) {
+    var G = gait(p), up = 1 - Math.pow(1 - go, 3), u = G.u, fo = L.fore, K = L.sole;
+    var peel = sm(DUTY - 0.19, DUTY + 0.08, u), reach = sm(DUTY + 0.06, DUTY + 0.25, u), land = sm(DUTY + 0.25, 1, u), free = sm(DUTY - 0.02, DUTY + 0.1, u);
+    var tilt = lerp(lerp((fo ? 0.54 : 0.56) * peel, -0.12, reach), 0, land) * up, lift = G.sw >= 0 ? Math.pow(Math.sin(PI * Math.pow(G.sw, 0.8)), 1.5) * up : 0;
+    T.tilt = tilt; T.out = L.s * (fo ? 0.04 : 0.1);
+    T.c1 = lerp(-tilt, lerp(0.02, -0.12, reach) * (1 - land) * up, free);
+    T.c2 = 0.28 * sm(DUTY - 0.01, DUTY + 0.13, u) * (1 - reach) * up;
+    T.spread = (0.09 * sm(0, 0.1, u) * (1 - peel) - 0.22 * peel * (1 - reach)) * up;                           // 踩實的時候腳趾被壓開，離地後併攏
+    // 腳跟抬起來時整個腳掌繞著趾根轉，腕／踝要跟著往前移，趾才會釘在原地
+    var dz = K.b0[1] - (K.b0[0] * Math.sin(tilt) + K.b0[1] * Math.cos(tilt)), nz = L.J[2].z + (fo ? 0.03 : 0.06);
+    T.p.set(L.J[2].x + vx * stS * G.f + L.s * 0.07 * lift, L.J[2].y + 0.006 + (fo ? 0.14 : 0.12) * lift, nz + vz * stS * G.f + dz);
+  }
+  /* 解一條腿：肩／髖 → 肘／膝 → 腕／踝在同一個平面上，腳掌平行地面（再加上 tilt、out），最後是腳趾 */
+  function solveLeg(B, L, pp, pq, T) {
+    var l0 = L.l0, l1 = L.l1, mx = l0 + l1 - 0.004, so = 0.05, i, o;
+    J0.copy(L.J[0]).sub(L.pr).applyQuaternion(pq).add(pp);
+    DD.subVectors(T.p, J0);
+    var d = DD.length() || 1e-6, dc = Math.max(d, Math.abs(l0 - l1) + 0.06);
+    if (d > mx - so) dc = mx - so * Math.exp(-(d - mx + so) / so);              // 快伸直時慢慢逼近，膝蓋不會啪一聲打直
+    DD.multiplyScalar(1 / d); J2.copy(J0).addScaledVector(DD, dc);
+    NV.crossVectors(L.pole, DD).normalize(); HV.crossVectors(DD, NV).normalize();
+    var a = (l0 * l0 - l1 * l1 + dc * dc) / (2 * dc), h = Math.sqrt(Math.max(0, l0 * l0 - a * a));
+    J1.copy(J0).addScaledVector(DD, a).addScaledVector(HV, h);
+    basis(NV, J0, J1, QU).multiply(L.r0); basis(NV, J1, J2, QL).multiply(L.r1);
+    B[L.n[0]].quaternion.copy(QI.copy(pq).invert()).multiply(QU);
+    B[L.n[1]].quaternion.copy(QI.copy(QU).invert()).multiply(QL);
+    QF.setFromEuler(EU.set(T.tilt, T.out, 0, 'YXZ'));
+    B[L.n[2]].quaternion.copy(QI.copy(QL).invert()).multiply(QF);
+    for (i = 0; i < 4; i++) {
+      o = L.toes[i];
+      B[o.n[0]].quaternion.setFromAxisAngle(o.ax, (T.c1 < 0 ? T.c1 * o.c : T.c1) + 0.4 * T.fc[i]).premultiply(QT.setFromAxisAngle(YAX, o.a * T.spread));
+      B[o.n[1]].quaternion.setFromAxisAngle(o.ax, T.c2 + T.fc[i]);
+    }
   }
   /* 往鏡頭方向的轉頭角度（相對於身體朝向） */
   function lookAngle(m) {
