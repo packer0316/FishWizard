@@ -563,6 +563,7 @@ void main(){
     initSpill(scene, g, m);
   }
   /* 從 (x,y,z) 噴出 n 枚金幣，總值 win；金幣飛到餘額時才把數字加上去。
+   * win = 0（表演途中噴的，錢還沒入帳）：不飛向餘額，掉在地上、停一下就縮小不見。
    * o（可省略）：{ sp 水平速度倍數, vy [最小, 最大] 往上的初速, ws 實際大小下限（公尺；特寫鏡頭裡看得出是一枚枚的錢）, hold 多停在地上幾秒 } */
   fx.coins = function (x, y, z, n, win, o) {
     var G = SG.game, each = Math.floor(win / n), rest = win - each * n;
@@ -573,7 +574,7 @@ void main(){
       var a = rnd() * TAU, sp = (1.6 + rnd() * 3.2) * (o.sp || 1);
       coins.push({ x: x, y: y, z: z, vx: Math.cos(a) * sp, vy: o.vy ? o.vy[0] + rnd() * (o.vy[1] - o.vy[0]) : 4.5 + rnd() * 4.5, vz: Math.sin(a) * sp * 0.7 + 0.8,
         rx: rnd() * TAU, ry: rnd() * TAU, wx: 6 + rnd() * 10, wy: 4 + rnd() * 8, t: -i * 0.012, hold: (o.hold || 0) + 0.55 + rnd() * 0.35 + i * 0.018, fly: 0,
-        sx: 0, sy: 0, sz: 0, v: v, ws: o.ws ? o.ws * (0.8 + rnd() * 0.4) : 0 });
+        sx: 0, sy: 0, sz: 0, v: v, stay: !win, ws: o.ws ? o.ws * (0.8 + rnd() * 0.4) : 0 });
     }
   };
   function stepCoins(dt) {
@@ -586,12 +587,14 @@ void main(){
       c.t += dt;
       if (c.t < 0) continue;
       c.rx += c.wx * dt; c.ry += c.wy * dt;
-      if (c.t < c.hold) {
+      if (c.stay ? c.fly < 1 : c.t < c.hold) {
+        if (c.stay && c.t > c.hold + 0.5) c.fly += dt / 0.3;
         c.vy -= 15 * dt;
         c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
         if (c.y < 0.12 && c.vy < 0) { c.y = 0.12; c.vy *= -0.5; c.vx *= 0.7; c.vz *= 0.7; }
         c.sx = c.x; c.sy = c.y; c.sz = c.z;
       } else {
+        if (c.stay) { coins.splice(i, 1); continue; }
         c.fly += dt / 0.6;
         var k = c.fly;
         if (k >= 1) { G.shown += c.v; if (SG.hud) SG.hud.pulse(); coins.splice(i, 1); continue; }   // 收進餘額（不出聲：噴出來時已經有金幣聲）
@@ -607,8 +610,8 @@ void main(){
       if (c.t < 0) continue;
       var d = Math.hypot(c.x - cam.position.x, c.y - cam.position.y, c.z - cam.position.z);
       // 大小跟著距離調整，讓畫面上的金幣差不多一樣大（飛向餘額時稍微變大）
-      var px = 7.5 + 5.5 * Math.min(1, c.fly * 1.5);
-      DM.position.set(c.x, c.y, c.z); DM.rotation.set(c.rx, c.ry, 0); DM.scale.setScalar(Math.max(0.03, c.ws * (1 - Math.min(1, c.fly * 5)), px * d * 0.00101));
+      var px = 7.5 + 5.5 * Math.min(1, c.stay ? 0 : c.fly * 1.5);
+      DM.position.set(c.x, c.y, c.z); DM.rotation.set(c.rx, c.ry, 0); DM.scale.setScalar(c.stay ? Math.max(0.03, c.ws, px * d * 0.00101) * Math.max(0.001, 1 - c.fly) : Math.max(0.03, c.ws * (1 - Math.min(1, c.fly * 5)), px * d * 0.00101));
       DM.updateMatrix(); coinMesh.setMatrixAt(n++, DM.matrix);
     }
     coinMesh.count = n;

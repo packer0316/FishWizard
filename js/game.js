@@ -37,6 +37,7 @@
     count: TYPES.map(function () { return 0; }),
     cd: TYPES.map(function (t) { return t.cd0 || 0; }),
     monsters: [], bolts: [],
+    heldWin: 0, owed: 0,                                        // 還沒公布的大獎；已經入帳、餘額數字還在往上滾的部分
     stats: { shots: 0, bet: 0, win: 0 }
   };
   SG.TYPE_BY_KEY = {};
@@ -221,37 +222,78 @@
   }
   G.release = release;
 
-  /* 擊殺：倒下、化成灰燼、噴出金幣。mul = 實際倍率（表演分配的），quiet = 不顯示贏分（表演自己會顯示總額） */
+  /* 擊殺：倒下、化成灰燼、噴出金幣。mul = 表演分配的倍率（錢等整場演完才入帳；沒給 = 一般擊殺，當下入帳），quiet = 身上不飄贏分 */
   function kill(m, b, mul, quiet) {
     m.state = 1; m.dieT = 0;
     m.dieDur = m.C.dieDur || [0.9, 1.3, 1.9, 2.4][m.def.tier];
     m.dieBet = b;
-    var win = Math.round(b * (mul !== undefined ? mul : m.def.odds));
-    payout(m, win, mul !== undefined ? mul : m.def.odds, quiet);
+    if (mul === undefined) payout(m, Math.round(b * m.def.odds), m.def.odds);
+    else coinShow(m, Math.round(b * mul), mul, quiet);
     if (SG.fx) SG.fx.killBurst(m);
     SG.sfx.kill(m);                                           // 爆散聲 + 這種怪物的叫聲 + 倒地
     if (m.C.onDie) m.C.onDie(m);
   }
   G.kill = kill;
 
-  /* 派彩：金幣從怪物身上噴出、飛回餘額；贏分飄字或大獎橫幅 */
-  function payout(m, win, mul, quiet) {
+  /* ---------- 派彩 ----------
+   * 一般擊殺（payout）：當下入帳，座位上方跳獎圈（wincircle.js），金幣帶著錢飛回餘額。
+   * 有大獎表演的：總額在開獎當下就決定了，但演完之前不能洩漏。先 holdPrize 記著，等表演、橫幅或總結面板都結束才 settlePrize：
+   * 獎圈在那一刻才跳，餘額也在那一刻才變。演出途中噴的金幣（coinShow）不帶錢，也不會飛回餘額。 */
+  function payout(m, win, mul) {
     if (win <= 0) return;
-    G.balance += win;
-    G.stats.win += win;
+    if (mul >= 25 && !(SG.shows && SG.shows.stage)) {          // 大獎橫幅：滾完分才入帳
+      var p = holdPrize(win), key = m.def.key;
+      coinShow(m, win, mul, true);
+      G.shake = Math.max(G.shake, 0.8);
+      SG.hud.bigWin(m.def.name, mul, win, function () { settlePrize(p, key, mul); });
+      return;
+    }
+    credit(win);
     if (SG.platform) SG.platform.add(win);
-    var c = m.hw[0] || [m.x, 1, m.z];
-    var n = Math.min(40, 3 + Math.round(Math.sqrt(mul) * 3));
-    if (SG.fx) SG.fx.coins(c[0], c[1], c[2], n, win);
-    else G.shown += win;
-    SG.sfx.coins(c[0], c[1], c[2], n);
+    if (SG.rings) SG.rings.show(m.def.key, win, mul);
+    spray(m, win, mul, win);
+    popWin(m, win, mul);
     checkMoney();
-    if (quiet) return;
-    var P = cam.project2(c[0], c[1] + (m.C.height || 1) * 0.4 * m.size, c[2], []);
-    if (mul >= 25 && !(SG.shows && SG.shows.stage)) { G.shake = Math.max(G.shake, 0.8); SG.hud.bigWin(m.def.name, mul, win); }
-    else if (SG.overlay) SG.overlay.popup(P[0], P[1] - 20, win, mul >= 10 ? 1.3 : mul >= 5 ? 1.1 : 0.9);
   }
-  G.payout = payout;
+  /* 演出用：噴金幣、飄贏分，不入帳 */
+  function coinShow(m, win, mul, quiet) {
+    if (win <= 0) return;
+    spray(m, win, mul, 0);
+    if (!quiet) popWin(m, win, mul);
+  }
+  G.coinShow = coinShow;
+  function credit(win) { G.balance += win; G.stats.win += win; }
+  /* 從怪物身上噴金幣，數量看倍率；carry = 這把金幣帶多少錢回餘額 */
+  function spray(m, win, mul, carry) {
+    var c = m.hw[0] || [m.x, 1, m.z], n = Math.min(40, 3 + Math.round(Math.sqrt(mul) * 3));
+    if (SG.fx) SG.fx.coins(c[0], c[1], c[2], n, carry);
+    else G.shown += carry;
+    SG.sfx.coins(c[0], c[1], c[2], n);
+  }
+  function popWin(m, win, mul) {
+    if (!SG.overlay) return;
+    var c = m.hw[0] || [m.x, 1, m.z], P = cam.project2(c[0], c[1] + (m.C.height || 1) * 0.4 * m.size, c[2], []);
+    SG.overlay.popup(P[0], P[1] - 20, win, mul >= 10 ? 1.3 : mul >= 5 ? 1.1 : 0.9);
+  }
+  /* 記著一筆還不能公布的大獎。排行榜的積分先記下（畫面上看不到），演到一半離開遊戲也不會丟 */
+  function holdPrize(win) {
+    if (SG.platform) SG.platform.add(win);
+    G.heldWin += win;
+    return { win: win };
+  }
+  /* 公布：入帳、跳獎圈，餘額的數字往上滾 */
+  function settlePrize(p, key, mul) {
+    G.heldWin -= p.win;
+    if (p.win <= 0) return;
+    credit(p.win);
+    G.owed += p.win;
+    if (SG.rings) SG.rings.show(key, p.win, mul);
+    SG.sfx.play('coins.m');
+    SG.hud.pulse();
+    if (mul >= 25) G.shake = Math.max(G.shake, 0.35);
+    checkMoney();
+  }
+  G.holdPrize = holdPrize; G.settlePrize = settlePrize;
 
   /* ====================================================================
    * 瞄準與施法
@@ -301,7 +343,7 @@
     if (!b) { if (G.bolts.length >= CFG.maxBolts) return; b = {}; G.bolts.push(b); }
     var S = CFG.spread, sp = G.weapon === 1, B = bet() * (sp ? S.cost : 1);
     if (G.balance < B) {
-      if (G.auto) { G.stopAuto('金幣不足，自動施法已停止'); return; }
+      if (G.auto) { autoBroke(); return; }
       G.balance += CFG.refill; G.shown += CFG.refill; SG.hud.toast('學院贈送體驗金幣 +' + CFG.refill.toLocaleString());
       SG.sfx.play('ui.gift');
     }
@@ -327,6 +369,8 @@
       else checkMoney();
     }
   }
+  /* 自動施法錢不夠：停止。但有大獎還沒入帳的話先等著，錢馬上就到 */
+  function autoBroke() { if (!(G.heldWin > 0)) G.stopAuto('金幣不足，自動施法已停止'); }
   function tierOf(B) { var i = CFG.bets.indexOf(B); return i < 2 ? 0 : i < 4 ? 1 : i < 6 ? 2 : 3; }
   G.tierOf = tierOf;
 
@@ -405,7 +449,7 @@
     for (var i = 0; i < n; i++) {
       var o = near[i], win = roll(o.def.odds);
       if (win) o.held = true;
-      var ch = { m: o, id: o.id, t: S.delay * Math.hypot(o.x - m.x, o.z - m.z) / S.range, stake: stake, win: win, odds: o.def.odds, x: b.x, y: b.y, z: b.z };
+      var ch = { m: o, id: o.id, t: S.delay * Math.hypot(o.x - m.x, o.z - m.z) / S.range, stake: stake, win: win, key: o.def.key, odds: o.def.odds, x: b.x, y: b.y, z: b.z };
       G.chains.push(ch);
       if (SG.fx) SG.fx.spreadArc(ch);
     }
@@ -419,7 +463,7 @@
       G.chains.splice(i, 1);
       if (!o.active || o.id !== ch.id) {
         // 牠在電弧抵達前就走出場外了：獎在命中當下已經開出來，照賠（沒有屍體可以噴金幣，直接入帳）
-        if (ch.win) { var w = Math.round(ch.stake * ch.odds); G.balance += w; G.shown += w; G.stats.win += w; if (SG.platform) SG.platform.add(w); G.won(ch.odds); }
+        if (ch.win) { settlePrize(holdPrize(Math.round(ch.stake * ch.odds)), ch.key, ch.odds); G.won(ch.odds); }
         continue;
       }
       if (o.state !== 0) continue;
@@ -674,7 +718,7 @@
       // 擴散彈：先集氣、集滿才出手（開始集氣後放開也會射出這一發）；兩發之間總共隔 CFG.spread.interval 秒
       var SP = CFG.spread;
       if (!G.charging && shoot && G.fireCD <= 0 && can) {
-        if (G.auto && G.balance < bet() * SP.cost) G.stopAuto('金幣不足，自動施法已停止');      // 自動模式錢不夠：不要白集一次氣
+        if (G.auto && G.balance < bet() * SP.cost) autoBroke();      // 自動模式錢不夠：不要白集一次氣
         else { G.charging = true; G.charge = 0; var wt = SG.wizard && SG.wizard.tip; SG.sfx.play('spread.charge', wt ? { x: wt.x, y: wt.y, z: wt.z } : null); }
       }
       if (G.charging) {
@@ -684,6 +728,8 @@
     } else if (shoot && G.fireCD <= 0 && can) { fire(); G.fireCD = CFG.fireInterval; }
     for (i = 0; i < G.bolts.length; i++) if (G.bolts[i].active) updateBolt(G.bolts[i], dt);
     updateChains(dt);
+    // 大獎入帳：餘額的數字往上滾到定位
+    if (G.owed > 0) { var up = G.owed < 1 ? G.owed : Math.max(1, G.owed * Math.min(1, dt * 7)); G.owed -= up; G.shown += up; }
     // 鏡頭震動
     if (G.shake > 0.001) {
       G.shake *= Math.exp(-dt * 5);

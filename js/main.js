@@ -20,11 +20,10 @@
   window.addEventListener('unhandledrejection', function (e) { fail(e.reason && e.reason.stack ? e.reason.stack : e.reason); });
 
   /* ---------- HUD ---------- */
-  var balNum = $('balNum'), betNum = $('betNum'), fpsEl = $('fps'), toastEl = $('toast'), bigEl = $('bigwin'), balEl = $('balance');
+  var balNum = $('balNum'), betNum = $('betNum'), fpsEl = $('fps'), toastEl = $('toast'), bigEl = $('bigwin'), seatEl = $('seat'), nameEl = $('playerName');
   var btnAuto = $('btnAuto'), btnLock = $('btnLock'), autoLeft = $('autoLeft'), lockIcon = $('lockIcon'), lockOdds = $('lockOdds');
-  var scoreEl = $('score'), scoreNum = $('scoreNum'), btnRank = $('btnRank'), btnSpread = $('btnSpread'), spreadCost = $('spreadCost'), shownWeapon = '';
-  var shownBal = -1, toastTimer = 0, big = null, shownMode = '', shownLock = '';
-  var scoreShow = -1, scoreDrawn = -1, scoreTot = 0;
+  var btnSpread = $('btnSpread'), spreadCost = $('spreadCost'), shownWeapon = '';
+  var shownBal = -1, shownName = '', toastTimer = 0, big = null, shownMode = '', shownLock = '';
   var fmt = function (n) { return Math.round(n).toLocaleString('en-US'); };
   var bmf = SG.bmf;                                    // 數字用點陣字型（uikit.js）
 
@@ -66,7 +65,7 @@
 
   SG.hud = {
     setBet: function (v) {
-      bmf.set(betNum, fmt(v), 'hud', 0.62);
+      bmf.set(betNum, fmt(v), 'hud', 0.57);
       var g = SG.game, i = g ? g.betIndex : SG.CFG.betIndex;
       $('betMinus').disabled = i <= 0; $('betPlus').disabled = i >= SG.CFG.bets.length - 1;
     },
@@ -75,12 +74,14 @@
       SG.sfx.play('ui.notice');
       clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1800);
     },
-    /* 大獎橫幅：odds = 這一筆贏了幾倍（決定最高演到第幾級），金額從 0 滾到 win */
-    bigWin: function (name, odds, win) {
+    /* 大獎橫幅：odds = 這一筆贏了幾倍（決定最高演到第幾級），金額從 0 滾到 win。
+     * done = 橫幅開始退場時呼叫（入帳、跳獎圈）；還沒演完就被下一個大獎蓋掉的話，當場呼叫 */
+    bigWin: function (name, odds, win, done) {
       var top = 0, i;
+      if (big && big.cb) { big.cb(); big.cb = null; }
       for (i = 1; i < WIN_TIERS.length; i++) if (odds >= WIN_TIERS[i].x) top = i;
       var roll = WIN_ROLL0 + WIN_ROLL * top;
-      big = { t: 0, v: win, odds: odds, top: top, tier: -1, roll: roll, end: roll + WIN_HOLD + 0.15 * top, done: false, out: false, rain: 0 };
+      big = { t: 0, v: win, odds: odds, top: top, tier: -1, roll: roll, end: roll + WIN_HOLD + 0.15 * top, done: false, out: false, rain: 0, cb: done };
       SG.sfx.bigStart(big.end);
       bwName.textContent = name + '  ×' + odds;
       bmf.set(bwVal, '+0', 'big', 0.62);
@@ -88,10 +89,16 @@
       bigEl.className = ''; void bigEl.offsetWidth;
       setTier(0, true);
     },
-    pulse: function () { balEl.classList.remove('pulse'); void balEl.offsetWidth; balEl.classList.add('pulse'); },
-    /* 金幣飛回的目標（邏輯像素） */
-    coinTarget: { x: 46, y: 679 }
+    pulse: function () { seatEl.classList.remove('pulse'); void seatEl.offsetWidth; seatEl.classList.add('pulse'); },
+    /* 金幣飛回的目標（邏輯像素）：座位面板上的金幣圖示 */
+    coinTarget: { x: 537, y: 691 }
   };
+  /* 財產：位數多到放不下時縮小字，不會超出面板、也不會蓋到金幣圖示 */
+  var BAL_W = 196, BAL_SCALE = 0.675;
+  function setBalance(v) {
+    var text = fmt(v);
+    bmf.set(balNum, text, 'gold', Math.min(BAL_SCALE, BAL_W / (bmf.width(text, 'gold') || 1)));
+  }
 
   function G() { return SG.game; }
   /* 自動：進行中按一下 = 停止；否則打開自動面板，按「確定」才開始。鎖定：開關鎖定模式（與自動互斥） */
@@ -102,10 +109,8 @@
   }
   function lockClick() { var g = G(); if (g && !g.showcase) { g.setLock(!g.lock); SG.sfx.play(g.lock ? 'ui.on' : 'ui.off'); } }
   function helpClick() { var H = SG.helpPanel, g = G(); if (!H || !g || g.showcase) return; if (H.isOpen) H.close(); else H.open(); }
-  function rankClick() { var R = SG.rankPanel, g = G(); if (!R || !g || g.showcase) return; if (R.isOpen) R.close(); else R.open(); }
   btnAuto.addEventListener('click', autoClick);
   btnLock.addEventListener('click', lockClick);
-  btnRank.addEventListener('click', rankClick);
   $('btnHelp').addEventListener('click', helpClick);
   /* 擴散彈：按一下切換武器（一般光彈 ⇄ 擴散彈） */
   function spreadClick() { var g = G(); if (g && !g.showcase) { g.setWeapon(g.weapon ? 0 : 1); SG.sfx.play('ui.weapon'); } }
@@ -134,6 +139,8 @@
   }
   $('betMinus').addEventListener('click', function () { if (G()) G().setBet(-1); });
   $('betPlus').addEventListener('click', function () { if (G()) G().setBet(1); });
+  // 滑鼠點完不留鍵盤焦點：不然接著按住空白鍵施法，放開時會再按到一次 －／＋
+  ['betMinus', 'betPlus'].forEach(function (id) { $(id).addEventListener('mousedown', function (e) { e.preventDefault(); }); });
 
   /* ---------- 版面與解析度 ---------- */
   var cssScale = 1, fixedScale = parseFloat(qs.get('scale')) || 0;
@@ -182,7 +189,6 @@
     if (e.repeat || !G()) return;
     var k = e.key.toLowerCase();
     if (SG.autoPanel && SG.autoPanel.isOpen) { if (k === 'escape') SG.autoPanel.close(); return; }   // 面板開著：快捷鍵不作用
-    if (SG.rankPanel && SG.rankPanel.isOpen) { if (k === 'escape' || k === 'r') SG.rankPanel.close(); return; }
     if (SG.helpPanel && SG.helpPanel.isOpen) {
       if (k === 'escape' || k === 'h') SG.helpPanel.close();
       else if (k === 'arrowleft') SG.helpPanel.prev();
@@ -192,7 +198,6 @@
     if (k === 'a') autoClick();
     else if (k === 'l') lockClick();
     else if (k === 's') spreadClick();
-    else if (k === 'r') rankClick();
     else if (k === 'h') helpClick();
     else if (k === 'arrowup' || k === '=' || k === '+') G().setBet(1);
     else if (k === 'arrowdown' || k === '-') G().setBet(-1);
@@ -254,7 +259,6 @@
       await wait(10);
       try { SG.portraits.make(); } catch (err) { fail('[portraits] ' + (err.stack || err)); }
       if (SG.autoPanel) SG.autoPanel.init(hudEl);
-      if (SG.rankPanel) SG.rankPanel.init(hudEl);
       if (SG.helpPanel) SG.helpPanel.init(hudEl);
       if (SG.devPanel) SG.devPanel.init(hudEl);
       if (SG.sfx) SG.sfx.initHud(hudEl);
@@ -311,21 +315,11 @@
     var g = SG.game;
     if (g) {
       var bal = Math.round(g.shown);
-      if (bal !== shownBal) { shownBal = bal; bmf.set(balNum, fmt(bal), 'hud', 0.62); }
+      if (bal !== shownBal) { shownBal = bal; setBalance(bal); }
       syncHud(g);
-      // 積分：數字往上滾到目前的總分（存檔讀回來的那一下直接跳過去，不滾）
-      var P = SG.platform;
-      if (P && P.ready) {
-        var tot = P.total;
-        if (scoreShow < 0 || tot < scoreShow) scoreShow = scoreTot = tot;
-        else if (tot > scoreShow) {
-          if (tot > scoreTot) { scoreTot = tot; scoreEl.classList.remove('pulse'); void scoreEl.offsetWidth; scoreEl.classList.add('pulse'); }
-          scoreShow += Math.max(1, (tot - scoreShow) * Math.min(1, raw * 5));
-          if (tot - scoreShow < 1) scoreShow = tot;
-        }
-        var sv = Math.floor(scoreShow);
-        if (sv !== scoreDrawn) { scoreDrawn = sv; bmf.set(scoreNum, fmt(sv), 'win', 0.44); }
-      }
+      // 玩家名稱：平台登入的使用者；試玩或直接開 index.html 時沒有名稱，留空
+      var P = SG.platform, nm = P && P.user && (P.user.displayName || P.user.username) || '';
+      if (nm !== shownName) { shownName = nm; nameEl.textContent = nm; }
     }
     if (big) {
       // 每一級佔一樣長的時間：金額在這一段裡從這一級的門檻滾到下一級的門檻；最後一級滾到實際的贏分，尾巴放慢
@@ -346,7 +340,7 @@
         if (SG.overlay) SG.overlay.coinBurst(640, 300, 18 + 14 * B.tier, 1.05 + 0.08 * B.tier);
         if (g) g.shake = Math.max(g.shake || 0, 0.4 + 0.12 * B.tier);
       }
-      if (B.t >= B.end && !B.out) { B.out = true; bigEl.classList.add('out'); bwEdge.classList.remove('show'); }
+      if (B.t >= B.end && !B.out) { B.out = true; bigEl.classList.add('out'); bwEdge.classList.remove('show'); if (B.cb) { B.cb(); B.cb = null; } }
       if (B.t >= B.end + 0.5) { bigEl.className = ''; big = null; }
     }
 

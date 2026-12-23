@@ -3,7 +3,7 @@
  *   SG.bmf.draw(g, text, x, y, font, scale, align)    畫在 2D 畫布上（y = 垂直中心；align = 'left' | 'center' | 'right'）
  *   SG.bmf.width(text, font)                          未縮放的寬度
  *   SG.uiImg(name)                                    assets/ui/<name>.png 的 Image（還沒載完時 .ok 是 false）
- * 字型：hud = 白字黑邊（金幣、押注）、win = 金色筆刷字（贏分）、big = 大號金色筆刷字（大獎）、num = 面板的順序編號。
+ * 字型：hud = 白字黑邊（押注）、gold = 橘黃字黑邊（財產）、win = 金色筆刷字（贏分）、big = 大號金色筆刷字（大獎）、num = 面板的順序編號。
  * 每個字元在圖上是一格固定高度的格子，所以排版只要把格子一個接一個排下去。 */
 (function () {
   'use strict';

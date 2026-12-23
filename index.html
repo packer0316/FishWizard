@@ -22,28 +22,29 @@
   <canvas id="fx2d" width="1280" height="720"></canvas>
   <div id="hud">
     <div id="room">休閒178房</div>
-    <div id="score"><em>積分</em><span class="bmf" id="scoreNum"></span></div>
     <div id="fps">— FPS</div>
 
     <button id="btnHelp" type="button" aria-label="說明"><i class="ic"></i></button>
     <div id="lockIcon"><img alt=""><span class="bmf" id="lockOdds"></span></div>
     <div id="side">
       <button id="btnLock" type="button" aria-label="鎖定"><i class="ic"></i></button>
-      <button id="btnAuto" type="button" aria-label="自動"><i class="ic"></i><span class="bmf" id="autoLeft"></span></button>
       <button id="btnSpread" type="button" aria-label="擴散彈"><i class="ic"></i><i class="ring"></i><span class="cost"><i></i><span class="bmf" id="spreadCost"></span></span></button>
-      <button id="btnRank" type="button" aria-label="排行榜"><i class="ic"></i></button>
+      <button id="btnAuto" type="button" aria-label="自動"><i class="ic"></i><span class="bmf" id="autoLeft"></span></button>
     </div>
 
-    <div id="balance"><i class="coin"></i><span class="bmf" id="balNum"></span></div>
-    <div id="betBox">
+    <div id="seat">
       <button id="betMinus" type="button" aria-label="降低押注"></button>
-      <div id="bet"><span class="bmf" id="betNum"></span></div>
+      <div id="seatPlate">
+        <span class="bmf" id="betNum"></span>
+        <span id="playerName"></span>
+        <i class="coin"></i>
+        <span class="bmf" id="balNum"></span>
+      </div>
       <button id="betPlus" type="button" aria-label="提高押注"></button>
     </div>
 
     <div id="bigwin"><div class="bw-title" id="bwTitle">BIG WIN</div><div class="bw-name" id="bwName"></div><div class="bw-val"><span class="bmf" id="bwVal"></span></div></div>
     <div id="toast"></div>
-    <div id="hint">按住畫面施法　L 鎖定　A 自動　S 擴散　R 排行　H 說明　M 音效　↑↓ 押注</div>
   </div>
 </div>
 <pre id="err"></pre>
@@ -82,6 +83,7 @@
 <script src="js/fx.js"></script>
 <script src="js/blood.js"></script>
 <script src="js/uikit.js"></script>
+<script src="js/wincircle.js"></script>
 <script src="js/overlay.js"></script>
 <script src="js/game.js"></script>
 <script src="js/dice.js"></script>
@@ -93,7 +95,6 @@
 <script src="js/portraits.js"></script>
 <script src="js/autopanel.js"></script>
 <script src="js/platform.js"></script>
-<script src="js/rankpanel.js"></script>
 <script src="js/helppanel.js"></script>
 <script src="js/devpanel.js"></script>
 <script src="js/main.js"></script>

@@ -26,19 +26,9 @@ body { display: flex; align-items: center; justify-content: center; font-family:
   font-size: 21px; font-weight: 800; letter-spacing: 1px; color: #ffe6cc; white-space: nowrap;
   text-shadow: 0 2px 0 #2a0f0e, 0 0 6px rgba(0, 0, 0, 0.7);
 }
-/* 左上：累積積分（排行榜用的分數） */
-#score {
-  position: absolute; left: 10px; top: 68px; min-width: 196px; height: 44px; padding: 0 16px 0 14px;
-  display: flex; align-items: center; gap: 10px;
-  background: url(../assets/ui/plate_bar.png) 0 0 / 100% 100% no-repeat;
-}
-#score em { font-style: normal; font-size: 15px; font-weight: 800; letter-spacing: 2px; color: #ffe6cc; text-shadow: 0 2px 0 #2a0f0e; }
-#score .bmf { transform-origin: 0 50%; }
-#score.pulse .bmf { animation: scorePop 0.35s ease-out; }
-@keyframes scorePop { 0% { transform: scale(1); filter: brightness(1); } 35% { transform: scale(1.16); filter: brightness(1.5); } 100% { transform: scale(1); filter: brightness(1); } }
 #fps { position: absolute; right: 12px; top: 8px; font: 11px Consolas, monospace; color: rgba(235, 220, 200, 0.6); text-shadow: 0 1px 2px #000; }
 
-/* ---------- 右側：鎖定、自動、擴散彈、排行 ---------- */
+/* ---------- 右側：鎖定、擴散彈、自動 ---------- */
 #side { position: absolute; right: 10px; top: 236px; display: flex; flex-direction: column; gap: 8px; }
 #side button {
   position: relative; width: 87px; height: 96px; background-image: url(../assets/ui/btn_side.png);
@@ -47,7 +37,6 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #side button .ic { position: absolute; left: 50%; top: 50%; background-repeat: no-repeat; transition: filter 0.15s; }
 #btnLock .ic { width: 60px; height: 57px; margin: -30px 0 0 -30px; background-image: url(../assets/ui/icon_lock.png); }
 #btnAuto .ic { width: 57px; height: 58px; margin: -31px 0 0 -29px; background-image: url(../assets/ui/icon_auto.png); }
-#btnRank .ic { width: 60px; height: 58px; margin: -30px 0 0 -30px; background-image: url(../assets/ui/icon_rank.png); }
 #side button:active { transform: scale(0.94); }
 /* 啟用中：整顆發出橘光，圖示轉成橘色（跟押注鈕按下時的橘色一致） */
 #side button.on { filter: brightness(1.3) drop-shadow(0 0 9px rgba(255, 150, 40, 0.95)); }
@@ -87,30 +76,31 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #lockIcon img { position: absolute; left: 5px; top: 3px; width: 70px; height: 70px; }
 #lockOdds { position: absolute; right: 3px; bottom: 0; }
 
-/* ---------- 下方：金幣、押注 ---------- */
-#balance {
-  position: absolute; left: 12px; bottom: 12px; width: 268px; height: 58px; padding: 0 20px 0 62px;
-  display: flex; align-items: center; justify-content: flex-end;
-  background: url(../assets/ui/plate_bar.png) 0 0 / 100% 100% no-repeat;
+/* ---------- 下方中央：玩家座位（疊在巫師身上） ----------
+   上排 = 押注、玩家名稱；下排 = 金幣圖示、財產；左右兩側 = 押注 －／＋。
+   版面照 Zombie 的 SeatInfo.csb 放大 1.35 倍（底板 196×71 → 264×96）。金幣圖示移動的話，main.js 的 coinTarget 要跟著改 */
+#seat { position: absolute; left: 431px; bottom: 0; width: 418px; height: 96px; }
+#seatPlate { position: absolute; left: 77px; top: 0; width: 264px; height: 96px; pointer-events: auto; background: url(../assets/ui/plate_seat.png) 0 0 / 100% 100% no-repeat; }
+#betNum { position: absolute; left: 44px; top: 22px; transform: translate(-50%, -50%); }
+#playerName {
+  position: absolute; left: 94px; top: 11px; width: 164px; height: 28px; line-height: 28px; text-align: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 18px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px #000, 0 0 6px rgba(0, 0, 0, 0.8);
 }
-#balance.pulse .coin { animation: pulse 0.3s; }
+#balNum { position: absolute; right: 15px; top: 65px; transform: translateY(-50%); }
+#seatPlate .coin { position: absolute; left: 11px; top: 48px; width: 37px; height: 39px; background: url(../assets/ui/coin.png) 0 0 / 100% 100% no-repeat; }
+#seat.pulse .coin { animation: pulse 0.3s; }
 @keyframes pulse { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
-.coin { position: absolute; left: 12px; top: 6px; width: 44px; height: 46px; background: url(../assets/ui/coin.png) no-repeat; }
 
-#betBox { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; }
-#betMinus, #betPlus { width: 72px; height: 80px; flex: none; }
+#betMinus, #betPlus { position: absolute; bottom: 0; width: 72px; height: 80px; }
+#betMinus { left: 0; }
+#betPlus { right: 0; }
 #betMinus { background-image: url(../assets/ui/bet_minus.png); }
 #betPlus { background-image: url(../assets/ui/bet_plus.png); }
 #betMinus:active { background-image: url(../assets/ui/bet_minus_on.png); }
 #betPlus:active { background-image: url(../assets/ui/bet_plus_on.png); }
 #betMinus:disabled { background-image: url(../assets/ui/bet_minus_off.png); cursor: default; }
 #betPlus:disabled { background-image: url(../assets/ui/bet_plus_off.png); cursor: default; }
-#bet {
-  width: 132px; height: 62px; flex: none; display: flex; align-items: center; justify-content: center; padding-bottom: 2px;
-  background: url(../assets/ui/plate_bet.png) 0 0 / 100% 100% no-repeat;
-}
-
-#hint { position: absolute; right: 14px; bottom: 8px; font-size: 12px; color: rgba(255, 230, 204, 0.5); letter-spacing: 1px; text-shadow: 0 1px 2px #000; }
 
 /* ---------- 提示與大獎 ---------- */
 #toast {

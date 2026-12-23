@@ -188,6 +188,7 @@
         if (!SG.bmf.draw(g, 'x' + Math.round(sh.shown), mx, my, 'win', 0.78 * pop, 'center')) goldText('×' + Math.round(sh.shown), mx, my, 40 * pop, 1);
       }
     }
+    if (G && !G.showcase && SG.rings) SG.rings.draw(g, dt);      // 座位上方的獎圈
     // 贏分飄字
     for (i = pops.length - 1; i >= 0; i--) {
       var p = pops[i];

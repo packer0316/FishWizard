@@ -69,12 +69,15 @@
     }
   }
   function freeze(v, c, a) { if (!v.active) return; v.data.slow = 0.02; kit.tint(v.inst, c[0], c[1], c[2], a); }
+  /* 累計倍率往上加。演出途中只有倍率在跳，錢等整場演完才一次入帳（settle） */
+  function count(sh, odds) { sh.paid += odds; sh.shown = sh.paid; sh.bumpT = sh.t; }
+  /* 沒有怪物可以倒下的那幾種（受害者已經離場、轉盤、拉霸、抽牌…）：從 at 噴金幣，倍率往上加 */
+  function tally(sh, at, odds) { SG.game.coinShow(at, sh.bet * odds, odds, true); count(sh, odds); }
   /* mul = 實際拿走的倍率（沒給 = 牠自己的倍率）；quiet = 身上不飄贏分 */
   function payVictim(sh, v, mul, quiet) {
     var G = SG.game, odds = mul !== undefined ? mul : v.def.odds;
-    if (v.active && v.state === 0) { v.lift = 0; G.kill(v, sh.bet, odds, quiet); }
-    else G.payout(v, sh.bet * odds, odds, true);
-    sh.paid += odds; sh.shown = sh.paid; sh.bumpT = sh.t;
+    if (v.active && v.state === 0) { v.lift = 0; G.kill(v, sh.bet, odds, quiet); count(sh, odds); }
+    else tally(sh, v, odds);
     if (!sh.draw && !sh.noBanner) sfx.play('show.bump', { pitch: Math.pow(2, Math.min(1, sh.paid / sh.T) * 0.75) });   // 累計倍率跳一下：越接近總倍率音越高
   }
   /* 讓主角停在特殊動作的某個進度（k = 0..1） */
@@ -83,14 +86,26 @@
     var G = SG.game, m = sh.m, self = sh.T - sh.paid, win = sh.bet * sh.T;
     m.act = 0;
     if (m.active && m.state === 0) G.kill(m, sh.bet, self, true);
-    else G.payout(m, sh.bet * self, self, true);
+    else G.coinShow(m, sh.bet * self, self, true);
     sh.paid = sh.T; sh.shown = sh.T; sh.bumpT = sh.t;
-    if (sh.noBanner) { /* 表演自己有總結面板 */ }
-    else if (sh.T >= 25) { G.shake = Math.max(G.shake, 1.0); SG.hud.bigWin(m.def.name + '・' + SHOWS[sh.key].title, sh.T, win); }
-    else if (SG.overlay) { center(m, V1); var P = cam.project2(V1.x, V1.y + 1, V1.z, []); SG.overlay.popup(P[0], P[1] - 30, win, 1.6); }
+    if (sh.noBanner) { /* 表演自己有總結面板（sumUp），面板滾完才入帳 */ }
+    else if (sh.T >= 25) { G.shake = Math.max(G.shake, 1.0); SG.hud.bigWin(m.def.name + '・' + SHOWS[sh.key].title, sh.T, win, function () { settle(sh); }); }
+    else {
+      if (SG.overlay) { center(m, V1); var P = cam.project2(V1.x, V1.y + 1, V1.z, []); SG.overlay.popup(P[0], P[1] - 30, win, 1.6); }
+      settle(sh);
+    }
     if (G.won) G.won(sh.T);                 // 自動施法的「大於指定倍率停止」：等表演演完才停
   }
+  /* 整場的獎金入帳、跳獎圈：在橫幅、總結面板退場的那一刻（沒有橫幅的小獎 = 表演結束的當下） */
+  function settle(sh) {
+    if (!sh.prize) return;
+    SG.game.settlePrize(sh.prize, sh.key, sh.T);
+    sh.prize = null;
+  }
+  /* 自己有總結面板的表演：滾分面板退場時入帳 */
+  function sumUp(sh) { sh.summed = true; S.summary(SHOWS[sh.key].title, sh.T, sh.bet * sh.T, function () { settle(sh); }); }
   function cleanup(sh) {
+    if (sh.noBanner && !sh.summed) settle(sh);          // 主角中途不見了，沒演到總結面板：錢照給
     sh.victims.forEach(function (v) {
       if (v.active && v.state === 0) { v.held = false; v.data.slow = 0; v.lift = 0; kit.tint(v.inst, 1, 1, 1, 0); }
     });
@@ -569,7 +584,7 @@ if (vBle.g + vBle.b > 0.0) {
           if (P.y < 1.8) fx.groundBurst(P.x, P.z, 3, W_GND, { n: 0.7 });
           sfx.play('ghost.pop', P);
           if (nd.v.id === nd.id) payVictim(sh, nd.v);
-          else { G.payout({ hw: [[P.x, P.y, P.z]] }, sh.bet * nd.odds, nd.odds, true); sh.paid += nd.odds; sh.shown = sh.paid; sh.bumpT = sh.t; }   // 已經離場：照樣派彩
+          else { tally(sh, { hw: [[P.x, P.y, P.z]] }, nd.odds); }   // 已經離場：照樣派彩
           // 鎖鏈：整條亮一下、碎成光點
           if ((b = nd.beam)) {
             b.life = b.age + 0.16; b.bright += 2.5; b.marq = 1.6; b.sag = 0;
@@ -772,8 +787,7 @@ if (vBle.g + vBle.b > 0.0) {
         }
         open++;
         if (v.id !== e.id) {                        // 這隻已經離場（怪物的欄位換成別隻了）：照樣派彩，不演
-          G.payout({ hw: [[d.o.x, 1, d.o.z]] }, sh.bet * e.odds, e.odds, true);
-          sh.paid += e.odds; sh.shown = sh.paid; sh.bumpT = sh.t;
+          tally(sh, { hw: [[d.o.x, 1, d.o.z]] }, e.odds);
           e.st = 2; e.imp = null; e.beam.life = Math.min(e.beam.life, e.beam.age + 0.3);
           return;
         }
@@ -1566,7 +1580,7 @@ if (vBle.g + vBle.b > 0.0) {
             for (var j = 0; j < 7; j++) fx.emit(V3.x + (rnd() - 0.5) * 0.8, 0.2 + rnd() * V3.y, V3.z + (rnd() - 0.5) * 0.8, 0, 2.5 + rnd() * 2.5, 0, 0.5 + rnd() * 0.3, 0.6, 1.5, 1.5, 0.45, 0.08, fx.S.FLAME, -1.5, 1.2, 0, 0, 0, undefined, (rnd() - 0.5) * 3, 0.1, 1.0);
             sfx.play('scorch', V3);
             payVictim(sh, v);
-          } else { G.payout({ hw: [[v.x, 1.2, v.z]] }, sh.bet * q.odds, q.odds, true); sh.paid += q.odds; sh.shown = sh.paid; sh.bumpT = sh.t; }
+          } else { tally(sh, { hw: [[v.x, 1.2, v.z]] }, q.odds); }
         }
       }
     }
@@ -1596,7 +1610,7 @@ if (vBle.g + vBle.b > 0.0) {
         if (q.st === 2) return;
         q.st = 2;
         if (q.v.active && q.v.id === q.id && q.v.state === 0) payVictim(sh, q.v);
-        else { G.payout({ hw: [[q.v.x, 1.2, q.v.z]] }, sh.bet * q.odds, q.odds, true); sh.paid += q.odds; sh.shown = sh.paid; sh.bumpT = sh.t; }
+        else { tally(sh, { hw: [[q.v.x, 1.2, q.v.z]] }, q.odds); }
       });
       // 沒被燒到的怪物：全部震出場外（表演結束才放回來）
       G.monsters.forEach(function (o) {
@@ -1699,8 +1713,7 @@ if (vBle.g + vBle.b > 0.0) {
     var c = SL && SL.SYMS[sym] ? SL.SYMS[sym].c : [3.2, 2.2, 0.8], cm = Math.max(c[0], c[1], c[2], 0.01);
     sp.st = 6; sp.t0 = sh.t;
     if (SL) { SL.win(sym, '×' + a); if (last && SL.jackpot) SL.jackpot(); SL.tray(DV3); } else DV3.set(DG_CX, 0.8, DG_CZ + 2);
-    G.payout({ hw: [[DV3.x, DV3.y, DV3.z]] }, sh.bet * a, a, true);
-    sh.paid += a; sh.shown = sh.paid; sh.bumpT = sh.t;
+    tally(sh, { hw: [[DV3.x, DV3.y, DV3.z]] }, a);
     d.pop = { text: 'x' + a, win: Math.round(sh.bet * a), t: sh.t, big: last };
     for (i = 0; i < 3; i++) {
       if (SL) SL.reel(i, DV4); else DV4.set(DG_CX + (i - 1) * 1.9, 2.6, DG_CZ + 1.7);
@@ -1886,7 +1899,7 @@ if (vBle.g + vBle.b > 0.0) {
         }
         dragonCam(sh, dt);
         dragonLight(sh, dt);
-        if (!d.summed && t >= d.fin + DG.OUT - 0.6) { d.summed = true; S.summary(SHOWS.dragon.title, sh.T, sh.bet * sh.T); }
+        if (!sh.summed && t >= d.fin + DG.OUT - 0.6) sumUp(sh);
         return t >= d.fin + DG.OUT;
       }
       m.act = 1; m.actT = 0;                                   // 停在原本的路徑上（位置由 flight 接管；有 fly 時 dragon.js 不看 act）
@@ -1958,7 +1971,7 @@ if (vBle.g + vBle.b > 0.0) {
     sfx.drop(sh, 'chg' + i, 0.02);
     sfx.play('spew', { x: P.x, y: P.y, z: P.z, pitch: Math.pow(2, i / 12) }); sfx.play('coins.l', { x: P.x, y: P.y, z: P.z, gain: 0.7 + 0.1 * i, delay: 0.12 }); sfx.duck(-6, 0.8);
     var p = d.parts[i];
-    if (p > 0) { G.payout(m, sh.bet * p, p, true); sh.paid += p; sh.shown = sh.paid; sh.bumpT = sh.t; }
+    if (p > 0) { tally(sh, m, p); }
     d.pops.push({ t: sh.t, p: p });
     sfx.play('show.bump', { pitch: Math.pow(2, 2 * d.pops.length / 12) });
     d.spewT = sh.t;
@@ -2109,7 +2122,7 @@ if (vBle.g + vBle.b > 0.0) {
           if (zk >= 0.12 && !d.lidDown) { d.lidDown = true; sfx.play('lid', { x: V1.x, y: V1.y, z: V1.z, gain: 0.6, pitch: 0.8 }); }
           d.k = Math.max(0, 0.93 * (1 - zk / 0.35));
           if (rnd() < dt * 6) fx.smoke(V1.x, V1.y + 0.1, V1.z, 1, 0.3 * s, 0.4 * s, [0.24, 0.22, 0.2], 0.4, 0.6, 1.3);   // 洩了氣，縫裡還在冒煙
-          if (t >= d.endT) { sh.noBanner = true; finish(sh); S.summary(SHOWS.chest.title, sh.T, sh.bet * sh.T); return true; }   // 鏡頭回到平常視角，接著跳出總結面板滾分
+          if (t >= d.endT) { sh.noBanner = true; finish(sh); sumUp(sh); return true; }   // 鏡頭回到平常視角，接著跳出總結面板滾分
         }
       } else if (d.done < R.length && t >= R[d.done].t0) {
         d.k = Math.pow((t - R[d.done].t0) / (R[d.done].t1 - R[d.done].t0), 1.25);
@@ -2284,7 +2297,7 @@ if (vBle.g + vBle.b > 0.0) {
             if (live) {
               if (v.inst) v.inst.mats.forEach(function (mt) { var u = mt.userData.u; if (u) u.uDiss.value.set(0.7, 1.0, 0.8, u.uDiss.value.w); });   // 化成灰白的石屑，不是橘色的餘燼
               payVictim(sh, v);
-            } else { G.payout({ hw: [[e.p.x, e.p.y, e.p.z]] }, sh.bet * e.odds, e.odds, true); sh.paid += e.odds; sh.shown = sh.paid; sh.bumpT = sh.t; }
+            } else { tally(sh, { hw: [[e.p.x, e.p.y, e.p.z]] }, e.odds); }
           }
         });
         if (t >= d.tEnd) {
@@ -2362,7 +2375,7 @@ if (vBle.g + vBle.b > 0.0) {
         sfx.play('pounce', { x: d.pos.x, y: 1, z: d.pos.z });
         d.st = 1;
       }
-      function payMissing(q) { G.payout({ hw: [[d.pos.x, 1, d.pos.z]] }, sh.bet * q.odds, q.odds, true); sh.paid += q.odds; sh.shown = sh.paid; sh.bumpT = sh.t; }
+      function payMissing(q) { tally(sh, { hw: [[d.pos.x, 1, d.pos.z]] }, q.odds); }
 
       if (d.st === 0) {
         // ---- 長嚎 ----
@@ -2551,8 +2564,7 @@ if (vBle.g + vBle.b > 0.0) {
   }
   function wheelPay(sh, gain, P) {
     if (gain <= 0) return;
-    SG.game.payout({ hw: [[P.x, P.y, P.z]] }, sh.bet * gain, gain, true);
-    sh.paid += gain; sh.shown = sh.paid; sh.bumpT = sh.t;
+    tally(sh, { hw: [[P.x, P.y, P.z]] }, gain);
   }
   var WHC = { coin: [3.2, 2.3, 0.9], mul: [2.6, 1.4, 3.4], spin: [0.9, 3.0, 1.7] };
   function wheelStep(sh, dt) {
@@ -2818,7 +2830,7 @@ if (vBle.g + vBle.b > 0.0) {
               fx.smoke(V1.x, V1.y, V1.z, 3, 1.2, 0.8, [0.05, 0.14, 0.06], 0.4, 0.8, 1.1);
               sfx.play('venom', V1);
               payVictim(sh, v);
-            } else { G.payout({ hw: [[m.x, 2, m.z]] }, sh.bet * r.odds, r.odds, true); sh.paid += r.odds; sh.shown = sh.paid; sh.bumpT = sh.t; }
+            } else { tally(sh, { hw: [[m.x, 2, m.z]] }, r.odds); }
             G.shake = Math.max(G.shake, 0.3);
           }
         }
@@ -2841,8 +2853,7 @@ if (vBle.g + vBle.b > 0.0) {
           G.shake = Math.max(G.shake, 0.5 + 0.04 * j);
           m.kickV += 1.2;
           if (r.chunk) {
-            G.payout({ hw: [[V1.x, V1.y, V1.z]] }, sh.bet * r.chunk, r.chunk, true);
-            sh.paid += r.chunk; sh.shown = sh.paid; sh.bumpT = sh.t;
+            tally(sh, { hw: [[V1.x, V1.y, V1.z]] }, r.chunk);
           }
           if (d.opened) {
             // 斬落的頭交給石輪：一路石化、重鑄成石板、嵌進去（前兩塊慢，鏡頭跟拍；之後越來越快）
@@ -2879,10 +2890,11 @@ if (vBle.g + vBle.b > 0.0) {
    * ==================================================================== */
   /* 回傳 true = 由表演接手（之後會自己派彩）；false = 照一般擊殺處理 */
   /* ---------- 總結面板：表演結束、鏡頭回到平常視角之後，金額從 0 一路滾到總贏分，滾完「砰」一下定格，停一會兒再淡出 ----------
-   * 滾分的時候一樣暫停施法（滾完就恢復，面板淡出時已經可以打）。overlay.js 每幀呼叫 S.drawPost 畫在最上層。 */
+   * 滾分的時候一樣暫停施法（滾完就恢復，面板淡出時已經可以打）。overlay.js 每幀呼叫 S.drawPost 畫在最上層。
+   * done = 面板開始淡出時呼叫（入帳、跳獎圈） */
   var sums = [], SUM_DELAY = 0.4;
-  S.summary = function (title, T, win) {
-    sums.push({ title: title, T: T, win: win, u: -SUM_DELAY, roll: 1.5 + Math.min(1.3, T / 50), coins: [], acc: 0, slam: false });
+  S.summary = function (title, T, win, done) {
+    sums.push({ title: title, T: T, win: win, done: done, u: -SUM_DELAY, roll: 1.5 + Math.min(1.3, T / 50), coins: [], acc: 0, slam: false });
   };
   function sumTimes(q) { var r0 = 0.3, r1 = r0 + q.roll; return { r0: r0, r1: r1, end: r1 + 1.5, out: r1 + 1.9 }; }
   function sumCoin(q, k) {
@@ -2893,6 +2905,7 @@ if (vBle.g + vBle.b > 0.0) {
     for (var i = sums.length - 1; i >= 0; i--) {
       var q = sums[i], T = sumTimes(q), j;
       q.u += dt;
+      if (q.done && q.u >= T.end) { q.done(); q.done = null; }
       if (q.u >= T.out) { sums.splice(i, 1); continue; }
       if (q.u < 0) continue;
       if (!q.snd) { q.snd = true; sfx.play('sum.open'); }
@@ -3146,8 +3159,7 @@ if (vBle.g + vBle.b > 0.0) {
   /* 一張數字牌翻開：付這一張的錢、跳字、錢袋裡噴出一把金幣 */
   function miserWin(sh, c) {
     var d = sh.data, G = SG.game, fx = SG.fx, a = d.plan.u * c.rank, P = d.revP;
-    G.payout({ hw: [[P.x, P.y, P.z]] }, sh.bet * a, a, true);
-    sh.paid += a; sh.shown = sh.paid; sh.bumpT = sh.t; d.total += sh.bet * a;
+    tally(sh, { hw: [[P.x, P.y, P.z]] }, a); d.total += sh.bet * a;
     d.pop = { text: 'x' + c.rank, win: Math.round(sh.bet * a), t: sh.t, big: c.rank >= 11 };
     anchor(sh.m, 'bagMouth', MV1);
     fx.coins(MV1.x, MV1.y + 0.2 * MS_K, MV1.z, c.rank >= 11 ? 26 : 14, 0, { sp: 1.1, vy: [3, 6] });
@@ -3312,7 +3324,7 @@ if (vBle.g + vBle.b > 0.0) {
         E.pt = E.clipTime = Math.min(MS.BURN, t - d.fin);
         if (!d.col && t >= d.fin + 0.6) { d.col = true; if (SC) SC.dissolve(2.4); if (CD) CD.dissolve(1.0); SG.fx.spillMelt(1.8); }   // 散落的金幣跟處刑台一起消融
         miserCam(sh, dt); miserLight(sh, dt);
-        if (!d.summed && t >= d.fin + MS.OUT - 0.6) { d.summed = true; S.summary(SHOWS.miser.title, sh.T, sh.bet * sh.T); }
+        if (!sh.summed && t >= d.fin + MS.OUT - 0.6) sumUp(sh);
         return t >= d.fin + MS.OUT;
       }
       if (ph === 'fall') {
@@ -3453,6 +3465,7 @@ if (vBle.g + vBle.b > 0.0) {
     if (!def || !SG.fx || m.held || m.state !== 0) return false;
     if (def.stage && S.list.some(function (s) { return SHOWS[s.key].stage; })) return false;
     var sh = { m: m, bet: bet, T: T > 0 ? T : drawT(m.def.key), t: 0, key: m.def.key, victims: [], paid: 0, shown: 0, bumpT: -9, data: {} };
+    sh.prize = SG.game.holdPrize(Math.round(bet * sh.T));      // 總額現在就定了，演完才公布（settle）
     m.held = true; m.show = sh;
     def.start(sh);
     S.list.push(sh);

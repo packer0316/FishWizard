@@ -143,6 +143,94 @@
     const dust=new T.Points(g,m);dust.frustumCulled=false;dust.name='ShrineMotes';root.add(dust);
   }
 
+  // 日光方向同時用於場景主燈與天空中的太陽。
+  const sunPosition = forest => new T.Vector3(forest?-29:-26,forest?30:44,forest?-12:15);
+
+  // 只取攝影機的旋轉。每個像素以世界方向取樣，天空始終在遠裁切面，
+  // 鏡頭橫移、仰拍、變焦時，雲與山稜都不會跟著機位滑動。
+  function daySky(mesh, forest) {
+    const landscape=mesh.material.map;
+    landscape.wrapS=landscape.wrapT=T.ClampToEdgeWrapping;
+    mesh.geometry=new T.SphereGeometry(1,16,10);
+    mesh.frustumCulled=mesh.castShadow=mesh.receiveShadow=false;
+    mesh.renderOrder=50;   // 實景先寫深度，只在沒被遮住的地方繪製天空
+    mesh.material=new T.ShaderMaterial({
+      side:T.BackSide, depthWrite:false, fog:false,
+      uniforms:{
+        tLand:{value:landscape}, tNoise:{value:SG.assets.tex.noise}, uTime:clock,
+        uGrove:{value:forest?1:0},
+        uSun:{value:sunPosition(forest).sub(SG.env.moon.target.position).normalize()}
+      },
+      vertexShader:`
+        varying vec3 ray;
+        void main(){
+          ray=position;
+          vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+          gl_Position=clip.xyww;
+        }`,
+      fragmentShader:`
+        varying vec3 ray;
+        uniform sampler2D tLand,tNoise;
+        uniform vec3 uSun;
+        uniform float uGrove,uTime;
+
+        // 雲層投影到水平面，天頂沒有經線收束或環繞接縫。
+        vec3 daylight(vec3 d){
+          float h=max(d.y,0.);
+          float mu=clamp(dot(d,uSun),0.,1.);
+          vec3 warm=mix(vec3(1.,.97,.91),vec3(1.,.87,.66),uGrove);
+          vec3 horizon=mix(vec3(.61,.78,.94),vec3(.89,.84,.70),uGrove);
+          vec3 blue=mix(vec3(.046,.21,.57),vec3(.082,.29,.60),uGrove);
+          vec3 sky=mix(blue,horizon,exp(-5.2*h));
+          sky+=warm*(.22*pow(mu,5.)+.64*pow(mu,60.));
+          vec2 p=d.xz*(.165/(h+.145))+vec2(.38,.04)+uGrove*vec2(.26,.62)
+                 +uTime*vec2(-.00068,.00021);
+          vec3 shape=texture2D(tNoise,p).rgb;
+          vec2 billow=texture2D(tNoise,3.8*p+.09*shape.rg).rg;
+          vec2 detail=texture2D(tNoise,14.2*p+.13*billow).rg;
+          float density=dot(shape.rg,vec2(.62,.14))+.165*billow.y+.075*detail.x;
+          float cover=smoothstep(.515,.61,density)*smoothstep(.015,.21,h);
+          float light=texture2D(tNoise,p+.029*uSun.xz).r;
+          float rim=clamp(.61+(shape.r-light)*2.45+.57*(billow.x-detail.y)-.49*cover,0.,1.);
+          vec3 clouds=mix(vec3(.34,.445,.585),warm*1.62,rim)+warm*pow(mu,7.)*.63;
+          sky=mix(sky,clouds,cover);
+          return sky+warm*(1.6*pow(mu,560.)+7.*smoothstep(.99990,.99997,mu))*(1.-.85*cover);
+        }
+
+        void main(){
+          vec3 d=normalize(ray);
+          vec3 sky=daylight(d);
+          // 只保留原場景的遠山、樹林與城鎮。正面與側景在斜向交疊，消除四方鏡射線。
+          if(d.y<.24){
+            float r=max(.001,length(d.xz));
+            vec2 b=d.xz/r;
+            // 沿用原景圖的高度比例。地平線在圖高 65%，圖高約為水平視距的 1/3。
+            float v=.65-2.98*d.y/r;
+            vec3 n=texture2D(tNoise,b*1.73).rgb;
+            vec3 fine=texture2D(tNoise,d.xz*(4.2/(1.-d.y))).rgb;
+            float side=smoothstep(.60,.77,abs(b.x)+.11*(n.r-.5));
+            float crown=dot(n-.5,vec3(.22,.146,.05))+dot(fine-.5,vec3(.061,.035,.026));
+            float edge=smoothstep(.25,.62,abs(b.x))*(1.-smoothstep(.76,.98,abs(b.x)));
+            float slope=v-.12*edge*uGrove;
+            vec3 front=texture2D(tLand,vec2(.50+.59*b.x,slope)).rgb;
+            vec3 flank=texture2D(tLand,vec2(.48+.55*b.y,slope+.05)).rgb;
+            vec3 land=mix(front,flank,side)*1.22;
+            float cut=mix(.42,.185,uGrove)-.05*side;
+            float line=smoothstep(cut-.085,cut+.095,slope+.28*crown);
+            // 只有樹葉需要不規則的邊緣，亮雲和山脊採用柔和的過渡。
+            float tree=(1.-smoothstep(.24,.49,land.b))*smoothstep(.13,.41,(land.g-land.b)/(land.g+.025));
+            line=mix(line,smoothstep(.163,.221,slope+crown),tree*uGrove);
+            land=mix(land,vec3(.47,.55,.68),edge*uGrove*.19);
+            sky=mix(sky,land,line);
+            // 地平線下延續草坡或石地到下半球，避免高機位從場地邊緣看見底色。
+            vec3 earth=mix(vec3(.14,.114,.086),vec3(.096,.103,.041),uGrove);
+            sky=mix(sky,earth*(.63+.65*fine.r+.12*fine.b),smoothstep(.78,1.,v+crown*.22));
+          }
+          gl_FragColor=vec4(sky,1.);
+        }`
+    });
+  }
+
   function makeWorld(key, stone) {
     const root = SG.assets.models[key].scene, forest = key === 'shrine';
     root.name=key;
@@ -153,13 +241,7 @@
       const name=o.name;
       let m=o.material;
       o.castShadow=o.receiveShadow=true;
-      if (name==='Horizon') {
-        o.material=new T.MeshBasicMaterial({map:m.map,side:T.DoubleSide,fog:false});
-        o.material.color.setScalar(1.22);
-        o.castShadow=o.receiveShadow=false;
-        if (SG.perf.on) o.renderOrder=50;           // 遠景最後畫，被建築擋住的地方不用算
-        return;
-      }
+      if (name==='Horizon') {daySky(o,forest);return;}
       if (name==='Paving') {o.castShadow=false; if (SG.perf.on) o.renderOrder=10;paving(m,forest);}
       if (name==='Maple'||name==='Fern') {
         m.alphaTest=.46;m.transparent=false;m.depthWrite=true;m.side=T.DoubleSide;
@@ -211,7 +293,7 @@
     const e=SG.env, night=i===0, forest=i===2;
     const a=originals;
     e.moon.color.copy(night?a.sun:color(forest?0xffdda2:0xffefd0));
-    e.moon.position.copy(night?a.pos:new T.Vector3(forest?-29:-26,forest?30:44,forest?-12:15));
+    e.moon.position.copy(night?a.pos:sunPosition(forest));
     e.moon.intensity=night?a.key:(forest?3.01:2.72);
     e.moon.shadow.needsUpdate=true;
     e.hemi.color.copy(night?a.sky:color(forest?0xb8d5ec:0xb5d9ff));

@@ -26,8 +26,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 | `LOCK` / `L` | 鎖定模式：點一隻怪物就鎖定牠並連續施法，直到牠死亡或離開畫面 |
 | `AUTO` / `A` | 打開自動面板；自動進行中再按一次 = 停止 |
 | 紫色圓鈕 / `S` | 切換武器：一般光彈 ⇄ 擴散彈（鈕下方的數字是擴散彈每發的費用） |
-| `＋` `－` / `↑` `↓` | 調整押注 |
-| `RANK` / `R` | 積分排行榜 |
+| 座位面板兩側的 `＋` `－` / `↑` `↓` | 調整押注 |
 | 左側「說明」鈕 / `H` | BOSS 說明：每隻有開獎表演的 BOSS 一頁（開獎畫面、最高倍數、表演內容）；`←` `→` 翻頁，`Esc` 關閉 |
 | 右上喇叭鈕 / `M` | 音效與背景音樂開關（會記住）。瀏覽器規定要先點過畫面才能出聲 |
 
@@ -47,11 +46,25 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 - 鎖定一隻之後會打到牠消失；但有更優先的種類走進畫面時會改打牠。
 - 自動進行中手動點一隻怪物，會優先打那一隻（不在清單裡的也可以），打完再回到清單。
 - 停止條件（勾選才生效）：光彈數量用完、單次贏得倍率大於指定值（特殊生物等表演演完才停）、
-  金幣低於／高於指定值；另外金幣不夠押注時一定會停。
+  金幣低於／高於指定值；另外金幣不夠押注時一定會停（還有大獎沒入帳時先等著，入帳後繼續）。
 - 設定存在瀏覽器的 localStorage。金幣的兩個條件每次開啟面板都會重設成目前的金幣。
 
 與參考專案不同的地方：新怪物是從畫面外走進來的，所以「有沒有更優先的種類」改成每 0.25 秒檢查一次，
 而不是只在出怪的那一刻檢查；− ＋ 按住加速的級距依我們的金幣規模調整過。
+
+## 獎圈與入帳
+
+每贏一筆獎，玩家座位上方就跳出一個獎圈：圓框裡是那隻怪物的頭像（跟自動面板同一張圖），底下是金額。
+位置、節奏和動畫照公司的 DragonTycoon3：
+
+- 六格排成「凸」字，先補空格，六格都滿了就從第一格開始輪流換掉；最後一個獎圈出來 1.5 秒內沒有新的，就整組一起收掉。
+- 框分三級：未滿 ×10 銅框、×10 以上紫石框、×25 以上金框加金葉（跟 BIG WIN 橫幅的門檻一樣）。
+- 位置、停留時間、分級都在 [js/wincircle.js](js/wincircle.js) 開頭。
+
+**大獎不提前暴雷**：有特殊表演的怪物，總獎金在觸發時就決定了，但先保留著（`G.holdPrize`）。
+演出中噴的金幣只是效果，金幣餘額不會動；等表演結束、BIG WIN 橫幅或總結面板開始退場時才一次入帳、跳獎圈（`G.settlePrize`）。
+沒有橫幅的小獎在表演結束時入帳。演出中另外打死的一般怪物照常當下入帳。
+送排行榜的積分在觸發時就先記下，演到一半離開也不會少。
 
 ## 擴散彈
 
@@ -80,9 +93,9 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 
 - **不用紅鑽**：遊戲用體驗金幣（`startBalance`，不夠時自動補 `refill`），`goldsaucer.json` 沒有宣告 `currency`。
 - **積分**：擊殺得分 ＝ 押注 × 倍率 × `CFG.scoreK`（目前 10），特殊表演波及的也算。積分一路累加，存在平台雲端存檔（key `score`），
-  並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。
+  並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。遊戲畫面上不顯示積分。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
-- 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次）。
+- 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
 - **上傳包**需保留 `assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb` 和 `assets/models/brownie/Brownie_v1.glb` 的相對路徑。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。更新版本時到平台的遊戲管理頁上傳 zip 即可。
 
@@ -163,12 +176,13 @@ js/shows.js         特殊生物的表演
 js/dice.js          巨石骰寶的骰子（模型、發光貼花、翻滾的劇本）
 js/wheel.js         九頭蛇的大獎轉盤「星輝命輪」（石輪模型、鎏金刻字、頭變成石板的過程、轉動與摩擦特效）
 js/uikit.js         點陣數字的排字、介面圖片快取
+js/wincircle.js     獎圈：座位上方的六宮格
 js/overlay.js       2D 疊加層（鎖定準星、贏分飄字、表演標題）
 js/game.js          遊戲邏輯（出怪、瞄準、光彈、命中、派彩、鎖定與自動）
 js/portraits.js     怪物頭像：載入時用 3D 模型各拍一張去背的圖
 js/autopanel.js     自動面板
 js/platform.js      金碟遊樂場 SDK：積分、雲端存檔、送排行榜
-js/rankpanel.js     排行榜面板
+js/rankpanel.js     排行榜面板（目前沒有載入）
 js/helppanel.js     BOSS 說明頁（開獎畫面在 assets/help/，由 tools/help_shots.js 從遊戲裡拍）
 js/devpanel.js      開發人員面板（右上角的「開發」鈕：出獎模式、召喚怪物）
 js/sfx.js           音效引擎（Web Audio：混音表、分組與閃避、左右聲道、持續音；怪物動作與腳步在這裡看狀態自動配音）
@@ -252,7 +266,8 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
     `bark_willow`、`hessian_230`、`rough_linen`、`brown_leather`、`rock_face`
 - **介面（HUD、自動面板）**：按鈕（含擴散彈鈕與啟用時的電環）、底板、金幣圖示、鎖定準星、點陣數字取自公司內部專案 **TMDC_Zombie**
   （`assets/ui/`，清單見 [tools/ui_sprites.js](tools/ui_sprites.js)）。這些是公司內部素材，**對外發佈前需確認授權範圍**。
-  那個專案的怪物圖與中文字型（DFT_Y7，商用授權）沒有使用：面板上的怪物頭像是我們的 3D 模型在載入時拍的，中文用系統字型。
+  獎圈的框、金葉與背光（`ring_*.png`）取自公司內部專案 **DragonTycoon3**，同樣需要確認。
+  TMDC_Zombie 的怪物圖與中文字型（DFT_Y7，商用授權）沒有使用：面板上的怪物頭像是我們的 3D 模型在載入時拍的，中文用系統字型。
   排行榜按鈕的圖示（`assets/ui/icon_rank.png`）那邊沒有，是照 LOCK／AUTO 的樣式自己畫的（`node tools/rank_icon.js`）。
 - **背景音樂**：用 AI 音樂生成服務製作（prompt 不提任何既有作品、要求原創）。授權依該服務的條款（例如有些服務的免費方案不能商用），**對外發佈前需確認**。
 - **音效**：全部是 **CC0**（公眾領域，可商用、可修改、不需標示），經過剪輯混音（見上方「音效」一節）。逐一確認過授權：
@@ -277,7 +292,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - **字型**：Cinzel（SIL Open Font License）。
 
 重新產生素材包：`cd tools && npm install && node fetch_assets.js`（下載的原始檔會快取在 `tools/raw/`）。
-重新拆介面圖：`node tools/ui_sprites.js [ZombieResource 的路徑]`。
+重新拆介面圖：`node tools/ui_sprites.js [ZombieResource 的路徑] [DragonTycoon3Resource 的路徑]`。
 重做音效：`python tools/sfx_build.py --fetch && python tools/sfx_build.py`（見「音效」一節）。
 重拍說明頁的開獎畫面（表演改了之後）：`node tools/help_shots.js [種類 ...]`（秒數與裁切框在檔案開頭的 `SHOTS`）。
 
