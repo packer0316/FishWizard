@@ -856,20 +856,35 @@ void main(){
   }
 
   env.init = function (scene, renderer) {
-    env.scene = scene;
-    ground(scene);
-    magicCircle(scene);
-    walls(scene);
-    backdrop(scene);
-    sky(scene);
-    flames(scene);
+    // 只分組環境，角色、特效、戰鬥鏡頭及燈光一直留在同一個 scene。
+    var court = new THREE.Group();
+    court.name = 'Castle';
+    scene.add(court);
+    env.scene = court;
+    ground(court);
+    magicCircle(court);
+    walls(court);
+    backdrop(court);
+    sky(court);
     props();
+    env.scene = scene;
+    flames(scene);
     lights(scene);
     envMap(renderer, scene);
+    SG.worlds.init(scene, renderer, court, stone);
   };
 
   env.update = function (dt, t) {
     for (var i = 0; i < env.anim.length; i++) env.anim[i](t, dt);
+    SG.worlds.update(dt, t);
+    if (SG.worlds.current !== 'castle') {
+      var fire = env.flames;
+      fire.n = 0;
+      SG.worlds.fire(t);
+      fire.geo.instanceCount = fire.n;
+      if (fire.n) fire.geo.attributes.iPos.needsUpdate = fire.geo.attributes.iPar.needsUpdate = true;
+      return;
+    }
     // 火光閃爍
     env.torchLights.forEach(function (o) {
       var f = 0.82 + 0.1 * Math.sin(t * 9.1 + o.seed) + 0.08 * Math.sin(t * 23.0 + o.seed * 3.1);

@@ -157,6 +157,7 @@ js/kit.js           生物共用工具
 js/creatures/*.js   每種生物的外形與動畫
 js/wizard.js        巫師學生（玩家的「砲台」）
 js/env.js           場景：城堡中庭、遠景、天空、火盆、燈光
+js/worlds.js        老城廣場與月桂祭壇，場景輪替、日光及動態環境
 js/fx.js            粒子、光束、金幣、擴散彈的電漿球與閃電
 js/shows.js         特殊生物的表演
 js/dice.js          巨石骰寶的骰子（模型、發光貼花、翻滾的劇本）
@@ -278,3 +279,13 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 重新拆介面圖：`node tools/ui_sprites.js [ZombieResource 的路徑]`。
 重做音效：`python tools/sfx_build.py --fetch && python tools/sfx_build.py`（見「音效」一節）。
 重拍說明頁的開獎畫面（表演改了之後）：`node tools/help_shots.js [種類 ...]`（秒數與裁切框在檔案開頭的 `SHOTS`）。
+
+## 三地輪替
+
+以「開啟遊戲.cmd」啟動。預設從古堡開始，每 180 秒遊戲時間輪換至老城廣場、月桂祭壇，再回古堡。遇到演出、強制鏡頭或全場石化，等鏡頭交還後才轉場。暫停不計時。可在網址加上以下參數檢視環境。
+
+- ?world=square 或 ?world=shrine 從指定場景開場。
+- ?world=castle&cycle=0 固定場景，適合對照。
+- ?world=square&cycle=12 每 12 秒切換，僅用於快速檢查。
+
+兩份場景模型在 assets/worlds，日照、風、火光及地面細節由 js/worlds.js 即時套用。換景只改環境顯示及光照，沿用角色、碰撞、攝影機、HUD 和結算。

@@ -1131,6 +1131,7 @@ float spNoise(vec3 x) {
     initOrbs(scene);
     initRibbons(scene);
     initCoins(scene);
+    if (SG.blood) SG.blood.init(scene);                    // 受光的 3D 血（blood.js）
     fx.ready = true;
   };
 
@@ -1140,6 +1141,7 @@ float spNoise(vec3 x) {
     stepParticles(dt);
     stepCoins(dt);
     stepSpill(dt);
+    if (SG.blood) SG.blood.update(dt);
     for (i = beams.length - 1; i >= 0; i--) {
       var bm = beams[i];
       bm.age += dt; bm.flowPh += dt * bm.flowSpeed;
@@ -1290,6 +1292,7 @@ float spNoise(vec3 x) {
     bA.needsUpdate = bB.needsUpdate = bC.needsUpdate = bK.needsUpdate = bE.needsUpdate = true;
     buildCoins(cam);
     buildSpill();
+    if (SG.blood) SG.blood.build();
   };
 
   fx.count = function () { return count; };

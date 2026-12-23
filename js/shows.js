@@ -112,7 +112,7 @@
    * 所有的藤共用一個實例化網格（一次繪製）。藤身是焦黑的樹皮，兩道盤旋而上的脈絡、尖端與刺尖自己發著幽綠的光
    * （線性 HDR，會被泛光暈開成光暈），整根再用材質的 uHit 疊一層很淡、會呼吸的輪廓光。
    * 注意亮度的尺度：夜景裡被月光照到的地板大約只有 0.05，所以「淡淡的」光要壓在 0.02 以下，不然整根藤會變成一支綠色的燈管。 */
-  var ROOTS = 96, TALLS = 36, roots = [], rootMesh = null, tallMesh = null, rootMat = null, RD = new THREE.Object3D();
+  var ROOTS = 96, TALLS = 36, roots = [], rootMesh = null, tallMesh = null, rootMat = null, tallMat = null, aBld = null, aBlc = null, aBle = null, RD = new THREE.Object3D();
   /* 兩款藤（pts = 中心線、N = 藤身的節數、r0 = 根部半徑、thorn = 尖刺從第幾節長到多高、vein = 發光脈絡的盤旋圈數）：
    *   ROOT_CURL  往內彎的短藤（圍成藤籠用）
    *   ROOT_TALL  高藤：根部斜著破土，上半段筆直往上、越來越細，尖端正好在原點的正上方 ——
@@ -184,6 +184,42 @@
     geo.setIndex(idx);
     return geo;
   }
+  /* 高藤上的血（接在 cmat 的著色器裡；vRest = 模型座標）：藤身的上半段就在 y 軸上，所以繞著 y 軸的方向就是繞著藤身 */
+  var F_ROUGH0 = 'float roughnessFactor = mix(clamp(vM.x + gRough, 0.04, 1.0), 0.88, uStone);';
+  var F_EMIS0 = 'totalEmissiveRadiance += vColor.rgb * vM.z * (1.0 - uStone);';
+  var BLOOD_COAT = `
+if (vBld.w > 0.0) {
+  float y = vRest.y, yb = vBld.x, yt = vBld.y, fl = vBld.z;
+  vec2 rd = normalize(vRest.xz + vec2(1e-5, 0.0));
+  float n = texture2D(uNoiseT, vRest.xz * 2.1 + vec2(y * 0.83, y * 0.31)).r;
+  // 從身體到藤尖：整段裹著血，往尖端越來越薄、斑駁
+  float thin = smoothstep(yb + 0.25, yt, y);
+  float coat = step(yb, y) * step(y, yt) * smoothstep(0.3, 0.42, n + 0.5 - thin * 0.6);
+  // 身體下方：幾道血順著藤往下淌，各淌到不同的長度
+  float st = 0.0, dy = yb - y;
+  for (int i = 0; i < 7; i++) {
+    float fi = float(i);
+    float a = fract(sin(fi * 12.9898 + 4.1) * 43758.5453) * 6.2832;
+    float w = pow(max(dot(rd, vec2(cos(a), sin(a))), 0.0), 22.0 + 30.0 * fract(fi * 0.618 + 0.2));
+    float L = fl * (0.3 + 0.7 * fract(sin(fi * 78.233 + 1.3) * 43758.5453));
+    st = max(st, smoothstep(0.3, 0.65, w) * step(0.0, dy) * smoothstep(L, L - 0.03, dy));
+  }
+  gBl = max(coat, st) * vBld.w;
+  gBn = n;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vBlc * (0.75 + 0.5 * n), gBl);   // 液體的顏色（血 = 偏褐的暗紅、書 = 墨水、幽魂 = 發光的靈質）
+}
+`;
+  // 會發光的液體（幽魂的靈質）沾在藤上也發光：積得多的地方亮、斑駁的地方暗，裡面懸著一顆顆忽明忽暗的螢光點
+  var BLOOD_GLOW = `
+if (vBle.g + vBle.b > 0.0) {
+  totalEmissiveRadiance += vBle * gBl * (0.12 + 0.6 * gBn * gBn);
+  vec3 cw = vRest * 28.0, cf = fract(cw) - 0.5;
+  float hr = fract(sin(dot(floor(cw), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  vec3 off = (vec3(fract(hr * 71.3), fract(hr * 33.9), fract(hr * 17.1)) - 0.5) * 0.5;
+  float tw = 0.5 + 0.5 * sin(uTime * (2.0 + 5.0 * hr) + hr * 40.0);
+  totalEmissiveRadiance += vBle * gBl * step(0.72, hr) * smoothstep(0.24, 0.03, length(cf - off)) * tw * tw * 3.0;
+}
+`;
   function initRoots() {
     if (rootMesh) return;
     rootMat = SG.cmat.make({ detA: 'bark', scaleA: 1.6, bumpA: 0.02, rim: [0.006, 0.022, 0.008, 3.0] });
@@ -191,7 +227,27 @@
     rootMesh = new THREE.InstancedMesh(makeRootGeo(ROOT_CURL), rootMat, ROOTS);
     rootMesh.count = 0; rootMesh.castShadow = true; rootMesh.frustumCulled = false;
     SG.gfx.scene.add(rootMesh);
-    tallMesh = new THREE.InstancedMesh(makeRootGeo(ROOT_TALL), rootMat, TALLS);
+    // 高藤另外一份材質：每根多一個屬性 aBld（模型座標：血從哪個高度開始、到多高、往下淌了多長、濃度）——
+    // 貫穿怪物的那一段（從身體到藤尖）裹著一層濕亮的血，身體下方有幾道血順著藤往下淌（見 BLOOD_COAT）
+    tallMat = SG.cmat.make({ detA: 'bark', scaleA: 1.6, bumpA: 0.02, rim: [0.006, 0.022, 0.008, 3.0] });
+    tallMat.side = THREE.DoubleSide;
+    var tb = tallMat.onBeforeCompile;
+    tallMat.onBeforeCompile = function (sh) {
+      tb(sh);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aBld;\nattribute vec3 aBlc;\nattribute vec3 aBle;\nvarying vec4 vBld;\nvarying vec3 vBlc;\nvarying vec3 vBle;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBld = aBld; vBlc = aBlc; vBle = aBle;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vBld;\nvarying vec3 vBlc;\nvarying vec3 vBle;\nfloat gBl = 0.0, gBn = 0.5;')
+        .replace(F_ROUGH0, BLOOD_COAT + F_ROUGH0 + '\nroughnessFactor = mix(roughnessFactor, 0.06, gBl);')
+        // 會發光的液體（幽魂的靈質）沾在藤上也發光：積得多的地方亮、斑駁的地方暗
+        .replace(F_EMIS0, F_EMIS0.replace(';', ' * (1.0 - gBl);') + BLOOD_GLOW);
+    };
+    tallMat.customProgramCacheKey = function () { return 'cm|bld'; };
+    var tg = makeRootGeo(ROOT_TALL);
+    aBld = new THREE.InstancedBufferAttribute(new Float32Array(TALLS * 4), 4); aBld.setUsage(THREE.DynamicDrawUsage);
+    aBlc = new THREE.InstancedBufferAttribute(new Float32Array(TALLS * 3), 3); aBlc.setUsage(THREE.DynamicDrawUsage);
+    aBle = new THREE.InstancedBufferAttribute(new Float32Array(TALLS * 3), 3); aBle.setUsage(THREE.DynamicDrawUsage);
+    tg.setAttribute('aBld', aBld); tg.setAttribute('aBlc', aBlc); tg.setAttribute('aBle', aBle);
+    tallMesh = new THREE.InstancedMesh(tg, tallMat, TALLS);
     tallMesh.count = 0; tallMesh.castShadow = true; tallMesh.frustumCulled = false;
     SG.gfx.scene.add(tallMesh);
     for (var i = 0; i < ROOTS + TALLS; i++) roots.push({ used: false, kind: 0, t: 0, s: 1, w: 1, hold: 1, rise: 0.32, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, pop: false });
@@ -201,7 +257,7 @@
     var r = null, used = 0;
     for (var i = 0; i < roots.length; i++) { if (!roots[i].used) { if (!r) r = roots[i]; } else if (roots[i].kind === kind) used++; }
     if (!r || used >= (kind ? TALLS : ROOTS)) return null;
-    r.used = true; r.kind = kind; r.pop = false; r.rise = 0.32; r.tx = r.tz = 0; r.w = 1;
+    r.used = true; r.kind = kind; r.pop = false; r.rise = 0.32; r.tx = r.tz = 0; r.w = 1; r.bld = null; r.blc = null;
     return r;
   }
   /* 在 (x, z) 竄出 n 根魔藤。n > 1 = 圍成一個往內收的籠子；n = 1 = 單獨一根，往 yaw 的方向彎。
@@ -258,12 +314,23 @@
       RD.rotation.set(r.tx, r.yaw + (r.kind ? 0.05 : 0.07) * Math.sin(r.t * 5 + i), r.tz);
       RD.scale.set(r.s * r.w, r.s, r.s * r.w);
       RD.updateMatrix();
-      if (r.kind) tallMesh.setMatrixAt(nt++, RD.matrix); else rootMesh.setMatrixAt(n++, RD.matrix);
+      if (r.kind) {
+        var b4 = nt * 4, bl = r.bld;                // 沾在藤上的血（貫穿怪物的那幾根才有）
+        aBld.array[b4] = bl ? bl[0] : 0; aBld.array[b4 + 1] = bl ? bl[1] : 0; aBld.array[b4 + 2] = bl ? bl[2] : 0; aBld.array[b4 + 3] = bl ? bl[3] : 0;
+        var b3 = nt * 3, lc = r.blc, lg = lc && lc.length > 3;
+        aBlc.array[b3] = lc ? lc[0] * 0.83 : 0; aBlc.array[b3 + 1] = lc ? lc[1] * 0.83 : 0; aBlc.array[b3 + 2] = lc ? lc[2] * 0.83 : 0;
+        aBle.array[b3] = lg ? lc[3] : 0; aBle.array[b3 + 1] = lg ? lc[4] : 0; aBle.array[b3 + 2] = lg ? lc[5] : 0;
+        tallMesh.setMatrixAt(nt++, RD.matrix);
+      } else rootMesh.setMatrixAt(n++, RD.matrix);
     }
     rootMesh.count = n; tallMesh.count = nt;
     if (n) rootMesh.instanceMatrix.needsUpdate = true;
-    if (nt) tallMesh.instanceMatrix.needsUpdate = true;
-    if (n || nt) rootMat.userData.u.uHit.value.set(VINE[0], VINE[1], VINE[2], 0.005 + 0.003 * Math.sin((SG.time || 0) * 7));
+    if (nt) { tallMesh.instanceMatrix.needsUpdate = true; aBld.needsUpdate = aBlc.needsUpdate = aBle.needsUpdate = true; }
+    if (n || nt) {
+      rootMat.userData.u.uHit.value.set(VINE[0], VINE[1], VINE[2], 0.005 + 0.003 * Math.sin((SG.time || 0) * 7));
+      tallMat.userData.u.uHit.value.copy(rootMat.userData.u.uHit.value);
+      tallMat.userData.u.uTime.value = SG.time || 0;                 // 藤上靈質的螢光點閃爍
+    }
   }
   S.init = function () { initRoots(); if (SG.dice) SG.dice.init(); if (SG.wheel) SG.wheel.init(); if (SG.slots) SG.slots.init(); if (SG.scaffold) SG.scaffold.init(); if (SG.cards) SG.cards.init(); };                               // 啟動時先建好，著色器才會跟其他東西一起預先編譯
   /* 古樹人平常砸地：手邊竄出幾根小魔藤 */
@@ -567,6 +634,38 @@
     a = rnd() * TAU; sp = rnd() * 0.7 * s;
     fx.emit(x + Math.cos(a) * sp, 0.035, z + Math.sin(a) * sp, 0, 0, 0, 3.2 + rnd(), 0.35 * s, (0.9 + rnd() * 0.5) * s, c[0] * 0.2, c[1] * 0.2, c[2] * 0.2, fx.S.SMOKE, 0, 0, 0, 0.75, true, undefined, 0, 0.15, 0.7);
   }
+  /* 受光的 3D 血（blood.js）。幽魂沒有血肉、噴的是魂光，還是用上面的 spurt；書噴的是墨水（一樣是液體）。
+   * 刺穿的那一下：藤穿出來的地方炸開一把血珠和細細的血霧，緊接著第一道血柱；身體底下開始往下淌（一開始是一道細流，越來越稀，變成一滴一滴）。
+   * 之後每一陣是一道動脈噴射：往上、偏向畫面的左或右噴（從側面看得到血柱的弧線），方向每陣微微擺動，越來越弱 */
+  function bleedStart(I, pin, bs) {
+    var BL = SG.blood, col = I.liq, ce = SG.cam.matrixWorld.elements;
+    var side = rnd() < 0.5 ? -1 : 1, a = (rnd() - 0.5) * 1.1, rx = ce[0] * side, rz = ce[2] * side, rl = Math.hypot(rx, rz) || 1;
+    var fx = ce[8], fz = ce[10], fl = Math.hypot(fx, fz) || 1;       // 往鏡頭的方向（水平）
+    rx /= rl; rz /= rl; fx /= fl; fz /= fl;
+    // 噴的方向：往畫面的左或右、稍微朝鏡頭（往後噴的會被身體擋住）
+    var jx = rx * Math.cos(a) - rz * Math.sin(a) + fx * 0.45, jz = rx * Math.sin(a) + rz * Math.cos(a) + fz * 0.45, jl = Math.hypot(jx, jz);
+    I.jd = [jx / jl, 0, jz / jl];
+    // 傷口開在身體朝鏡頭的那一面、偏上（開在身體中心會整個藏在怪物的模型裡面）
+    I.wound = function (out) { return out.set(I.x + (fx * 0.8 + I.jd[0] * 0.3) * I.rad, pin.y + I.rad * 0.45, I.z + (fz * 0.8 + I.jd[2] * 0.3) * I.rad); };
+    I.wound(V3);
+    BL.splash(V3.x, V3.y, V3.z, { dir: [I.jd[0] * 0.5 + fx * 0.4, 1, I.jd[2] * 0.5 + fz * 0.4], cone: 1.0, n: Math.round(44 * bs), v: 5.5 * Math.sqrt(bs), r: 0.03 * bs, col: col });
+    BL.splash(V3.x, V3.y, V3.z, { dir: [fx * 0.5, 1, fz * 0.5], cone: 1.4, n: Math.round(34 * bs), v: 7, r: 0.012 * bs, col: col });
+    bleedPulse(I, 1.3, bs);
+    I.drip = BL.drip(function (out) { return out.set(I.x + fx * I.rad * 0.45, pin.y - I.rad * 0.72, I.z + fz * I.rad * 0.45); }, { rate: 30 * bs, r: 0.015 * Math.sqrt(bs), spread: 0.22 * bs, link: 0.85, col: col });
+  }
+  function bleedPulse(I, k, bs) {
+    var w = (rnd() - 0.5) * 0.6, ca = Math.cos(w), sa = Math.sin(w), up = 1.1 + 0.5 * rnd();
+    SG.blood.jet(I.wound, { dir: [I.jd[0] * ca - I.jd[2] * sa, up, I.jd[0] * sa + I.jd[2] * ca], v: (3 + 1.4 * k) * Math.sqrt(bs), dur: 0.15 + 0.1 * k,
+      r: 0.03 * bs * (0.6 + 0.4 * k), col: I.liq });
+    I.wound(V3);
+    SG.blood.splash(V3.x, V3.y, V3.z, { dir: [0, 1, 0], cone: 1.2, n: Math.round(6 * bs * k), v: 3.5, r: 0.014 * bs, col: I.liq });
+  }
+  /* 藤上的血：從身體底下到藤尖裹著血，身體下方的血痕越淌越長（模型座標，給 stepRoots 寫進 aBld） */
+  function spikeBlood(I, pin, a) {
+    var R = I.root, s = R.s, y0 = -T_BURY * s * (1 - Math.max(0, rootK(R)));
+    R.bld = R.bld || [0, 0, 0, 0]; R.blc = I.liq;
+    R.bld[0] = (pin.y - I.rad * 0.65 - y0) / s; R.bld[1] = T_TOP + 0.1; R.bld[2] = Math.min(1.4, a * 1.1) / s; R.bld[3] = smooth(0, 0.12, a);
+  }
   var IMP_H = [2.9, 2.3, 3.4],     // 被舉到多高（身體中心離地幾公尺），三隻錯開
     IMP_RISE = 0.26,               // 高藤幾秒竄到頂（要快：是「刺」不是「長」）
     IMP_HOLD = 1.6;                // 貫穿之後掛多久才被吸乾（這段時間傷口一陣一陣地噴血）
@@ -611,6 +710,7 @@
     cleanup: function (sh) {
       (sh.data.ev || []).forEach(function (e) {
         var v = e.v, I = e.imp;
+        if (I && I.drip) { I.drip.stop(); I.drip = null; }
         if (!I || !I.pin || !v.active || v.id !== e.id || v.state !== 0 || v.data.pin !== I.pin) return;
         v.data.pin = null;
         if (I.root.used) I.root.hold = Math.max(0, I.root.t - I.root.rise);
@@ -646,7 +746,8 @@
         // 每個受害者一條貼地竄過去的魔藤。要被貫穿的：藤只竄到牠腳下，接著從那裡往上刺
         d.cast.forEach(function (c) {
           var v = c.v, tt = 0.1 + Math.hypot(v.x - sx, v.z - sz) / VINE_SPEED;
-          var e = { v: v, id: c.id, odds: c.pay, quiet: c.quiet, t: sh.t + tt, st: 0, imp: c.pi >= 0 ? { h: IMP_H[c.pi % 3], sk: SKEWER[v.def.key], blood: GORE[v.def.key] || BLOOD } : null };
+          var e = { v: v, id: c.id, odds: c.pay, quiet: c.quiet, t: sh.t + tt, st: 0, imp: c.pi >= 0 ? { h: IMP_H[c.pi % 3], sk: SKEWER[v.def.key], blood: GORE[v.def.key] || BLOOD,
+            liq: !SG.blood ? null : v.def.key === 'wraith' ? SG.blood.SOUL : v.def.key === 'book' ? SG.blood.INK : SG.blood.BLOOD } : null };
           e.beam = fx.beam({ a: d.o, b: function (o) {
             if (!e.imp) return center(v, o);
             if (e.imp.base) return o.copy(e.imp.base);
@@ -662,9 +763,11 @@
           // 已經被吸乾、還掛在高藤上化成灰的：跟著藤尖微微起伏
           if (I && I.pin && v.active && v.id === e.id && v.data.pin === I.pin) {
             I.pin.y = spikeTip(I.root) - I.above; v.hitT = Math.max(v.hitT, 0.15);
+            if (I.liq) { spikeBlood(I, I.pin, sh.t - I.tHit); return; }
             if (rnd() < dt * 9) fx.emit(I.x + (rnd() - 0.5) * 0.2, I.pin.y - I.rad * 0.7, I.z + (rnd() - 0.5) * 0.2, 0, -0.3, 0, 0.7 + rnd() * 0.3, 0.08 + 0.06 * I.rad, 0.05,
               I.blood[0], I.blood[1], I.blood[2], fx.S.SPARK, 9, 0.2, 0.06, 3.5, 0, 0, 0, 0.03, 0.5);
           }
+          if (I && I.drip) { I.drip.stop(); I.drip = null; }                  // 化成灰了（或被放下來）：不再滴
           return;
         }
         open++;
@@ -729,7 +832,7 @@
             fx.nova(I.x, I.y0, I.z, 1.3 * bs, vine(1.3), { n: 0.6, up: 1.5 });
             fx.burst(I.x, I.y0 + I.rad * 0.5, I.z, 18, 2, 8, 0.5, 0.07, vine(1.6), 9, 0.03, 4);
             for (i = 0; i < 6; i++) fx.emit(I.x, I.y0 + I.rad * 0.5, I.z, (rnd() - 0.5) * 3, 2 + rnd() * 4, (rnd() - 0.5) * 3, 0.45 + rnd() * 0.3, 0.26, 0.04, VINE[0] * 1.8, VINE[1] * 1.8, VINE[2] * 1.8, fx.S.STAR, 6, 1.0);
-            spurt(I.x, I.y0 + I.rad * 0.7, I.z, 1.5, bc, bs);
+            if (I.liq) bleedStart(I, pin, bs); else spurt(I.x, I.y0 + I.rad * 0.7, I.z, 1.5, bc, bs);
             G.shake = Math.max(G.shake, 0.35 + 0.5 * I.rad);
             fx.hitFlash(0.9);
             sfx.play('impale', { x: I.x, y: I.y0, z: I.z, gain: Math.min(1.3, 0.8 + 0.3 * I.rad) });
@@ -741,9 +844,9 @@
           if ((I.gl -= dt) <= 0) {
             I.gl = 0.09; r = 1.5 + I.rad * 2.2;
             fx.emit(I.x, pin.y, I.z, 0, 0, 0, 0.3, r, r * 1.08, VINE[0] * 0.2, VINE[1] * 0.2, VINE[2] * 0.2, fx.S.GLOW, 0, 0, 0, 0, 0, 0, 0, 0.1, 1.6);
-            // 傷口：藤穿出來的地方一直湧著血
+            // 傷口：藤穿出來的地方一直湧著血（受光的血由 blood.js 噴，這裡只給魂光）
             r = (0.45 + rnd() * 0.25) * I.rad + 0.12;
-            fx.emit(I.x + (rnd() - 0.5) * 0.1, pin.y + I.rad * 0.72, I.z + (rnd() - 0.5) * 0.1, 0, 0.1, 0, 0.34, r, r * 1.3, bc[0] * 0.8, bc[1] * 0.8, bc[2] * 0.8, fx.S.SMOKE, 0.6, 0, 0, 0.7, 0, undefined, 0, 0.2, 1.0);
+            if (!I.liq) fx.emit(I.x + (rnd() - 0.5) * 0.1, pin.y + I.rad * 0.72, I.z + (rnd() - 0.5) * 0.1, 0, 0.1, 0, 0.34, r, r * 1.3, bc[0] * 0.8, bc[1] * 0.8, bc[2] * 0.8, fx.S.SMOKE, 0.6, 0, 0, 0.7, 0, undefined, 0, 0.2, 1.0);
           }
           pin.y = Math.max(I.y0, cy);                                           // 先被刺穿，藤尖穿出去之後才被往上帶
           pin.rx = (I.sk[0] + I.sag[0]) * f + 0.06 * Math.sin(sh.t * 33) * (1 - limp);
@@ -753,16 +856,19 @@
             k = 1 - 0.6 * limp;
             I.tw = 0.27 + 0.17 * limp + rnd() * 0.05;
             v.kickV += (3 + rnd() * 3) * k; v.hitT = Math.max(v.hitT, 0.2 + 0.4 * k);
-            spurt(I.x, pin.y + I.rad * 0.7, I.z, 1.15 * k, bc, bs);
+            if (I.liq) bleedPulse(I, 1.15 * k, bs); else spurt(I.x, pin.y + I.rad * 0.7, I.z, 1.15 * k, bc, bs);
             fx.burst(I.x, pin.y, I.z, 3, 1, 3.5, 0.35, 0.05, vine(1.3), 7, 0.03, 0.5);
             sfx.play('spurt', { x: I.x, y: pin.y, z: I.z });
           }
-          // 血順著藤往下滴；藤上也滲著光
-          if (rnd() < dt * 22) fx.emit(I.x + (rnd() - 0.5) * 0.22 * bs, pin.y - I.rad * 0.7, I.z + (rnd() - 0.5) * 0.22 * bs, (rnd() - 0.5) * 0.3, -0.3, (rnd() - 0.5) * 0.3, 0.7 + rnd() * 0.3, 0.085 * bs, 0.05 * bs,
+          // 血順著藤往下滴（越來越稀：一道細流 → 一滴一滴）；藤上也滲著光
+          if (I.liq) {
+            spikeBlood(I, pin, a);
+            if (I.drip) { I.drip.rate = (30 * (1 - limp) + 4) * bs; I.drip.link = 0.85 * (1 - limp); }
+          } else if (rnd() < dt * 22) fx.emit(I.x + (rnd() - 0.5) * 0.22 * bs, pin.y - I.rad * 0.7, I.z + (rnd() - 0.5) * 0.22 * bs, (rnd() - 0.5) * 0.3, -0.3, (rnd() - 0.5) * 0.3, 0.7 + rnd() * 0.3, 0.085 * bs, 0.05 * bs,
             bc[0], bc[1], bc[2], fx.S.SPARK, 9, 0.2, 0.06, 3.5, 0, 0, 0, 0.03, 0.5);
           if (rnd() < dt * 8) fx.emit(I.x + (rnd() - 0.5) * 0.16, pin.y - I.rad * 0.5, I.z + (rnd() - 0.5) * 0.16, 0, -0.4, 0, 0.6 + rnd() * 0.3, 0.12, 0.03,
             VINE[0] * 1.4, VINE[1] * 1.4, VINE[2] * 1.4, 0, 6, 0.2);
-          if (a >= IMP_HOLD) { e.st = 4; pin.still = 1; }
+          if (a >= IMP_HOLD) { e.st = 4; pin.still = 1; if (I.drip) { I.drip.rate = 3 * bs; I.drip.link = 0; } }
         }
         if (e.st === 4) {
           e.st = 2;
