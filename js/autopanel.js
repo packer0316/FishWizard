@@ -109,7 +109,7 @@
     close.type = 'button'; close.setAttribute('aria-label', '關閉');
     close.addEventListener('click', AP.close);
 
-    // 怪物格子：一列五格（排版在 css 的 .ap-grid）
+    // 怪物格子的排版在 css 的 .ap-grid
     var grid = el('div', 'ap-grid', win);
     order.forEach(function (key) {
       var def = SG.TYPE_BY_KEY[key];

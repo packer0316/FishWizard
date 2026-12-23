@@ -19,6 +19,7 @@
     owl: { yaw: 0.50, pitch: 0.12, ph: 5.0, t: 0.8 },                          // 翅膀揚起的瞬間
     brownie: { yaw: 0.26, pitch: 0.035, zoom: 1.9, oy: 0.43, act: 0.25, t: 0.5, exp: 1.06, hideHalo: true },
     snowling: { yaw: .26, pitch: .04, zoom: 1.6, oy: .32, ph: 1.5, exp: .93 },
+    pumpkin: { yaw: .18, pitch: .08, zoom: 1.05, ph: 0, t: 0, exp: 1.05 },
     wraith: { yaw: 0.40, pitch: 0.06, zoom: 1.25, oy: 0.10, ph: 0.5, t: 1.1 },
     treant: { yaw: 0.45, pitch: 0.06, zoom: 1.35, oy: 0.14, ph: 0.7, t: 0.6 },   // 大型的只拍上半身，臉才看得清楚
     giant: { yaw: 0.45, pitch: 0.04, zoom: 1.6, oy: 0.20, ph: 0.7, t: 0.6 },

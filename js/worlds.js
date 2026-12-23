@@ -5,8 +5,8 @@
   const cycle = SG.qs.has('cycle') ? Number(SG.qs.get('cycle')) : 180;
   const period = cycle === 0 ? Infinity : (Number.isFinite(cycle) && cycle >= 6 ? cycle : 180);
   const worlds = SG.worlds = {current: 'castle', pending: null, elapsed: 0, period: period};
-  const clock = {value: 0}, veilK = {value: 0};
-  let scene, roots, originals, daylight, veil, index = 0, after = 0, next = -1;   // next：開發面板指定要去的場景，-1 = 沒有
+  const clock = {value: 0};
+  let scene, roots, originals, daylight, index = 0, next = -1;   // next：開發面板指定要去的場景，-1 = 沒有
   const color = c => new T.Color(c);
 
   // 地板用不同石材。以同一個世界座標對齊嵌石、拋光和樹影，鏡頭推近時不會滑動。
@@ -333,24 +333,6 @@
     }
   };
 
-  // 薄霧掠過畫面，最濃的一幀交替場景。HUD 在 WebGL 畫布之外，操作不中斷。
-  function mist(){
-    const mat=new T.ShaderMaterial({
-      uniforms:{tNoise:{value:SG.assets.tex.noise},uTime:clock,uAmount:veilK},
-      transparent:true,depthWrite:false,depthTest:false,
-      vertexShader:'varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader:`
-        varying vec2 v;uniform sampler2D tNoise;uniform float uTime,uAmount;
-        void main(){
-          vec2 p=v*vec2(.78,.53)-vec2(uTime*.111,.018*uTime);
-          float n=texture2D(tNoise,p*.4).x*.50+texture2D(tNoise,p).y*.32+texture2D(tNoise,p*2.8).z*.18;
-          float k=smoothstep(.0,.75,uAmount*1.86-.52*v.x-.46*n);
-          gl_FragColor=vec4(mix(vec3(.24,.32,.37),vec3(.94,.82,.63),n),k);
-        }`
-    });
-    const o=new T.Mesh(new T.PlaneGeometry(2,2),mat);
-    o.name='PassingMist';o.frustumCulled=false;o.renderOrder=10000;o.visible=false;scene.add(o);return o;
-  }
   worlds.init=function(s,renderer,court,stone){
     scene=s;
     const e=SG.env;
@@ -360,11 +342,10 @@
       torches:e.torchLights.map(o=>o.L.position.clone()),fog:s.fog.color.clone(),density:s.fog.density};
     daylight=makeSkyLight(renderer);
     roots=[court,makeWorld('square',stone),makeWorld('shrine',stone)];
-    veil=mist();
     select(Math.max(0,keys.indexOf(SG.qs.get('world'))));
   };
-  /* 開發面板：直接切到指定的場景（一樣用薄霧轉場，之後的輪替重新計時）。演出中先記著，等鏡頭交還才切；
-   * 選目前的場景 = 取消還沒開始的切換。worlds.pending = 等著要去的場景，沒有就是 null */
+  /* 開發面板：直接切到指定的場景（一樣走黑洞，之後的輪替重新計時）。演出中先記著，等鏡頭交還才切；
+   * 選目前的場景 = 取消還沒換過去的切換（黑洞倒著收回去）。worlds.pending = 等著要去的場景，沒有就是 null */
   worlds.go=function(key){
     const i=keys.indexOf(key);
     if(i<0||!roots)return;
@@ -376,28 +357,23 @@
     const sh=SG.shows, game=SG.game;
     return !!((sh&&(sh.list.length||sh.field))||SG.cam.shot.w>.001||(game&&(game.hold||game.noFire||game.cinema)));
   };
+  /* 換場的畫面在 warp.js，這裡只推進它的時間軸，在虛空那一刻換掉場景。
+   * 換場之前遇到表演：黑洞倒著收回去、空間彈回原狀，演完再重來；已經換過去的就讓它播完。 */
   worlds.update=function(dt,t){
     clock.value=t;
-    const locked=worlds.isLocked(), fade=1.45;
+    const warp=SG.warp, done=warp.T>=warp.SWAP;
     worlds.elapsed=Math.min(period,worlds.elapsed+dt);
-    if (after>0) {
-      after=Math.max(0,after-dt);
-      veilK.value=after/fade;
-    } else if (locked) {
-      // 到點時若仍在演出，保留完整轉場時間，鏡頭交還後接續。
-      worlds.elapsed=Math.min(worlds.elapsed,period-fade);
-      veilK.value=Math.max(0,veilK.value-dt*4);
-    } else {
-      const auto=Math.max(0,1-(period-worlds.elapsed)/fade);
-      veilK.value=next<0?auto:Math.min(1,Math.max(auto,veilK.value+dt/.6));   // 手動切換：霧起得快一點
-      if (next<0?worlds.elapsed>=period-1e-7:veilK.value>=1) {
-        const to=next<0?(index+1)%3:next;
-        next=-1;worlds.pending=null;
+    if(done){warp.advance(dt*(next<0?1:1.7));return;}         // 已經在等下一個場景：收尾快一點
+    const start=period-warp.SWAP;
+    if(worlds.isLocked()) worlds.elapsed=Math.min(worlds.elapsed,start);
+    else if(next>=0||worlds.elapsed>start) {
+      const to=next<0?(index+1)%3:next;
+      if(warp.advance(dt,keys[to])) {
+        next=-1;worlds.pending=null;worlds.elapsed=0;
         select(to);
-        worlds.elapsed=0;after=fade;veilK.value=1;
       }
+      return;
     }
-    veil.visible=veilK.value>.001;
+    warp.rewind(dt);
   };
 })();
-

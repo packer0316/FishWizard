@@ -68,6 +68,7 @@
       { key: 'book', name: '咒語飛書', odds: 2, size: 2.3, speed: 1.9, fly: [1.3, 2.6], target: 11, group: [3, 5], tier: 0, ui: '#c9a36a' },
       { key: 'fairy', name: '林地妖精', odds: 3, size: 2.2, speed: 1.6, fly: [0.9, 2.4], target: 7, group: [1, 3], tier: 0, ui: '#9cffc8' },
       { key: 'owl', name: '灰林鴞', odds: 5, size: 2.0, speed: 2.1, fly: [2.2, 3.6], target: 5, tier: 0, ui: '#d8c2a0' },
+      { key: 'pumpkin', name: '南瓜小怪', odds: 5, size: 1.25, speed: 1.85, fly: null, target: 3, tier: 0, ui: '#ff983f' },
       { key: 'brownie', name: '布朗尼家精', odds: 8, size: 1.6, speed: 1.15, fly: null, target: 4, tier: 1, ui: '#e0a060' },
       { key: 'snowling', name: '小雪怪', odds: 8, size: 1.6, speed: 1.15, fly: null, target: 4, group: [4, 4], tier: 1, ui: '#b9e5f4' },
       { key: 'gargoyle', name: '石像鬼', odds: 12, size: 1.3, speed: 1.5, fly: [1.7, 3.3], target: 3, tier: 1, ui: '#a9b4c4' },

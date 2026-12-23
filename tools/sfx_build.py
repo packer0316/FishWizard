@@ -704,6 +704,28 @@ def _(): return [fit(S('fs:880767', 0, 1.6), 1.6), fit(S('fs:211624', 4.85, 7.0)
 @rec('heartbeat', loop=True)
 def _(): return heartbeat(76)
 
+# ---------- 換場的黑洞（js/warp.js）：全部沒有音高、低中頻為主。長度要對上 warp.js 的時間軸（爆發在 2.7 秒） ----------
+def _pull(dur):
+    """被吸走的風：噪音的帶通越開越高，一圈一圈越轉越快，最後一刻最大聲然後斷掉"""
+    n = int(dur * SR); t = np.arange(n) / SR; u = t / dur
+    x = nrm(sweep_filter(noise(dur, 'pink', 21), 110, 1500, 'bandpass', q=1.1)) + 0.55 * nrm(sweep_filter(noise(dur, 'pink', 22), 60, 420))
+    spin = 0.62 + 0.38 * np.sin(2 * np.pi * np.cumsum(1.6 + 8.5 * u ** 1.7) / SR)
+    return nrm(fade(x * spin * (0.10 + 0.90 * u ** 1.9), 0.05, 0.012))
+@rec('warp.in')
+def _():
+    crack = lp(fit(S('fs:545748', 0, 1.0), 0.9, 0.5), 2200)                    # 空間裂開
+    quake = hp(lp(fade(fit(S('fs:222521', 0.2, 2.9), 2.66, 0.02), 1.6, 0.02), 1800), 75)   # 撕裂的隆隆聲
+    boom = hp(lp(tail(rev(fit(S('fs:500904', 0.08, 2.0), 1.9)), 1.7), 2600), 55)   # 倒放的爆炸：衝到頂
+    y = mix((sat(thump(64, 34, 0.7), 2.0), 0, -11), (crack, 0, -13), (quake, 0, -9), (_pull(2.68), 0, 0), (boom, 0.98, -2))[:int(2.69 * SR)]
+    return fade(y * (0.42 + 0.58 * np.linspace(0, 1, len(y)) ** 1.5), 0.002, 0.012)                # 整段越來越逼近
+@rec('warp.out')
+def _():
+    push = lp(fit(S('fs:683096', 0.15, 1.6), 1.45, 0.8), 2200)                 # 風壓往外推
+    n = int(1.9 * SR); air = nrm(sweep_filter(noise(1.9, 'pink', 31), 2200, 140) * np.exp(-np.arange(n) / SR * 2.6))
+    body = mix((sat(thump(68, 30, 1.3), 2.6), 0, -4), (hp(fit(S('ks:lowFrequency_explosion_000', 0, 1.2), 1.2), 45), 0, -4), (hp(lp(fit(S('fs:500904', 0.08, 2.4), 2.3, 1.2), 2400), 70), 0, 0),
+               (push, 0.02, -4), (fade(air, 0.004, 0.5), 0, -4))
+    return fit(verb(body, 1.8, 0.22, lo=60, hi=2600), 3.0, 1.4)
+
 # ---------- 黑袍幽魂「靈魂鎖鏈」 ----------
 @rec('chain.throw')
 def _(): return [fit(S('fs:791469', 0.85, 1.7), 0.85), fit(S('fs:791469', 2.7, 3.5), 0.8), mix(trim(S('r80:chain_03')), (fit(S('fs:877978', 0.07, 0.5), 0.43), 0, -6))]

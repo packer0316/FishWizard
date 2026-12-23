@@ -207,20 +207,20 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 .ap-close { position: absolute; right: 16px; top: 12px; width: 53px; height: 52px; background-image: url(../assets/ui/ap_close.png); }
 .ap-close:active { transform: scale(0.92); }
 
-/* 怪物格子：一列五格、三列（13 種）。格子的圖（141×141）拉成 113×106 */
-.ap-grid { position: absolute; left: 22px; top: 67px; display: grid; grid-template-columns: repeat(5, 116.8px); grid-auto-rows: 110px; }
-.ap-cell { position: relative; width: 116.8px; height: 110px; }
+/* 怪物每列六格，三列可容納 18 種。 */
+.ap-grid { position: absolute; left: 22px; top: 67px; display: grid; width: 584px; grid-template-columns: repeat(6, 1fr); grid-auto-rows: 110px; }
+.ap-cell { position: relative; width: 100%; height: 110px; }
 .ap-cell:active .ap-box { filter: brightness(1.5); }
-.ap-box { position: absolute; left: 2px; top: 2px; width: 113px; height: 106px; background: url(../assets/ui/ap_box.png) 0 0 / 100% 100% no-repeat; }
-.ap-pic { position: absolute; left: 10.4px; top: 0; width: 96px; height: 96px; pointer-events: none; }
+.ap-box { position: absolute; left: 2px; top: 2px; width: calc(100% - 4px); height: 106px; background: url(../assets/ui/ap_box.png) 0 0 / 100% 100% no-repeat; }
+.ap-pic { position: absolute; left: 50%; transform: translateX(-50%); top: 0; width: 90px; height: 90px; pointer-events: none; }
 .ap-pic:not([src]) { visibility: hidden; }
 .ap-odds {
   position: absolute; right: 9px; top: 6px; font: 400 15px Impact, "Arial Narrow", sans-serif; letter-spacing: 0.5px;
   color: #ffc53a; text-shadow: 0 1px 0 #2a0f0e, 0 0 5px #000;
 }
-.ap-name { position: absolute; left: 6px; bottom: 6px; width: 105px; height: 27px; background: url(../assets/ui/ap_name.png) 0 0 / 100% 100% no-repeat; display: flex; align-items: center; justify-content: center; }
+.ap-name { position: absolute; left: 5px; bottom: 6px; width: calc(100% - 10px); height: 27px; background: url(../assets/ui/ap_name.png) 0 0 / 100% 100% no-repeat; display: flex; align-items: center; justify-content: center; }
 .ap-name em { font-style: normal; font-size: 13px; font-weight: 700; color: #fff3e2; letter-spacing: 0.5px; text-shadow: 0 1px 2px #000; }
-.ap-on { position: absolute; left: -3px; top: -1px; width: 123px; height: 112px; background: url(../assets/ui/ap_selected.png) 0 0 / 100% 100% no-repeat; display: none; pointer-events: none; }
+.ap-on { position: absolute; left: -3px; top: -1px; width: calc(100% + 6px); height: 112px; background: url(../assets/ui/ap_selected.png) 0 0 / 100% 100% no-repeat; display: none; pointer-events: none; }
 .ap-cell.on .ap-on { display: block; }
 .ap-num { position: absolute; left: 21px; top: 21px; display: flex; transform: translate(-50%, -50%) scale(0.62); }
 .ap-dg { display: block; flex: none; width: 21px; height: 32px; background: url(../assets/ui/font_num.png) no-repeat; }

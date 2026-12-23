@@ -61,6 +61,7 @@
   cue('die.owl', { v: -9, b: 'voice', max: 2, pv: 1 });
   cue('die.brownie', { v: -8, b: 'voice', max: 2, pv: 1 });
   cue('die.snowling', { a: 'die.brownie', p: -4, v: -10, b: 'voice', max: 2, pv: 1 });
+  cue('die.pumpkin', { a: 'die.chest', p: 5, v: -12, b: 'voice', max: 2, pv: 1 });
   cue('die.gargoyle', { v: -7, b: 'voice', max: 2, pv: 1 });
   cue('die.wraith', { v: -7, b: 'voice', max: 2, pv: 1 });
   cue('die.chest', { v: -7, b: 'voice', max: 2, pv: 0.5 });
@@ -123,6 +124,9 @@
   cue('shimmer', { v: -9, b: 'show', max: 3, gap: 0.05, pv: 1 });
   cue('heartbeat', { v: -6, b: 'show', max: 1 });
   cue('sum.open', { a: 'whoosh.cine', v: -9, b: 'win', max: 1 });
+  // 換場的黑洞（warp.js）：吸進去、吐出來
+  cue('warp.in', { v: -6, b: 'show', max: 1 });
+  cue('warp.out', { v: -3, b: 'show', max: 1 });
   // 黑袍幽魂「靈魂鎖鏈」
   cue('chain.throw', { v: -7, b: 'show', max: 4, pv: 1 });
   cue('chain.lock', { v: -6, b: 'show', max: 4, pv: 1 });
@@ -383,6 +387,7 @@
   /* 倒地的聲音：[事件, 在死亡動畫的第幾成落地]（照各怪物 animate 裡死亡動作的時間點） */
   var FALL = { owl: ['fall.light', 0.78], brownie: ['fall.light', 0.85], gargoyle: ['stone.crash', 0.7], chest: ['fall.heavy', 0.35],
     snowling: ['fall.light', 0.5],
+    pumpkin: ['fall.light', 0.49],
     cockatrice: ['fall.heavy', 0.55], treant: ['fall.huge', 0.79], werewolf: ['fall.heavy', 0.92], giant: ['fall.huge', 0.9],
     dragon: ['fall.huge', 0.6], hydra: ['fall.huge', 0.5], miser: ['fall.heavy', 0.72] };
   /* 擊殺：魔法爆散（依體型）＋ 這種怪物的叫聲 ＋ 晚一點倒地（game.js 的 kill 設好 dieDur 之後呼叫） */

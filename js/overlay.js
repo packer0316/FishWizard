@@ -91,7 +91,9 @@
     lockT = Math.min(1, lockT + dt * 4.5);
     var kin = 1 - Math.pow(1 - lockT, 3), sc = 2.4 - 1.4 * kin, i;
     var ring = SG.uiImg('aim_ring'), arrow = SG.uiImg('aim_arrow'), pul = 3 + 3 * Math.sin(spin * 4);
-    g.save(); g.translate(x, y); g.globalAlpha = kin;
+    var al = kin * (1 - SG.warp.cover);                         // 換場的虛空裡看不到怪物，準星先淡掉（鎖定本身不變）
+    if (al <= 0) return;
+    g.save(); g.translate(x, y); g.globalAlpha = al;
     if (ring.ok && arrow.ok) {
       var d = r * 2 * sc * (1 + 0.05 * Math.sin(spin * 3));
       g.drawImage(ring, -d / 2, -d / 2, d, d);
@@ -107,7 +109,7 @@
     }
     g.restore();
     // 名稱與倍率
-    g.globalAlpha = kin;
+    g.globalAlpha = al;
     g.font = '700 15px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
     var label = m.def.name + '  ×' + m.def.odds, w = g.measureText(label).width + 22, ly = y - r * sc - 46;
     g.fillStyle = 'rgba(46,20,22,0.86)'; g.strokeStyle = 'rgba(255,214,176,0.45)'; g.lineWidth = 1;

@@ -159,7 +159,9 @@
       }
       var go = m.act ? 0 : 1;
       m.moveK = kit.damp(m.moveK, go, 6, dt);
-      m.u += m.du * adt * m.moveK * (m.data.slow || 1);
+      // 滾動角色按每幀的接地距離前進，其餘沿用固定路線速率。
+      var moveDt = adt * m.moveK * (m.data.slow || 1);
+      m.u += C.advance ? C.advance(m, moveDt) : m.du * moveDt;
       m.kx *= Math.exp(-4 * dt); m.kz *= Math.exp(-4 * dt);
       place(m, fdt > 0 ? fdt : dt);
       var speed = Math.hypot(m.vx, m.vz);

@@ -276,7 +276,7 @@
     });
     SG.env.moon.shadow.needsUpdate = true;
     scene.updateMatrixWorld(true);
-    try { SG.gfx.render(SG.cam, 0); }
+    try { SG.warp.warm(function () { SG.gfx.render(SG.cam, 0); }); }      // 換場的黑洞也在這一幀裡一起編譯
     finally {
       hidden.forEach(o => { o.visible = false; });
       culled.forEach(o => { o.frustumCulled = true; });

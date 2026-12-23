@@ -10,7 +10,7 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取六個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/brownie/Brownie_v1.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十一個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v1.glb`、`assets/models/wizard/PlayerWizard_v5.glb`、`assets/models/brownie/Brownie_v1.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
@@ -101,7 +101,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。遊戲畫面上不顯示積分。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
-- **上傳包**需保留 `assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb` 和 `assets/models/brownie/Brownie_v1.glb` 的相對路徑。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v1.glb`、`assets/models/wizard/PlayerWizard_v5.glb` 和 `assets/models/brownie/Brownie_v1.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。更新版本時到平台的遊戲管理頁上傳 zip 即可。
 
 ## 生物與倍率
@@ -111,7 +111,9 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 | 咒語飛書 | ×2 | 成群飛行、拍動書頁的魔法書 |
 | 林地妖精 | ×3 | 發著磷光的小妖精 |
 | 灰林鴞 | ×5 | 抓著信卷的貓頭鷹信使 |
+| 南瓜小怪 | ×5 | 平時側滾，偶爾轉身向前翻滾或躍起，倒地時燈火熄滅 |
 | 布朗尼家精 | ×8 | 提著燈的家事小精靈（蘇格蘭民間傳說） |
+| 小雪怪 | ×8 | 四隻一隊走過場地，隊尾偶爾停下來嗅聞，再用碎步追上 |
 | 石像鬼 | ×12 | 從城牆上活過來的石雕，在空中盤旋（哥德建築的滴水嘴獸） |
 | 黑袍幽魂 | 平均 ×15 | 擊殺觸發「靈魂鎖鏈」 |
 | 貪婪寶箱 | 平均 ×15 | 長了腳與利齒的寶箱。擊殺觸發「貪婪開箱」：鏡頭推到箱子正前方後定住，箱子集氣（抖動、光往縫裡吸）→ 噴出光柱，金幣、寶石、金屑狂噴一地，一輪比一輪憋得久、噴得兇，共 3～7 輪；最後一輪集氣接不上、噴光失敗冒煙收場。鏡頭回到平常視角後跳出總結面板滾分。表演與滾分期間暫停玩家施法 |
@@ -157,11 +159,16 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 index.html          頁面與 HUD
 開啟遊戲.cmd        在 Windows 啟動 tools/serve.js 並開啟本機遊戲
 css/                HUD 樣式
+assets/worlds/Square_v1.glb  老城廣場的場景模型
+assets/worlds/Shrine_v1.glb  月桂祭壇的場景模型
 assets/models/miser/Miser_v11.glb  鐵鍊守財奴 V11 模型、骨架、動畫與 PBR 貼圖
 assets/models/wraith/Wraith_v2.glb  黑袍幽魂 V2 模型、骨架、動畫與 PBR 貼圖
 assets/models/treant/Treant_v2.glb  古樹人 V2 模型、骨架、動畫與 PBR 貼圖
 assets/models/gargoyle/Gargoyle_v2.glb  石像鬼 V2 模型、骨架、動畫與 PBR 貼圖
 assets/models/werewolf/Werewolf_v1.glb  月夜狼人 V1 模型、骨架、動畫與 PBR 貼圖
+assets/models/snowling/Snowling_v1.glb  小雪怪 V1 模型、骨架、動畫與 PBR 貼圖
+assets/models/pumpkin/Pumpkin_v1.glb    南瓜小怪 V1 模型、動畫、PBR 貼圖與逐幀滾動距離
+assets/models/wizard/PlayerWizard_v5.glb  玩家巫師 V5 模型、骨架、動畫與 PBR 貼圖
 assets/models/brownie/Brownie_v1.glb  布朗尼家精 V1 模型、骨架、動畫與 PBR 貼圖
 js/gargoyle_light.js  石像鬼翼膜裂紋及雙眼的藍光控制
 assets/ui/          HUD 與自動面板的圖、點陣數字（由 tools/ui_sprites.js 產生）
@@ -173,7 +180,8 @@ js/sdf.js           SDF 雕塑系統：用數學形狀「捏」出生物，載�
 js/cmat.js          生物材質（細節貼圖、受擊閃光、死亡時化成灰燼、只打在怪物身上的角色光）
 js/kit.js           生物共用工具
 js/creatures/*.js   每種生物的外形與動畫
-js/wizard.js        巫師學生（玩家的「砲台」）
+js/wizard.js        玩家巫師的場景背光、即時瞄準、揮杖與衣料擺動
+js/warp.js          換場的黑洞轉場（全螢幕 shader；只在換場那 4.1 秒執行）
 js/env.js           場景：城堡中庭、遠景、天空、火盆、燈光
 js/worlds.js        老城廣場與月桂祭壇，場景輪替、日光及動態環境
 js/fx.js            粒子、光束、金幣、擴散彈的電漿球與閃電
@@ -212,12 +220,13 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - **出獎模式**：開關。開著的時候每一發光彈打到誰就擊殺誰（擴散彈波及的也是），用來看擊殺與特殊表演；
   「開發」鈕會亮橘光提醒。積分照常算、照常上排行榜。開遊戲時**預設開啟**（[js/config.js](js/config.js) 的 `forceWin`；網址 `?win=0` 可以關掉）。
 - **召喚怪物**：下拉選單挑種類（會記得上次選的），按「召喚」立刻在場中央放一隻，可以連按。
-- **切換場景**：「古堡／廣場／祭壇」三顆按鈕，按了就起霧切過去，亮的是目前的場景。表演進行中先記著，演完才切；切過去之後自動輪替重新計時。
+- **切換場景**：「古堡／廣場／祭壇」三顆按鈕，按了就開黑洞轉場切過去，亮的是目前的場景。表演進行中先記著，演完才切；切過去之後自動輪替重新計時。
+  換過去之前再按目前的場景 = 取消，黑洞會倒著收回去。
 - 要對玩家隱藏：把 [js/config.js](js/config.js) 的 `devTools` 改成 `false`（之後網址加 `?dev=1` 仍可叫出來；`?dev=0` 則是暫時隱藏）。
 
 ## 音效
 
-一首背景音樂，加上音效：介面、施法與命中、13 種怪物的叫聲與倒地、大傢伙的腳步、金幣與贏分、8 段特殊表演與大獎轉盤的每一個動作，約 185 種、285 個變體。
+一首背景音樂，加上音效：介面、施法與命中、13 種怪物的叫聲與倒地、大傢伙的腳步、金幣與贏分、8 段特殊表演與大獎轉盤的每一個動作、換場的黑洞，約 187 種、287 個變體。
 
 - **引擎**：[js/sfx.js](js/sfx.js)。開頭的混音表（`cue(...)`）就是每個聲音的音量、分組、同時幾個、最短間隔、音高隨機幅度；要調大小聲改這裡。
   分組是介面／施法／怪物／表演／贏分，最後經過限制器，疊再多也不會破音。大獎與表演的高潮會把施法、命中聲暫時壓低（閃避），重點才聽得清楚。
@@ -258,13 +267,18 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - **石像鬼 V2** 使用 [Gargoyle_v2.glb](assets/models/gargoyle/Gargoyle_v2.glb)，內含 11,046 個三角面、31 根骨骼、6 段動畫與 4 張 2K 貼圖。
   [gargoyle.js](js/creatures/gargoyle.js) 混合振翼、滑翔、咆哮、受擊與墜地動作。遊戲依鏡頭位置即時計算回首角度，預錄的 03_Gaze 留給模型檢視器。
   [gargoyle_light.js](js/gargoyle_light.js) 讓翼膜裂紋以 3.2 秒為週期明暗交替，每隻各有相位。雙眼維持藍光，與裂紋一起在墜地時熄滅。
+- **小雪怪 V1** 使用 [Snowling_v1.glb](assets/models/snowling/Snowling_v1.glb)，含 7,498 個三角面、28 根骨骼、6 段動畫、4 種材質與 4 張內嵌貼圖。
+- **南瓜小怪 V1** 使用 [Pumpkin_v1.glb](assets/models/pumpkin/Pumpkin_v1.glb)，含 2,982 個三角面、3 根骨骼、6 段動畫、2 種材質與 4 張內嵌貼圖。
+  [pumpkin.js](js/creatures/pumpkin.js) 按模型內的 `rollingDistance` 逐幀計算位移。往左側滾時反向播放，讓笑臉朝向玩家。
 - **布朗尼家精 V1** 使用 [Brownie_v1.glb](assets/models/brownie/Brownie_v1.glb)，含 14,922 個三角面、34 根骨骼、6 段動畫、7 種材質與 17 張內嵌貼圖。頭、含脖子與四肢的身體、衣服、燈籠各自獨立。
   [brownie.js](js/creatures/brownie.js) 依行程取樣碎步，在步態上疊加張望與受擊。提燈暖光跟隨火焰骨骼，跪倒時與燈芯一起熄滅。
 
 - **月夜狼人 V1** 使用 [Werewolf_v1.glb](assets/models/werewolf/Werewolf_v1.glb)，含 7,966 個三角面、35 根骨骼、11 段動畫、8 組材質與 4 張內嵌貼圖。尾巴是獨立網格，由六節骨骼帶動。
   [werewolf.js](js/creatures/werewolf.js) 依移動距離控制潛行，在步態上疊加嗅探與受擊。模型在遊戲中等比放大 6%，使壓低肩背後的高度接近原版。
   月下狂獵沿用 [shows.js](js/shows.js) 的選敵和派彩，取 11_Hunt 的開場及收尾，在中間依每個目標身高銜接撲擊、跳躍與左右揮爪。08_Leap 的預覽跳高曲線會在載入時扣掉，實際高度由場上目標決定。
-- **其他生物與巫師**主要由程式雕塑（SDF）。貪婪寶箱的木箱本體使用下方 Poly Haven 的 `treasure_chest`（CC0），嘴、牙、舌頭、眼睛與四條腿由程式雕塑。
+- **玩家巫師 V5** 使用 [PlayerWizard_v5.glb](assets/models/wizard/PlayerWizard_v5.glb)，含 14,918 個三角面、41 根骨骼與 2K PBR 貼圖。
+  [wizard.js](js/wizard.js) 以 `01_Idle` 為底，按目標、連發和集氣狀態即時計算持杖姿勢及圍巾、兜帽和袖擺的慣性。光彈和光痕使用 `wandTip` 的世界座標。玩家沿用場景背光及紫灰輪廓光，角色補光 `uCharK` 設為 0。
+- **其他生物**主要由程式雕塑（SDF）。貪婪寶箱的木箱本體使用下方 Poly Haven 的 `treasure_chest`（CC0），嘴、牙、舌頭、眼睛與四條腿由程式雕塑。
   貪婪寶箱的腿先決定腳掌踩在哪裡，再反推髖、膝、踝的角度（[chest.js](js/creatures/chest.js) 的 `legs`），箱身怎麼搖都不會把腳壓進地面。調步伐改 `stride`（一個週期前進幾公尺）、`DUTY`（著地的比例）、`STEP`（抬腳高度）；`stride` 太大腿會搆不到地。
 - **場景模型與貼圖**：[Poly Haven](https://polyhaven.com)，授權 **CC0**（可商用、可修改、不需標示）。
   - 模型：`modular_fort_01`（城牆、城門、塔樓）、`large_castle_door`、`gothic_statue`、`stone_fire_pit`、`treasure_chest`、`Lantern_01`、`rock_moss_set_01`
@@ -304,10 +318,23 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 ## 三地輪替
 
-以「開啟遊戲.cmd」啟動。預設從古堡開始，每 180 秒遊戲時間輪換至老城廣場、月桂祭壇，再回古堡。遇到演出、強制鏡頭或全場石化，等鏡頭交還後才轉場。暫停不計時。可在網址加上以下參數檢視環境。
+以「開啟遊戲.cmd」啟動。預設從古堡開始，每 180 秒遊戲時間輪換至老城廣場、月桂祭壇，再回古堡。遇到演出、強制鏡頭或全場石化，等鏡頭交還後才轉場；轉場剛開始就遇到的話，黑洞先收回去，演完再重來。暫停不計時。可在網址加上以下參數檢視環境。
 
 - ?world=square 或 ?world=shrine 從指定場景開場。
 - ?world=castle&cycle=0 固定場景，適合對照。
 - ?world=square&cycle=12 每 12 秒切換，僅用於快速檢查。
+
+**轉場「虛空之門」**（[js/warp.js](js/warp.js)，共 4.1 秒，HUD、施法、結算照常）：
+
+| 秒 | 階段 | 畫面 |
+| --- | --- | --- |
+| 0～0.95 | 蓄力 | 場景中央裂開一個黑洞，魔杖牽出一道能量，周圍的光線被彎曲、往裡拉 |
+| 0.95～2.0 | 吞噬 | 畫面從邊緣撕開燃燒，沿著螺旋拉長、吸進去 |
+| 2.0～2.7 | 虛空 | 只剩黑洞、夾著符文的吸積盤與巫師的剪影；第 2.14 秒真正換場景，最後往內塌成一點 |
+| 2.7～4.1 | 爆發 | 新場景從那一點噴出來、反方向解開；光色跟著新場景（古堡藍紫、廣場金、祭壇翠綠） |
+
+- 黑洞是每個像素照史瓦西黑洞的公式彎曲光線算出來的，扭曲在泛光之前做，所以光暈跟著一起變形。
+- 要調整：節奏改 `BURST`、`SWAP`、`DUR` 與 `pose(t)`，位置改 `CX`、`CY`，光色改 `TINT`。音效是 `warp.in`、`warp.out`。
+- 成本：1080p、Intel 內顯上每幀多約 2～3 毫秒，虛空那一段不畫 3D 場景，反而比平常輕。平常完全不執行，暫存的緩衝在演完時釋放。
 
 兩份場景模型在 assets/worlds，日照、風、火光及地面細節由 js/worlds.js 即時套用。換景只改環境顯示及光照，沿用角色、碰撞、攝影機、HUD 和結算。

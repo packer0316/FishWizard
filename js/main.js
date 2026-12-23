@@ -352,7 +352,7 @@
       // 每降一次，下次要順更久才升（3 → 6 → 最多 10 秒，避免來回跳）；30 秒沒再降級，等待時間就減半，慢慢回到 3 秒（不會玩久了卡在低解析度）。
       // 開場前幾秒不算（著色器編譯、第一次出現的怪物都會卡一下，那不是效能不足）
       runT += acc;
-      if (runT > 5 && !qs.get('level')) {
+      if (runT > 5 && !qs.get('level') && !SG.warp.on) {              // 換場那幾秒比較重，不能算成效能不足
         if (fps < 52) { calm = 0; if (++slow >= 4 && level < LEVELS) { level++; needCalm = Math.min(20, needCalm * 2); quiet = 0; resDirty = true; slow = 0; } }
         else { slow = 0; if (fps > 58 && ++calm >= needCalm && level > minLevel) { level--; resDirty = true; calm = 0; } }
         if ((quiet += acc) >= 30 && needCalm > 6) { needCalm = Math.max(6, needCalm >> 1); quiet = 0; }

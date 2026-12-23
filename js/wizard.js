@@ -4,119 +4,14 @@
  * SG.wizard.tip = 魔杖尖端的世界座標（光彈從這裡射出）。 */
 (function () {
   'use strict';
-  var SG = window.SG, kit = SG.kit, P = SG.SDF.P, CFG = SG.CFG;
+  var SG = window.SG, kit = SG.kit, CFG = SG.CFG;
 
   var W = SG.wizard = { tip: new THREE.Vector3(0, 1.5, CFG.wizard.z), castTier: 0, castSpread: false, yaw: 0, glow: 0, heat: 0, swing: -1, ready: false };
-  var SCALE = 1.15;                                   // 比真人略大一點，畫面底部才看得清楚
-
-  function sculpt() {
-    var M = new SG.SDF.Model({ fixed: true, cell: 0.014, soft: 0.03, matSoft: 0.006, aoScale: 0.07, dispMax: 0.025 });
-    // ---- 骨架（不走路，只轉身、施法，所以腿不需要骨頭） ----
-    M.bone('root', null, [0, 0, 0])
-      .bone('pelvis', 'root', [0, 0.92, 0])
-      .bone('spine', 'pelvis', [0, 1.08, 0])
-      .bone('chest', 'spine', [0, 1.26, 0])
-      .bone('neck', 'chest', [0, 1.42, 0])
-      .bone('head', 'neck', [0, 1.5, 0.01]);
-    [-1, 1].forEach(function (s) {
-      var k = s < 0 ? 'L' : 'R';
-      M.bone('sh' + k, 'chest', [s * 0.19, 1.38, 0])
-        .bone('el' + k, 'sh' + k, [s * 0.25, 1.11, -0.01])
-        .bone('ha' + k, 'el' + k, [s * 0.28, 0.87, 0.02]);
-    });
-
-    // ---- 材質 ----
-    var violet = SG.lin(0x43306a), violetDk = SG.lin(0x2a1d46), silver = SG.lin(0xa8aab4);
-    M.mat('robe', { color: violet, rough: 0.88, det: 1, amt: 1.0, sheen: 0.55 })
-      .mat('lining', { color: SG.lin(0x6e7080), rough: 0.6, det: 1, amt: 0.6, sheen: 0.4 })
-      .mat('scarf', { color: violet, rough: 0.92, det: 1, amt: 1.0, sheen: 0.7 })
-      .mat('skin', { color: SG.lin(0xc4967e), rough: 0.55, det: 2, amt: 0.5, sheen: 0.2 })
-      .mat('hair', { color: SG.lin(0x2a1c14), rough: 0.55, det: 0, sheen: 0.6 })
-      .mat('shoe', { color: SG.lin(0x18120e), rough: 0.4, det: 2, amt: 0.5 })
-      .mat('clasp', { color: SG.lin(0xc8ccd6), rough: 0.3, metal: 0.9 });
-    var tone = kit.mottle(violet, violetDk, 3.2, 1.4, 11);
-    // 長袍的直向皺褶：x、z 方向高頻、y 方向低頻的雜訊；越靠近下擺越深
-    var N = SG.SDF.noise3;
-    var folds = function (x, y, z) { return (N(x * 15, y * 1.3, z * 15) * 0.6 + N(x * 31, y * 2.5, z * 31) * 0.25) * 0.016 * (1.25 - y * 0.6); };
-
-    // ---- 長袍：上身 + 往下展開的裙襬 ----
-    M.add(P.ellipsoid([0, 1.24, -0.005], [0.19, 0.19, 0.125]), { bone: 'chest', mat: 'robe', color: tone });
-    [-1, 1].forEach(function (s) {
-      M.add(P.ellipsoid([s * 0.15, 1.355, -0.005], [0.1, 0.065, 0.092]), { bone: 'chest', mat: 'robe', k: 0.06, color: tone });
-    });
-    M.add(P.ellipsoid([0, 1.06, 0], [0.16, 0.14, 0.11]), { bone: 'spine', mat: 'robe', k: 0.08, color: tone, disp: folds });
-    M.add(P.cone([0, 1.0, -0.005], [0, 0.07, -0.02], 0.155, 0.31), { bone: 'pelvis', mat: 'robe', k: 0.1, color: tone, disp: folds });
-    // 鞋尖從下擺露出來（施法站姿：右腳在前）
-    M.add(P.ellipsoid([0.09, 0.045, 0.2], [0.05, 0.045, 0.1]), { bone: 'root', mat: 'shoe', k: 0.01 });
-    M.add(P.ellipsoid([-0.1, 0.045, 0.1], [0.05, 0.045, 0.1], [0, -0.25, 0]), { bone: 'root', mat: 'shoe', k: 0.01 });
-    // 放下來的兜帽：堆在後頸，內裡是銀灰色
-    M.add(P.ellipsoid([0, 1.375, -0.115], [0.155, 0.07, 0.095]), { bone: 'chest', mat: 'robe', k: 0.04, color: tone, disp: kit.bumpy(18, 0.006, 3) });
-    M.add(P.ellipsoid([0, 1.27, -0.145], [0.135, 0.1, 0.045], [-0.25, 0, 0]), { bone: 'chest', mat: 'robe', k: 0.05, color: tone });
-    M.add(P.ellipsoid([0, 1.41, -0.1], [0.12, 0.032, 0.062]), { bone: 'chest', mat: 'lining', k: 0.02 });
-
-    // ---- 袖子：寬大的喇叭袖，袖口挖空，手從裡面伸出來 ----
-    [-1, 1].forEach(function (s) {
-      var k = s < 0 ? 'L' : 'R';
-      M.add(P.cone([s * 0.18, 1.36, 0], [s * 0.25, 1.11, -0.01], 0.07, 0.072), { bone: 'sh' + k, mat: 'robe', k: 0.05, color: tone, disp: folds });
-      M.add(P.cone([s * 0.25, 1.11, -0.01], [s * 0.275, 0.92, 0.015], 0.072, 0.1), { bone: 'el' + k, mat: 'robe', k: 0.03, color: tone, disp: folds });
-      M.add(P.sphere([s * 0.282, 0.86, 0.02], 0.082), { bone: 'el' + k, mat: 'lining', sub: true, k: 0.015 });
-      // 手：右手握拳（握魔杖）、左手半張
-      M.add(P.ellipsoid([s * 0.28, 0.855, 0.02], [0.034, 0.048, 0.03]), { bone: 'ha' + k, mat: 'skin', k: 0.01 });
-      M.add(P.cone([s * 0.277, 0.9, 0.02], [s * 0.28, 0.87, 0.02], 0.027, 0.03), { bone: 'ha' + k, mat: 'skin', k: 0.01 });   // 手腕
-      if (s < 0) for (var f = 0; f < 4; f++) M.add(P.cone([-0.29, 0.83, 0.0 + f * 0.016], [-0.295, 0.795, 0.004 + f * 0.017], 0.009, 0.0075), { bone: 'haL', mat: 'skin', k: 0.006 });
-    });
-
-    // ---- 脖子與頭 ----
-    M.add(P.cone([0, 1.36, 0], [0, 1.47, 0.012], 0.048, 0.043), { bone: 'neck', mat: 'skin', k: 0.02 });
-    M.add(P.ellipsoid([0, 1.555, 0.015], [0.086, 0.108, 0.098]), { bone: 'head', mat: 'skin', k: 0.03 });
-    M.add(P.ellipsoid([0, 1.495, 0.045], [0.066, 0.055, 0.07]), { bone: 'head', mat: 'skin', k: 0.04 });            // 下巴
-    M.add(P.cone([0, 1.55, 0.11], [0, 1.52, 0.128], 0.01, 0.014), { bone: 'head', mat: 'skin', k: 0.01 });           // 鼻子
-    [-1, 1].forEach(function (s) { M.add(P.ellipsoid([s * 0.088, 1.545, 0.0], [0.014, 0.03, 0.022]), { bone: 'head', mat: 'skin', k: 0.01 }); });
-    // 頭髮：後腦、頭頂、兩側、瀏海；直向的髮絲起伏
-    var strands = function (x, y, z) { return N(x * 70, y * 9, z * 70) * 0.004 + N(x * 24, y * 4, z * 24) * 0.006; };
-    var hairC = kit.mottle(SG.lin(0x2a1c14), SG.lin(0x140d09), 22, 1.2, 4);
-    M.add(P.ellipsoid([0, 1.587, -0.018], [0.096, 0.092, 0.1]), { bone: 'head', mat: 'hair', k: 0.01, disp: strands, color: hairC });
-    M.add(P.ellipsoid([0, 1.632, 0.058], [0.082, 0.04, 0.062], [0.3, 0, 0]), { bone: 'head', mat: 'hair', k: 0.02, disp: strands, color: hairC });
-    [-1, 1].forEach(function (s) { M.add(P.ellipsoid([s * 0.072, 1.56, -0.02], [0.034, 0.07, 0.08]), { bone: 'head', mat: 'hair', k: 0.02, disp: strands, color: hairC }); });
-    M.add(P.ellipsoid([0, 1.5, -0.062], [0.075, 0.06, 0.048]), { bone: 'head', mat: 'hair', k: 0.02, disp: strands, color: hairC });
-
-    // ---- 圍巾：在脖子繞一圈，一端甩到背後（深紫 + 銀灰條紋） ----
-    var stripe = function (x, y, z, out) {
-      var t = (y * 16 + 100) % 2, c = t < 1.25 ? violet : t < 1.45 ? violetDk : silver;
-      out[0] = c[0]; out[1] = c[1]; out[2] = c[2];
-    };
-    M.add(P.torus([0, 1.395, 0.0], 0.072, 0.032, [0.12, 0, 0]), { bone: 'chest', mat: 'scarf', k: 0.02, color: stripe, disp: kit.bumpy(30, 0.004, 7) });
-    var strip = [[-0.05, 1.4, -0.11], [-0.07, 1.3, -0.2], [-0.085, 1.15, -0.185], [-0.095, 1.0, -0.165]];
-    for (var i = 0; i < strip.length - 1; i++) {
-      var a = strip[i], b = strip[i + 1], c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-      var ang = Math.atan2(b[2] - a[2], a[1] - b[1]);
-      M.add(P.box(c, [0.056, Math.hypot(b[1] - a[1], b[2] - a[2]) / 2 + 0.012, 0.011], 0.009, [-ang, 0, 0.06]), { bone: 'chest', mat: 'scarf', k: 0.015, color: stripe, disp: kit.bumpy(40, 0.002, i) });
-    }
-    for (var f2 = 0; f2 < 6; f2++) M.add(P.cone([-0.135 + f2 * 0.016, 0.995, -0.165], [-0.137 + f2 * 0.016, 0.95, -0.16], 0.005, 0.003), { bone: 'chest', mat: 'scarf', k: 0.004, color: function (x, y, z, o) { o[0] = silver[0]; o[1] = silver[1]; o[2] = silver[2]; } });
-    // 圍巾上的銀色校徽別針（原創：八角星）
-    M.add(P.cone([-0.07, 1.27, -0.205], [-0.07, 1.27, -0.215], 0.016, 0.012), { bone: 'chest', mat: 'clasp', k: 0.004 });
-    M.build();
-
-    // ---- 魔杖：深色木頭，握柄有銀絲纏繞，尖端是一小粒水晶 ----
-    var Wd = new SG.SDF.Model({ fixed: true, cell: 0.0045, aoScale: 0.02, dispMax: 0.003 });
-    Wd.bone('root', null, [0, 0, 0]);
-    Wd.mat('wood', { color: SG.lin(0x2c1c12), rough: 0.5, det: 1, amt: 0.8, sheen: 0.2 })
-      .mat('silver', { color: SG.lin(0xc0c4cc), rough: 0.25, metal: 0.95 })
-      .mat('gem', { color: SG.lin(0xbfe6ff), rough: 0.05, emis: 2.5 });
-    Wd.add(P.cone([0, 0.07, 0], [0, -0.3, 0], 0.0105, 0.0055), { mat: 'wood', disp: kit.bumpy(90, 0.0008, 2) });
-    Wd.add(P.cone([0, 0.085, 0], [0, -0.03, 0], 0.016, 0.0135), { mat: 'wood', k: 0.01 });
-    Wd.add(P.sphere([0, 0.09, 0], 0.017), { mat: 'wood', k: 0.008 });
-    [0.06, 0.03, 0.0, -0.035].forEach(function (y) { Wd.add(P.torus([0, y, 0], 0.0145, 0.0022), { mat: 'silver', k: 0.002 }); });
-    Wd.add(P.ellipsoid([0, -0.306, 0], [0.0065, 0.012, 0.0065]), { mat: 'gem', k: 0.002 });
-    Wd.build();
-    return { body: M, wand: Wd };
-  }
-
-  var models = null, inst = null, wand = null;
-  var TIP_LOCAL = new THREE.Vector3(0, -0.315, 0);
-  var REST_DIR = new THREE.Vector3(0.09, -0.83, 0.02).normalize();   // 靜止姿勢：肩膀 → 杖尖
-  var V = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), D = new THREE.Vector3();
-  var RT = new THREE.Vector3(), UP = new THREE.Vector3(), AIM = new THREE.Vector3(), aimSet = false;
+  var SCALE = 1.94;   // V5 高一個模型單位，對應露台上原巫師的身高
+  var inst, idle, tracks, aimSet = false;
+  var PANEL = [['Back', 0, 1], ['Right', 1, 0], ['Front', 0, -1], ['Left', -1, 0]];
+  var V = new THREE.Vector3(), D = new THREE.Vector3(), AIM = new THREE.Vector3(), REST_DIR = new THREE.Vector3();
+  var Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), axis = new THREE.Vector3();
 
   /* ---- 揮杖動作 ----
    * 每次施法都是「朝某個方向揮一下」：上往下劈、下往上挑、四個斜向、左右橫掃（從巫師背後看，x 向右、y 向上）。
@@ -132,8 +27,7 @@
     { name: '右橫掃', d: [1, 0], w: 0.6 }, { name: '左橫掃', d: [-1, 0], w: 0.6 }
   ];
   var PRE = 0.035, HOLD = 0.12, RELAX = 7;          // 起手往反方向收一下的時間、揮到底停住的時間、放鬆回瞄準姿勢的速率
-  var E0 = 0.15, W0 = 0.26;                         // 平常手肘微彎、手腕下壓（兩者抵銷，杖尖仍落在瞄準線上）
-  var arm = { x: 0, y: 0, vx: 0, vy: 0 }, fore = { x: 0, y: 0, vx: 0, vy: 0 }, wrist = { x: 0, y: 0, vx: 0, vy: 0 };
+  var arm = spring(), fore = spring(), wrist = spring();
   var st = { on: false, dx: 0, dy: -1, t: 0, pre: 0, amp: 1 }, last = -1, last2 = -1, WT = [];
   var punch = 0, punchV = 0;                        // 每次施法身體往前頂一下
   var RAISE = [1, 4, 5], DOWN = { 1: 0, 4: 2, 5: 3 };   // 擴散彈集氣時舉杖的方向 → 出手時劈下去的方向（正對面）
@@ -168,23 +62,100 @@
     return i;
   }
 
+  // V5 的待機帶有呼吸、髮絲和布料微風。逐幀先取絕對姿勢，再疊加玩家當下的動作。
+  // 即使轉向或連發打斷上一揮，也不會切換片段、重置圍巾或累加上一幀的偏移。
+  function idlePose(time) {
+    var at = time % idle.duration;
+    for (var i = 0; i < tracks.length; i++) {
+      var track = tracks[i];
+      track.target.fromArray(track.sample.evaluate(at));
+    }
+  }
+
   W.build = function (scene) {
-    var t0 = performance.now();
-    models = sculpt();
-    inst = kit.instance(models.body, { detA: 'linen', detB: 'skin', scaleA: 9, scaleB: 14, bumpA: 0.0016, bumpB: 0.0006, rim: [0.16, 0.14, 0.2, 3.2], wave: [0.62, 0.02, 0.022, 1.6], charLight: false });   // 角色光只給怪物
-    wand = kit.prop(models.wand, { detA: 'bark', scaleA: 30, bumpA: 0.0006, rim: [0.1, 0.1, 0.14, 3], charLight: false });
-    kit.attach(inst, 'haR', wand, [0.002, -0.012, 0], [0, 0, 0]);
+    var t0 = performance.now(), asset = SG.assets.models.wizard;
+    // 仍讓兩個合併後的網格各自投影，避免換場隱藏巫師時改到全場共用的陰影材質。
+    inst = kit.glbInstance({ key: 'wizard', model: asset.scene, casts: function () { return false; } });
+    var B = inst.bones, u = inst.mats[0].userData.u;
+    u.uCharK.value = 0;                               // 跟原巫師一樣吃場景背光，不加怪物專用的正面補光
+    u.uRim.value.set(0.16, 0.14, 0.20, 3.2);
+    idle = THREE.AnimationClip.findByName(asset.animations, '01_Idle');
+    tracks = idle.tracks.map(function (track) {
+      var path = THREE.PropertyBinding.parseTrackName(track.name);
+      return { target: B[path.nodeName][path.propertyName], sample: track.createInterpolant() };
+    });
+    // V5 已伸臂，從綁定姿勢量出肩到杖尖的方向。杖在合批後仍由手腕下的兩個掛點帶動。
+    B.wandTip.getWorldPosition(REST_DIR);
+    REST_DIR.sub(B.shR.getWorldPosition(V)).normalize();
     W.group = inst.group;
     W.group.scale.setScalar(SCALE);
     W.group.position.set(CFG.wizard.x, CFG.wizard.y || 0, CFG.wizard.z);
     W.group.rotation.y = Math.PI;
     scene.add(W.group);
-    W.inst = inst; W.wand = wand;
+    W.inst = inst; W.wand = B.wandGrip;
+    W.stats = { tris: 0 };
+    W.group.traverse(function (o) {
+      if (o.isMesh && !o.userData.shadowOnly) W.stats.tris += (o.geometry.index || o.geometry.attributes.position).count / 3;
+    });
     W.buildMs = Math.round(performance.now() - t0);
-    W.stats = models.body.stats;
     W.ready = true;
     W.update(0);
   };
+
+  // 用旋轉向量在待機姿勢上疊加動作，與 V5 預覽的關節軸一致。
+  function turn(bone, x, y, z) {
+    var angle = Math.sqrt(x*x + y*y + z*z);
+    if (angle > 1e-7) bone.quaternion.multiply(Q2.setFromAxisAngle(axis.set(x, y, z).multiplyScalar(1 / angle), angle));
+  }
+
+  function spring() { return { x: 0, y: 0, vx: 0, vy: 0 }; }
+  var balance = spring(), fingers = spring(), torso = spring(), impulse = spring(), hood = spring();
+  var sleeveR = spring(), sleeveL = spring(), folds = spring(), hem = spring();
+  var scarf = [spring(), spring(), spring(), spring(), spring(), spring()];
+  var scarfGain = [0.75, 0.72, 0.71, 0.86, 1, 1];
+
+  function sleeve(cuff, bell, s, v, h, spin, dt) {
+    follow(s, v, h, 23, 0.72, dt);
+    turn(cuff, -0.24*v - 0.12*(v-s.x), -0.12*h - 0.079*spin, 0.12*(h-s.y));
+    turn(bell, -0.155*v + 0.088*s.x, -0.11*h, 0.158*s.y - 0.072*spin);
+  }
+
+  // 布料相對於已自然垂下的 V5 原姿勢擺動。加速度取自上身轉動與俯仰，停下便回落。
+  function fabric(B, dt, heading, lean, heat) {
+    if (!dt) { torso.x = heading; torso.y = lean; }
+    follow(torso, heading, lean, 13, 0.79, dt);
+    var spin = SG.clamp(heading - torso.x, -0.72, 0.72), jab = lean - torso.y;
+    follow(impulse, spin, jab + 0.13*punch, 23, 0.68, dt);
+    follow(hood, impulse.x, impulse.y, 18, 0.66, dt);
+    turn(B.hoodBase, 0.15*hood.y, -0.056*hood.x, 0.112*hood.x);
+    turn(B.hoodRim, 0.11*impulse.y, -0.043*hood.x, 0.085*impulse.x);
+    turn(B.hoodPoint, 0.29*hood.y + 0.022*heat, -0.115*hood.x, 0.22*hood.x);
+    var flow = spin + 0.33*balance.x, lift = 0.72*Math.max(0, jab) + 0.22*Math.abs(spin) + 0.115*heat + 0.08*chK;
+    for (var i = 0; i < scarf.length; i++) {
+      var s = scarf[i], gain = scarfGain[i];
+      follow(s, flow, lift, 31 - 2.3*i, 0.64, dt);
+      flow = s.x; lift = s.y;
+      var swing = 0.38*lift + 0.065*impulse.y + 0.04*chK + 0.018*heat;
+      var torque = -0.097*flow + 0.035*fingers.x;
+      if (!i) {
+        var flex = 0.06*jab - 0.12*spin;
+        turn(B.scarf1, 0.43*swing, 0.4*torque + 0.3*flex, 0.056*flow + flex);
+      } else turn(B['scarf' + (i+1)], gain*swing, gain*torque, gain*0.112*flow);
+    }
+    var sweep = arm.x - fingers.x, nod = arm.y - fingers.y;
+    turn(B.fringe, 0.145*impulse.y - 0.026*nod, -0.084*spin + 0.018*sweep, 0.019*sweep);
+    turn(B.nape, -0.102*impulse.y, 0.069*spin - 0.025*sweep, -0.021*sweep);
+    turn(B.hairL, -0.078*impulse.y, -0.054*spin, 0.016*sweep);
+    turn(B.hairR, -0.078*impulse.y, -0.054*spin, 0.016*sweep);
+    follow(folds, spin, punch, 16, 0.76, dt);
+    follow(hem, folds.x, folds.y, 15, 0.72, dt);
+    var flare = 0.014*Math.abs(folds.x) + 0.005*heat;
+    for (var j = 0; j < PANEL.length; j++) {
+      var p = PANEL[j], side = p[1]*flare, depth = p[2]*flare;
+      turn(B['fold'+p[0]], -0.036*folds.y + depth, -0.091*folds.x + 0.017*balance.x, -0.024*folds.x + 0.008*sweep + side);
+      turn(B['hem'+p[0]], -0.052*hem.y + depth*0.68, -0.051*hem.x + 0.012*sweep, -0.026*hem.x + 0.012*sweep + side);
+    }
+  }
 
   /* 施法：朝一個新的方向揮杖。tier = 押注等級，等級越高揮得越開；spread = 擴散彈（集氣舉起來的魔杖往正對面劈下去，力道更大） */
   W.cast = function (tier, spread) {
@@ -228,62 +199,67 @@
     punchV += (-punch * 320 - punchV * 18) * dt; punch += punchV * dt;
     punch = SG.clamp(punch, -0.3, 0.3);
 
-    kit.reset(inst);
-    // 轉身：朝向瞄準點（左右有角度上限）
+    idlePose(t);
     var aim = G ? G.aim : V.set(0, 1, -6);
     var dx = aim.x - W.group.position.x, dz = aim.z - W.group.position.z;
-    var want = Math.atan2(dx, dz) - Math.PI;
-    want = ((want + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-    want = SG.clamp(want, -CFG.wizard.yawMax, CFG.wizard.yawMax);
+    var want = SG.clamp(Math.atan2(-dx, -dz), -CFG.wizard.yawMax, CFG.wizard.yawMax);
     W.yaw = kit.damp(W.yaw, want, 10, dt || 1);
-    W.group.rotation.y = Math.PI + W.yaw * 0.55;              // 下半身轉一部分，其餘由上半身扭轉
-    var tw = W.yaw * 0.45;
-    B.spine.rotation.y = tw * 0.45; B.chest.rotation.y = tw * 0.55;
-    // 呼吸與重心
-    var br = Math.sin(t * 1.7);
-    B.chest.rotation.x = 0.02 * br - 0.04; B.spine.rotation.x = -0.03;
-    B.pelvis.rotation.z = 0.015 * Math.sin(t * 0.6);
-    // 身體跟著揮杖動：出手往前頂、往下劈時前傾、往上挑時挺起，左右揮時上身跟著扭過去；連發時整個人壓低一點
-    B.spine.rotation.x += 0.45 * punch + 0.035 * heat - (arm.y < 0 ? 0.065 : 0.035) * arm.y - 0.06 * chK;      // 集氣時上身往後收
-    B.chest.rotation.x -= 0.03 * arm.y;
-    B.chest.rotation.y -= 0.11 * arm.x;
-    B.chest.rotation.z += 0.035 * arm.x;
-    B.pelvis.position.y -= 0.05 * Math.max(0, punch);
-    // 左手：微微抬起保持平衡，揮杖時往反方向帶
-    B.shL.rotation.set(-0.35 - 0.05 * br - 0.12 * heat + 0.14 * arm.y - 0.3 * chK, 0.1, -0.32 + 0.1 * arm.x);     // 集氣時左手也抬起來護著
-    B.elL.rotation.x = -0.65 - 0.2 * heat - 0.6 * Math.max(0, punch) - 0.35 * chK;
-    B.haL.rotation.x = -0.2;
-    // 頭：看向目標（抵銷上身跟著揮杖的扭動）
-    B.neck.rotation.x = 0.06; B.head.rotation.y = tw * 0.4 + 0.08 * arm.x; B.head.rotation.x = 0.03 * arm.y;
-    W.group.updateMatrixWorld(true);
+    W.group.rotation.y = Math.PI + W.yaw * 0.55;
+    var tw = W.yaw * 0.45, ax = arm.x, ay = arm.y;
+    var lean = 0.33*punch + 0.028*heat - (ay < 0 ? 0.054 : 0.034)*ay - 0.055*chK;
+    var bend = -0.026*ay + 0.052*punch - 0.016*chK;
+    B.pelvis.position.x -= 0.003*ax;
+    B.pelvis.position.y -= 0.033*Math.max(punch, 0) + 0.006*heat + 0.003*chK;
+    B.pelvis.position.z += -0.008*chK + 0.005*punch;
+    turn(B.pelvis, 0, -0.030*ax, 0.009*ax);
+    turn(B.spine, lean, 0.45*tw - 0.036*ax, 0.014*ax);
+    turn(B.chest, bend, 0.55*tw - 0.090*ax, 0.026*ax);
+    fabric(B, dt, W.yaw - 0.126*ax, lean + bend, heat);
 
-    // 持杖的手：讓「肩膀 → 杖尖」對準瞄準點（換算到胸口骨頭的座標系）
+    // 持杖側以當前肩關節為原點，先平滑追蹤世界座標，再轉回胸口的局部方向。
     var sh = B.shR;
-    sh.parent.getWorldQuaternion(Q);
-    V.setFromMatrixPosition(sh.matrixWorld);
-    D.set(aim.x, aim.y, aim.z).sub(V);
+    sh.getWorldPosition(D);
+    D.subVectors(aim, D);
     if (D.lengthSq() < 1e-4) D.set(0, 0, -1);
     D.normalize();
-    // 瞄準方向也用趨近的：自動／鎖定模式換目標時手臂是掃過去的，不是瞬間跳過去
     if (!aimSet || !(dt > 0)) { AIM.copy(D); aimSet = true; }
-    else AIM.lerp(D, 1 - Math.exp(-22 * dt)).normalize();
-    D.copy(AIM);
-    // 揮杖偏移：以瞄準方向為中心，往右（RT）／往上（UP）偏。上臂擺得小，前臂、手腕接著把角度放大
-    RT.set(-D.z, 0, D.x);
-    if (RT.lengthSq() < 1e-6) RT.set(1, 0, 0);
-    RT.normalize(); UP.crossVectors(RT, D);
-    var AS = SG.lerp(0.24, 0.09, heat), AE = SG.lerp(0.26, 0.14, heat), AW = SG.lerp(0.46, 0.3, heat);
-    // 巫師站在露台上本來就是往下瞄：往下的那一半主要靠大臂和上身壓下去，手腕只帶一點，否則魔杖會垂向地板、像沒力氣
-    D.addScaledVector(RT, arm.x * AS).addScaledVector(UP, arm.y * AS * (arm.y < 0 ? 1.25 : 1)).normalize();
-    D.applyQuaternion(Q.invert());
-    Q2.setFromUnitVectors(REST_DIR, D);
-    sh.quaternion.copy(Q2);
-    // 手肘：往上偏 = 彎起來（不會反折）；手腕接著甩
-    B.elR.rotation.set(Math.min(-0.04, -E0 - fore.y * AE - 0.3 * chK), 0, -fore.x * AE * 0.8);                  // 集氣時手肘多彎一點，把魔杖收向身體
-    B.haR.rotation.set(W0 - wrist.y * AW * (wrist.y < 0 ? 0.55 : 1), 0, -wrist.x * AW * 0.8);
+    else AIM.lerp(D, 1 - Math.exp(-22*dt)).normalize();
+    D.copy(AIM).applyQuaternion(sh.parent.getWorldQuaternion(Q).invert());
+    // 快速切換兩側鎖定目標時，限制手臂橫越胸口的幅度。
+    var yaw = SG.clamp(Math.atan2(D.x, D.z), -0.62, 0.92);
+    var pitch = SG.clamp(Math.asin(SG.clamp(D.y, -1, 1)), -1.05, 0.7);
+    D.set(Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), Math.cos(yaw)*Math.cos(pitch));
+    sh.quaternion.premultiply(Q.setFromUnitVectors(REST_DIR, D));
+    turn(B.neck, -0.08*punch - 0.26*pitch, 0.041*ax + 0.095*tw, -0.015*ax);
+    turn(B.head, 0.046*ay - 0.018*chK - 0.31*pitch - 0.107*punch, 0.065*ax + 0.295*tw, -0.03*ax);
+
+    // V5 的手臂沿 +Z 前伸。沿用原本的連發節奏，依骨架的揮杖軸分配肩、肘、腕的力道。
+    var AS = 0.235 - 0.138*heat, AE = 0.248 - 0.107*heat, AW = 0.415 - 0.127*heat;
+    // V5 肩線比舊模型低，持杖略抬、手腕下壓，避免下劈的光點被下注欄遮住。
+    var raise = 0.12*(1 - chK) + 0.046*Math.max(0, -ay);
+    var sx = -ay*AS*(ay < 0 ? 1.08 : 0.88) + 0.27*punch - 0.014*heat - raise;
+    var sy = -ax*(AS + 0.10) + 0.022*chK;
+    var ex = -fore.y*AE*(fore.y < 0 ? 0.65 : 1) - 0.194*chK - 0.018*heat;
+    var ey = -fore.x*AE*0.80 + 0.027*chK;
+    turn(sh, sx, sy, 0.024*ax - 0.046*chK);
+    turn(B.elR, ex, ey, 0.047*fore.x - 0.048*chK);
+    turn(B.haR, 0.45*raise - wrist.y*AW*(wrist.y < 0 ? 0.52 : 1), -wrist.x*AW*0.88 - 0.022*chK, 0.10*wrist.x + 0.064*wrist.y - 0.052*chK);
+    sleeve(B.cuffR, B.bellR, sleeveR, sx+ex-pitch, sy+ey+yaw, impulse.x, dt);
+
+    // 另一手維持平衡，掌指稍晚跟上；兩側袖擺分開回落。
+    follow(balance, ax, ay, 24, 0.70, dt);
+    follow(fingers, balance.x, balance.y, 28, 0.68, dt);
+    var lx = -0.18 - 0.080*heat + 0.094*balance.y - 0.17*chK;
+    var elbow = -0.175 - 0.115*heat - 0.44*punch - 0.227*chK - 0.066*balance.y;
+    turn(B.shL, lx, -0.038*balance.x, -0.13 - 0.070*chK - 0.034*heat + 0.045*balance.x);
+    turn(B.elL, elbow, -0.051*balance.x + 0.035*chK, -0.036*balance.x);
+    turn(B.haL, -0.084*chK + 0.086*fingers.y, -0.112*fingers.x, -0.056*chK);
+    turn(B.fingersL, -0.15*chK + 0.094*heat + 0.095*fingers.y, 0.048*chK, 0.027*balance.x);
+    turn(B.thumbL, -0.072*chK + 0.042*fingers.y, 0.094*chK, -0.034*heat);
+    sleeve(B.cuffL, B.bellL, sleeveL, lx+elbow, -0.089*balance.x + 0.035*chK, impulse.x, dt);
     W.group.updateMatrixWorld(true);
     kit.uniforms(inst, 0, 0, t, SCALE);
-    W.tip.copy(TIP_LOCAL).applyMatrix4(wand.matrixWorld);
+    W.tip.setFromMatrixPosition(B.wandTip.matrixWorld);
     if (dt > 0) {
       W.trailHead = (W.trailHead + 1) % TRAIL;
       var tp = W.trail[W.trailHead];

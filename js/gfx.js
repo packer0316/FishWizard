@@ -1,5 +1,6 @@
 /* 渲染管線：場景先畫進 HDR（半精度浮點 + 4 倍多重取樣）的離屏緩衝，再做後製：
  *   1. Bloom：亮部萃取 → 6 層降採樣（13 點濾波）→ 逐層升採樣疊加（帳篷濾波），魔法光、火焰、月光才會有真實的光暈
+ *   （換場的時候，泛光之前多一道 js/warp.js：把整張畫面吸進黑洞再吐出來；平常不跑）
  *   2. 合成：曝光、ACES 電影色調映射、色調（表演用的冷暖調色）、暗角、底片顆粒、閃白，最後轉 sRGB 輸出
  * 所有材質都輸出線性 HDR 值（renderer 不做色調映射），色彩管理全部在合成這一步。 */
 (function () {
@@ -196,21 +197,25 @@ void main(){
     gfx.w = w; gfx.h = h;
   };
 
-  function pass(mat, target) {
+  var pass = gfx.pass = function (mat, target) {
     gfx.quad.material = mat;
     gfx.renderer.setRenderTarget(target);
     gfx.renderer.render(gfx.quadScene, gfx.quadCam);
-  }
+  };
 
   gfx.render = function (camera, time) {
-    var R = gfx.renderer, L = gfx.levels, i;
-    R.setRenderTarget(gfx.hdr);
-    SG.perf.render(function () { R.render(gfx.scene, camera); });
+    var R = gfx.renderer, L = gfx.levels, i, lit = gfx.hdr, warp = SG.warp.on ? SG.warp : null;
+    if (warp) warp.before();
+    if (!warp || warp.needScene()) {
+      R.setRenderTarget(gfx.hdr);
+      SG.perf.render(function () { R.render(gfx.scene, camera); });
+    }
+    if (warp) lit = warp.render(camera);
 
     // Bloom：降採樣
     var d = gfx.mDown.uniforms, th = gfx.bloomThreshold, kn = th * gfx.bloomKnee + 1e-4;
     d.uThresh.value.set(th, th - kn, 2 * kn, 0.25 / kn);
-    var src = gfx.hdr.texture, sw = gfx.w, sh = gfx.h;
+    var src = lit.texture, sw = gfx.w, sh = gfx.h;
     for (i = 0; i < L.length; i++) {
       d.tSrc.value = src; d.uTexel.value.set(1 / sw, 1 / sh); d.uPrefilter.value = i === 0 ? 1 : 0;
       pass(gfx.mDown, L[i]);
@@ -226,7 +231,7 @@ void main(){
     R.autoClear = true;
 
     var c = gfx.mComp.uniforms;
-    c.tScene.value = gfx.hdr.texture; c.tBloom.value = L[0].texture; c.uTime.value = time;
+    c.tScene.value = lit.texture; c.tBloom.value = L[0].texture; c.uTime.value = time;
     c.tNoise.value = SG.assets.tex.noise;
     pass(gfx.mComp, null);
   };
