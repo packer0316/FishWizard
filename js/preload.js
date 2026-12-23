@@ -54,8 +54,8 @@
 
   /* ---------- 下載資源包 ---------- */
   var models = [
-    { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v1.glb', size: 16794448, loaded: 0 },
-    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v1.glb', size: 13551436, loaded: 0 },
+    { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v1.glb', size: 16794392, loaded: 0 },
+    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v1.glb', size: 13551424, loaded: 0 },
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v11.glb', size: 44392320, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v2.glb', size: 17584172, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v2.glb', size: 4789132, loaded: 0 },

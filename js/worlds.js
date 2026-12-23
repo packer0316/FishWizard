@@ -235,8 +235,9 @@
     for (const side of [-1,1]) {
       SG.env.flame(side*18.5,6.60,-19,1.11,1.06,side*1.33,.76);
       SG.env.flame(side*19.8,4.60,-11,1.03,1.05,side*3,.74);
-      SG.env.flame(side*2.7,4.082,8.96,.54,.92,side*2.6,.66);
-      SG.env.flame(side*2.7-.07,4.086,8.97,.32,.6,side*2.1,.73);
+      const s=SG.env.balconyScale, post=SG.env.balconyFires[side<0?0:1];
+      SG.env.flame(post.x,post.y+.142*s,post.z,.54*s,.92,side*2.6,.66);
+      SG.env.flame(post.x-.07*s,post.y+.146*s,post.z+.01*s,.32*s,.6,side*2.1,.73);
     }
     for (let j=0;j<4;j++){
       const x=(j<2?5.65:11.85)*(j%2?1:-1),z=j<2?-19.9:-18.45;

@@ -14,6 +14,7 @@
   // 天空裡看得到的月亮：低低地掛在城堡左後方（與主光方向分開，構圖才漂亮）
   var MOON_SKY = new THREE.Vector3(-0.30, 0.085, -0.95).normalize();
   env.MOON_DIR = MOON_DIR;
+  env.balconyScale = 0.74;   // 廣場與祭壇模型的露台也使用這個比例
 
   /* 高光抗鋸齒：法線在相鄰像素間變化越劇烈（法線貼圖的細紋、遠處的石縫），就把粗糙度調高一點，
    * 不然濕地板與石牆上會出現一顆顆閃爍的亮點（看起來像雜訊），再被 Bloom 放大 */
@@ -469,16 +470,16 @@ diffuseColor.rgb *= mix(1.0, gDet.g * 1.99, 0.8) * (0.72 + 0.56 * gDet.r);`)
     var back = new THREE.Mesh(new THREE.PlaneGeometry(5, 6), new THREE.MeshBasicMaterial({ color: 0x020203 }));
     back.position.set(0, 3.0, GATE_Z - 1.1); scene.add(back);
 
-    // 近端的露台：巫師學生站在這裡往下施法；矮護牆兩端各有一座立柱火盆
-    var by = SG.CFG.wizard.y;
-    box(scene, mat, 0, by / 2, 11.6, 9.4, by, 5.6);
-    box(scene, mat, 0, by + 0.17, 8.96, 9.4, 0.34, 0.36);
-    box(scene, mat, 0, by + 0.37, 8.96, 9.6, 0.07, 0.5);
+    // 兩根原有立柱分隔左、中、右，中央巫師與場地座標不動。
+    var by = SG.CFG.wizard.y, k = env.balconyScale;
+    box(scene, mat, 0, by / 2, 11.6, 10.4, by, 5.6);
+    box(scene, mat, 0, by + 0.17, 8.96, 10.4, 0.34, 0.36);
+    box(scene, mat, 0, by + 0.37, 8.96, 10.6, 0.07, 0.5);
     env.balconyFires = [];
-    [-1, 1].forEach(function (s) {
-      box(scene, mat, s * 2.7, by + 0.55, 8.96, 0.62, 1.1, 0.62);
-      box(scene, mat, s * 2.7, by + 1.14, 8.96, 0.8, 0.1, 0.8);
-      env.balconyFires.push(new THREE.Vector3(s * 2.7, by + 1.19, 8.96));
+    [-1.56, 1.56].forEach(function (x) {
+      box(scene, mat, x, by + 0.55 * k, 8.96, 0.62 * k, 1.1 * k, 0.62 * k);
+      box(scene, mat, x, by + 1.14 * k, 8.96, 0.8 * k, 0.1 * k, 0.8 * k);
+      env.balconyFires.push(new THREE.Vector3(x, by + 1.19 * k, 8.96));
     });
   }
 
@@ -770,7 +771,7 @@ void main(){
     place('chest', 10.2, 0, WALL_FACE + 0.75, 0.8, -0.25);
     place('lantern', -10.4, 0, WALL_FACE + 0.6, 0.55, 0.4);
     // 火盆：露台立柱、石墩頂、城門兩側
-    env.balconyFires.forEach(function (p) { place('firepit', p.x, p.y, p.z, 0.2, 0); });
+    env.balconyFires.forEach(function (p) { place('firepit', p.x, p.y, p.z, 0.2 * env.balconyScale, 0); });
     env.torches.forEach(function (p) { place('firepit', p.x, p.y, p.z, 0.36, 0); });
     env.gateFires.forEach(function (p) { place('firepit', p.x, p.y, p.z, 0.5, 0); });
   }
@@ -894,7 +895,11 @@ void main(){
     // 每幀重建火焰看板
     var F = env.flames; F.n = 0;
     env.torches.forEach(function (p, k) { env.flame(p.x, p.y + 0.26, p.z, 1.05, 1.0, k * 0.37, 0.75); env.flame(p.x + 0.1, p.y + 0.24, p.z - 0.05, 0.75, 0.6, k * 0.37 + 0.5, 0.6); });
-    env.balconyFires.forEach(function (p, k) { env.flame(p.x, p.y + 0.14, p.z, 0.5, 0.9, 5.3 + k, 0.75); env.flame(p.x - 0.04, p.y + 0.13, p.z + 0.03, 0.36, 0.6, 6.1 + k, 0.6); });
+    env.balconyFires.forEach(function (p, k) {
+      var s = env.balconyScale;
+      env.flame(p.x, p.y + 0.14 * s, p.z, 0.5 * s, 0.9, 5.3 + k, 0.75);
+      env.flame(p.x - 0.04 * s, p.y + 0.13 * s, p.z + 0.03 * s, 0.36 * s, 0.6, 6.1 + k, 0.6);
+    });
     env.gateFires.forEach(function (p, k) { env.flame(p.x, p.y + 0.35, p.z, 1.3, 1.0, 3.1 + k, 0.8); });
     F.geo.instanceCount = F.n;
     F.geo.attributes.iPos.needsUpdate = true; F.geo.attributes.iPar.needsUpdate = true;
