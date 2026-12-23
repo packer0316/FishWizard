@@ -13,8 +13,8 @@
  *   薄片  背棘、牙齒、頭上的小骨刺（圓錐管，併進主網格）；翼膜與指骨（另一個網格，皮革材質）。
  *
  * 動作：
- *   腿用 IK（模型座標）：腳掌目標點 → 蹠骨方向 → 兩節骨的解析解，腳一定踩在 y = 0，走路不滑步。
- *   地面：m.ph 步態（對角步，落地在 ph = π/2 + nπ）、m.moveK、m.act / m.actT（人立張翼噴火）、m.kick、m.dieK、m.data.fireAim。
+ *   腿用 IK（模型座標）：腳掌目標點 → 蹠骨方向 → 兩節骨的解析解，腳一定踩在 y = 0，走路不滑步；步態是四拍慢走，停下來時腳留在原地。
+ *   地面：m.ph 步態（四拍慢走，前腳落地在 ph = π/2 + nπ）、m.moveK、m.act / m.actT（人立張翼噴火）、m.kick、m.dieK、m.data.fireAim。
  *   飛行（表演用）：m.data.fly 有值時不看步態與 act，改用下面的欄位（都是 0..1 的連續混合，可以同時有值）：
  *     air    0 = 站在地上、1 = 在空中（腿收起、翅膀張開）          ph / amp  拍翅相位（cos(ph) = 翼尖高度，0..π 是下拍）／幅度（0 = 滑翔）
  *     hover  0 = 往前飛的流線姿勢、1 = 懸停（翅膀前後划、腿與尾巴垂下）   fold  俯衝收翼          flare  降落前張翼煞車、腿往下伸
@@ -48,6 +48,8 @@
     return Math.sqrt(px * px + py * py + pz * pz);
   }
   function mix3(a, b, t, out) { out[0] = a[0] + (b[0] - a[0]) * t; out[1] = a[1] + (b[1] - a[1]) * t; out[2] = a[2] + (b[2] - a[2]) * t; return out; }
+  /* 平滑的單峰：a、b 兩端是 0（速度也是 0）、正中間是 1 */
+  function hump(a, b, x) { var s = Math.sin(PI * c01((x - a) / (b - a))); return s * s; }
   function opt(base, extra) { var r = {}, k; for (k in base) r[k] = base[k]; for (k in extra) r[k] = extra[k]; return r; }
 
   /* ---------- 脖子（S 形，六節）與尾巴（八節）的中心線：[x, y, z, 半徑, 骨名]；脖子最後一點 = 頭頸關節 ---------- */
@@ -546,15 +548,15 @@
       .concat([1, 2, 3, 4, 5].map(function (i) { var a = TP[i], b = TP[i + 1]; return [a[4], (a[3] + b[3]) * 0.5 * 1.1, [0, (b[1] - a[1]) * 0.5, (b[2] - a[2]) * 0.5]]; }))
       .concat([['shL', 0.36, [-0.04, -0.6, -0.2]], ['shR', 0.36, [0.04, -0.6, -0.2]], ['hpL', 0.42, [-0.06, -0.45, 0.25]], ['hpR', 0.42, [0.06, -0.45, 0.25]],
         ['weL', 0.42, [-0.95, 0, 0.5]], ['weR', 0.42, [0.95, 0, 0.5]]]),
-    stride: 3.0,
-    faceCam: 0.5,
+    stride: 2.4,
+    faceCam: 0.28,
     mass: 4,
-    margin: 8.2,
+    margin: 8.8,
     meander: 0.35,
     zBand: [0.08, 0.48],
     dieDur: 2.8,
     actEvery: [6, 10],
-    actDur: 3.0,
+    actDur: 3.8,
     actHit: 0.35,
     breath: true,                 // 平常的特殊動作會噴火（fx.js 只讓有這個旗標的噴）
     anchors: {
@@ -603,6 +605,14 @@
       m.data.breathT = m.t;
       if (SG.game && SG.game.shake < 0.3) SG.game.shake = 0.3;
       if (SG.fx && SG.fx.dragonBreath) SG.fx.dragonBreath(m);
+    },
+
+    /* 走在地上：起步、停步比其他怪物慢（體重大）。moveK 用臨界阻尼彈簧追，速度才不會突然歸零 */
+    move: function (m, dt) {
+      var D = m.data, k = D.mk === undefined ? 1 : D.mk, v = D.mkV || 0, w = 4.6;
+      if (dt > 0) { dt = Math.min(dt, 0.05); v += ((m.act ? 0 : 1) - k) * w * w * dt; v /= 1 + 2 * w * dt; k = c01(k + v * dt); }
+      D.mk = m.moveK = k; D.mkV = v;
+      m.y = 0;
     },
 
     animate: function (inst, m, dt) { animate(inst, m, dt); }
@@ -686,7 +696,7 @@
 
   /* ---------- 腿的目標（模型座標）：p = 掌／蹠球關節的位置、mh = 掌 → 腕（蹠球 → 跗）的方向、pole = 肘／膝朝哪邊、
    * flat = 0..1 腳掌貼平地面、toe = 腳掌相對於蹠骨的彎曲（+ = 往下勾）、out = 腳尖外八、grip = 腳掌前端往下壓 ---------- */
-  function newT() { return { p: new V3(), mh: new V3(), pole: new V3(), flat: 0, toe: 0, out: 0, grip: 0 }; }
+  function newT() { return { p: new V3(), mh: new V3(), pole: new V3(), flat: 0, toe: 0, out: 0, grip: 0, soft: 0 }; }
   var TG = [newT(), newT(), newT(), newT()], TA = newT(), TB = newT();
   function mixT(a, b, w) {
     if (w <= 0) return;
@@ -696,7 +706,7 @@
   /* 站在模型的 y = 0 上：x, z = 腳的位置、lean = 蹠骨往後倒的角度、po = 肘／膝往外撐的程度 */
   function groundT(T, L, x, y, z, lean, po, out, grip) {
     T.p.set(L.s * x, y, z); T.mh.set(0, Math.cos(lean), -Math.sin(lean)); T.pole.set(L.s * po, 0, L.fore ? -1 : 1);
-    T.flat = 1; T.toe = 0; T.out = out; T.grip = grip || 0;
+    T.flat = 1; T.toe = 0; T.out = out; T.grip = grip || 0; T.soft = 0;
     return T;
   }
   /* 相對於身體（肩／髖關節）：off = 掌／蹠球相對於關節的位置（父骨的座標系）、mh、po 同上；gk = 0..1 多少順著重力垂下 */
@@ -728,6 +738,7 @@
     DD.subVectors(L2, L0);
     var D = DD.length() || 1e-6, Dc = SG.clamp(D, Math.abs(l0 - l1) + 0.06, l0 + l1 - 0.004);
     DD.multiplyScalar(1 / D);
+    if (T.soft > 0.001 && D > l0 + l1 - 0.004 - T.soft) Dc = l0 + l1 - 0.004 - T.soft * Math.exp(-(D - (l0 + l1 - 0.004 - T.soft)) / T.soft);
     if (Dc !== D) L2.copy(L0).addScaledVector(DD, Dc);
     var a = (l0 * l0 - l1 * l1 + Dc * Dc) / (2 * Dc), h = Math.sqrt(Math.max(0, l0 * l0 - a * a));
     HV.copy(T.pole).addScaledVector(DD, -T.pole.dot(DD)).addScaledVector(NV, -T.pole.dot(NV)).normalize();
@@ -747,9 +758,14 @@
   function gait(p, duty) {
     var u = (p - PI * 0.5) / TAU; u -= Math.floor(u);
     if (u < duty) { GA.st = u / duty; GA.sw = -1; GA.f = 0.5 - GA.st; }
-    else { var b = (u - duty) / (1 - duty), e = b * b * (3 - 2 * b); GA.sw = b; GA.st = -1; GA.f = -0.5 + (0.5 * b + 0.5 * e); }
+    else {                                                                    // 擺盪：離地與落地的瞬間速度跟地面一致（Hermite），腳不會突然往前彈
+      var b = (u - duty) / (1 - duty), v = -(1 - duty) / duty;
+      GA.sw = b; GA.st = -1; GA.f = -0.5 + b * b * (3 - 2 * b) + v * (b * (1 - b) * (1 - b) - b * b * (1 - b));
+    }
     return GA;
   }
+  /* 慢走的步態（側對步序：左後 → 左前 → 右後 → 右前，四拍）：每條腿相對於 m.ph 的相位。前腳落地在 ph = π/2 + nπ（腳步聲 sfx.js 看這個） */
+  var WALK_DUTY = 0.69, HLEAD = 1.4, LPH = [0, PI, HLEAD, HLEAD + PI], SWC = TAU * (1 + WALK_DUTY) / 2;   // SWC = 擺盪中點的相位
 
   /* 往鏡頭方向的轉頭角度（相對於身體朝向） */
   function lookAngle(m) {
@@ -763,7 +779,7 @@
   function animate(inst, m, dt) {
     kit.reset(inst);
     var B = inst.bones, t = m.t, seed = m.seed || 0, D = m.data || F0, F = D.fly || null, fly = !!F, i, j, q, L, T;
-    var go = fly ? 0 : (m.moveK === undefined ? 1 : m.moveK), ph = fly ? 0 : m.ph, sn = Math.sin(ph);
+    var go = fly ? 0 : (m.moveK === undefined ? 1 : m.moveK), ph = fly ? 0 : m.showcase && !go ? 0.8 : m.ph;
     var air = 0, hov = 0, fold = 0, flare = 0, slam = 0, perch = 0, inh = 0, fire = 0, roar = 0, jawX = 0, amp = 0, wph = 0, aimW = 0, aim = null;
     if (fly) {
       air = c01(F.air || 0); hov = c01(F.hover || 0); fold = c01(F.fold || 0); flare = c01(F.flare || 0); slam = c01(F.slam || 0); perch = c01(F.perch || 0);
@@ -784,7 +800,17 @@
     var br = Math.sin(t * 1.15), br2 = Math.sin(t * 1.15 - 0.9);
     var fa = amp * aw * (1 - 0.9 * fold), cw = Math.cos(wph), sw = Math.sin(wph);     // fa = 拍翅的力道
     S.rp.set(0, 0, 0); S.rq.set(0, 0, 0, 1);
-    var ry = -0.06 * (0.5 - 0.5 * Math.cos(2 * ph)) * go, rzz = 0;
+    var rx = 0, ry = 0, rzz = 0, yF = 0, rF = 0, pB = 0, bF = 0;
+    var aF = ph - PI * 0.5, aH = aF + HLEAD;                                  // 左前、左後腳的相位（0 = 落地）
+    if (go > 0) {
+      // 走路的重心：肩與臀各自在腳落地後沉一下、撐過去時抬起（前後差半拍，所以軀幹會微微前後搖）；重心移到撐地的那一側
+      bF = -0.05 * Math.cos(2 * (aF - 0.5)) * go;
+      var bH = -0.045 * Math.cos(2 * (aH - 0.5)) * go;
+      pB = (bH - bF) / 1.9;
+      rootTurn(XAX, pB, BP.hips[1], BP.hips[2]);
+      ry += bH - 0.06 * go; rzz += 0.025 * Math.cos(2 * (aF - 1.6)) * go;
+      rx = (0.05 * Math.cos(aF - SWC) + 0.05 * Math.cos(aH - SWC)) * go;
+    }
     // 飛行：身體被每一下往下拍抬起來（比翼根慢一點），上拍時往下沉；胸口跟著起伏
     ry += -lerp(0.1, 0.17, hov) * Math.cos(wph - 0.55) * fa;
     rootTurn(XAX, (-0.035 * Math.sin(wph - 0.2) * fa) + 0.012 * Math.sin(t * 0.7) * aw, BODY_C[1], BODY_C[2]);
@@ -793,9 +819,12 @@
     ry += (-0.86 + 0.015 * br) * gP + -1.0 * gD;
     rootTurn(XAX, -0.15 * gP + 0.1 * gD + 0.1 * sUp, LH[0][1], LH[0][2]);
     rzz += 0.12 * gP;
-    B.hips.rotation.y = -0.055 * sn * go; B.hips.rotation.z = 0.03 * sn * go;
-    B.spine.rotation.y = 0.05 * sn * go; B.spine.rotation.x = 0;
-    B.chest.rotation.y = 0.06 * sn * go; B.chest.rotation.z = -0.03 * sn * go;
+    // 骨盆與肩帶：跟著各自那一對腳轉（腳往前伸的那一側往前送、懸空的那一側往下垂），中間的差由脊椎扭過去
+    var yH = 0.085 * Math.cos(aH - 0.2) * go, rH = 0.055 * Math.cos(aH - SWC) * go;
+    yF = 0.07 * Math.cos(aF - 0.2) * go; rF = 0.05 * Math.cos(aF - SWC) * go;
+    B.hips.rotation.y = yH; B.hips.rotation.z = rH;
+    B.spine.rotation.y = (yF - yH) * 0.5; B.spine.rotation.x = 0; B.spine.rotation.z = (rF - rH) * 0.5;
+    B.chest.rotation.y = (yF - yH) * 0.5; B.chest.rotation.z = (rF - rH) * 0.5;
     B.chest.rotation.x = -0.012 * br - 0.03 * aw * (1 - hov) - 0.04 * Math.sin(wph + 0.3) * fa - 0.1 * inh + 0.04 * fire - 0.08 * roar + 0.1 * sUp + 0.06 * gD;
     B.spine.rotation.x += -0.02 * aw + 0.03 * Math.sin(wph - 0.9) * fa + 0.08 * hov * aw - 0.06 * inh + 0.12 * sUp + 0.05 * gD + 0.1 * gP;
     B.hips.rotation.x = 0.03 * Math.sin(wph - 1.3) * fa + 0.1 * hov * aw + 0.06 * gP;
@@ -814,8 +843,10 @@
     if (!fly) {
       // 走路：S 形頸隨步伐擺動；不時轉頭看向鏡頭
       look = lookAngle(m) * (0.55 + 0.45 * Math.sin(t * 0.21 + seed * 9));
-      for (i = 0; i < 7; i++) ny[i] = look * [0.08, 0.14, 0.17, 0.17, 0.15, 0.14, 0.15][i] + 0.045 * Math.sin(ph + 0.6 + i * 0.35) * go * (1 - i / 8);
-      nx[0] += 0.03 * Math.cos(2 * ph) * go + 0.012 * br; nx[2] -= 0.02 * Math.cos(2 * ph) * go; nx[5] -= 0.02 * Math.cos(2 * ph - 0.6) * go;
+      for (i = 0; i < 7; i++) ny[i] = look * [0.08, 0.14, 0.17, 0.17, 0.15, 0.14, 0.15][i] - yF * [0.05, 0.1, 0.17, 0.2, 0.2, 0.18, 0.1][i] + 0.035 * Math.sin(aF - 0.7 - i * 0.55) * go * (1 - i / 9);
+      // 頭抵銷身體的起伏與俯仰（慢半拍），所以是脖子在吸收步伐、頭幾乎平穩地往前送
+      nx[0] += 0.5 * bF + 0.012 * br; nx[1] += 0.3 * bF; nx[3] -= 0.35 * bF; nx[4] -= 0.35 * bF;
+      nx[2] -= 0.4 * pB; nx[5] -= 0.4 * pB; nx[6] += 0.022 * Math.cos(2 * (aF - 1.1)) * go;
       ny[6] += 0.05 * Math.sin(t * 0.5); nx[6] += 0.03 * Math.sin(t * 0.4);
     } else {
       // 飛行、棲息：頭抵銷身體的起伏；棲著時慢慢左右張望
@@ -835,8 +866,9 @@
     // ================= 尾巴 =================
     for (i = 0; i < NT; i++) {
       tx[i] = 0.015 * Math.sin(t * 0.7 - i * 0.5);
-      ty[i] = -(0.05 + 0.02 * i) * Math.sin(ph - 0.6 - i * 0.55) * go + (0.045 + 0.008 * i) * Math.sin(t * 0.5 - i * 0.45 + seed * 3);
+      ty[i] = -(0.045 + 0.02 * i) * Math.cos(aH - 0.2 - i * 0.5) * go + (0.045 + 0.008 * i) * Math.sin(t * 0.5 - i * 0.45 + seed * 3);
     }
+    if (go > 0) for (i = 0; i < NT; i++) tx[i] += (0.012 + 0.003 * i) * Math.cos(2 * (aH - 0.9 - i * 0.4)) * go;       // 臀部每沉一下，沿著尾巴傳到尾端
     if (aw > 0) { mixA(tx, TPOSE.cruise, aw * (1 - hov)); mixA(tx, TPOSE.hover, aw * hov); }
     mixA(tx, TPOSE.flare, flare * (1 - gP)); mixA(tx, TPOSE.slamUp, sUp); mixA(tx, TPOSE.slamDn, gD); mixA(tx, TPOSE.perch, gP);
     for (i = 0; i < NT; i++) {
@@ -848,7 +880,7 @@
     // ================= 翅膀 =================
     var W = WG.p, bal = fly ? 0 : Math.pow(Math.max(0, Math.sin(t * 0.33 + seed * 5)), 8) * go;
     for (i = 0; i < 6; i++) W[i] = WPOSE.fold[i];
-    W[0] += 0.1 * bal; W[1] += -0.1 * bal + 0.015 * br;
+    W[0] += 0.1 * bal; W[1] += -0.1 * bal + 0.015 * br + 0.7 * bF; W[2] += 0.02 * Math.cos(2 * (aF - 1.2)) * go;      // 收著的翅膀跟著肩膀的起伏慢半拍晃
     if (aw > 0) { mixA(W, WPOSE.glide, aw * (1 - hov)); mixA(W, WPOSE.hover, aw * hov); mixA(W, WPOSE.dive, aw * fold); }
     mixA(W, WPOSE.slamUp, sUp); mixA(W, WPOSE.slamDn, gD); mixA(W, WPOSE.perch, gP); mixA(W, WPOSE.flare, flare);
     WG.eZ = 0;
@@ -870,22 +902,41 @@
     W[4] += 0.03 * Math.sin(t * 1.1 + 2) * (aw * (1 - amp) + gP);
 
     // ================= 地面的特殊動作：人立張翼 → 頭往後收 → 低頭張大嘴噴火、橫掃 =================
-    var rear = 0;
+    //   時間軸（k = actT）：0–.1 蹲、重心往後坐 → 前腳一先一後離地、整個上半身抬起來、吸氣 → .31–.38 甩頸噴出（後座力）
+    //   → 邊噴邊掃（胸口跟著轉）→ .79 起往前落下，兩隻前腳先後踩地 → 胸口一沉、收翅
+    var rear = 0, rearL = 0, rearR = 0;
     if (!fly && m.act === 1) {
-      var k = m.actT, pull = sm(0.04, 0.24, k) * (1 - sm(0.26, 0.36, k)), fr = sm(0.3, 0.37, k) * (1 - sm(0.82, 0.94, k));
-      var swp = Math.sin((sm(0.36, 0.84, k) - 0.5) * 2.2);
-      rear = sm(0, 0.2, k) * (1 - sm(0.84, 1, k));
-      rootTurn(XAX, -0.2 * rear, LH[0][1], LH[0][2]);
-      B.spine.rotation.x -= 0.05 * rear; B.chest.rotation.x -= 0.05 * rear - 0.08 * pull + 0.04 * fr;
+      var k = m.actT, alive = 1 - sm(0, 0.4, die);
+      var pull = sm(0.08, 0.27, k) * (1 - sm(0.29, 0.365, k)) * alive, fr = sm(0.31, 0.38, k) * (1 - sm(0.79, 0.89, k)) * alive;
+      var crouch = sm(0, 0.075, k) * (1 - sm(0.08, 0.2, k)), drop = sm(0.77, 0.92, k), lk = c01((k - 0.86) / 0.14);
+      var imp = 0.75 * sm(0, 0.5, lk) * (1 - sm(0.42, 1, lk)), rec = sm(0.325, 0.385, k) * (1 - sm(0.385, 0.56, k));
+      var swp = Math.sin((sm(0.36, 0.84, k) - 0.5) * 2.2), swL = Math.sin((sm(0.33, 0.8, k) - 0.5) * 2.2);          // 胸口先轉、頭後到
+      rear = sm(0.05, 0.27, k) * (1 + 0.1 * hump(0.19, 0.4, k)) * (1 - Math.pow(drop, 1.6)) * alive;
+      // 先離地的是正要抬的那隻前腳；落地時也是牠先著地
+      if (D !== F0 && (D.lead === undefined || k < 0.03)) D.lead = Math.cos(aF - SWC) > 0 ? -1 : 1;
+      var l1 = sm(0.045, 0.2, k) * (1 - sm(0.765, 0.885, k)) * alive, l2 = sm(0.1, 0.26, k) * (1 - sm(0.79, 0.915, k)) * alive;
+      rearL = (D.lead || -1) < 0 ? l1 : l2; rearR = (D.lead || -1) < 0 ? l2 : l1;
+      var hold = Math.sin(t * 2.0) * rear;
+      rootTurn(XAX, -0.33 * rear + 0.05 * crouch + 0.05 * imp - 0.03 * rec + 0.05 * fr * sm(0.4, 0.78, k) + 0.012 * hold, LH[0][1], LH[0][2]);
+      ry += -0.17 * rear - 0.12 * crouch - 0.15 * imp - 0.03 * rec; rzz += -0.26 * rear - 0.1 * crouch - 0.09 * rec;
+      rx += (D.lead || -1) * -0.07 * (sm(0.02, 0.1, k) * (1 - sm(0.12, 0.26, k)));                                // 抬第一隻腳前，重心先移到另一側
+      B.spine.rotation.x += -0.09 * rear + 0.05 * crouch + 0.03 * imp; B.chest.rotation.x += -0.07 * rear - 0.1 * pull + 0.1 * fr - 0.04 * rec + 0.05 * imp;
+      B.spine.rotation.y += 0.05 * swL * fr; B.chest.rotation.y += 0.07 * swL * fr; B.chest.rotation.z += 0.008 * Math.sin(t * 39) * fr;
       addA(nx, NPOSE.inhale, pull); mixA(nx, NPOSE.fire, fr * 0.8);
-      for (i = 0; i < 7; i++) nx[i] += 0.05 * rear + 0.05 * fr;
+      for (i = 0; i < 7; i++) nx[i] += 0.07 * rear + 0.03 * fr - 0.02 * crouch;
+      nx[0] += 0.1 * crouch + 0.08 * imp; nx[1] += 0.06 * crouch + 0.05 * imp; nx[4] -= 0.07 * imp; nx[5] -= 0.08 * imp; nx[6] -= 0.05 * rec;
       jaw = lerp(jaw, 0.25, pull) + 0.68 * fr;
       if (D.fireAim) { aim = D.fireAim; aimW = fr; }
-      else for (i = 0; i < 7; i++) ny[i] += 0.13 * swp * fr;
-      for (i = 0; i < 7; i++) ny[i] -= look * [0.08, 0.14, 0.17, 0.17, 0.15, 0.14, 0.15][i] * rear;
-      tx[0] += 0.1 * rear; tx[1] += 0.06 * rear; tx[2] += 0.04 * rear;
-      mixA(W, WPOSE.act, rear);
-      W[1] += 0.05 * Math.sin(t * 2.1) * rear; W[4] += 0.05 * Math.sin(t * 2.1 - 0.8) * rear;
+      else for (i = 0; i < 7; i++) ny[i] += (0.05 * swL + 0.07 * swp + 0.027 * lookAngle(m)) * fr + 0.004 * Math.sin(t * 34 + i) * fr;
+      for (i = 0; i < 7; i++) ny[i] -= look * [0.08, 0.14, 0.17, 0.17, 0.15, 0.14, 0.15][i] * c01(rear);
+      // 尾巴撐住平衡：根部往上折、不插進地面；胸口往哪邊轉，尾巴慢半拍往另一邊
+      for (i = 0; i < NT; i++) { tx[i] += [0.2, 0.13, 0.08, 0.04, 0.02, 0, -0.01, -0.02][i] * rear - 0.012 * imp; ty[i] -= 0.035 * Math.sin((sm(0.38 + 0.015 * i, 0.88, k) - 0.5) * 2.2) * fr; }
+      // 翅膀：翼根先抬、再張開、外翼最後甩開；噴出的瞬間往前壓一下；落地時先張著緩衝再收
+      var wa = WPOSE.act, wo = sm(0.09, 0.29, k) * (1 - sm(0.85, 0.985, k)) * alive, wr = sm(0.05, 0.24, k) * (1 - sm(0.87, 1, k)) * alive, wh = sm(0.17, 0.36, k) * (1 - sm(0.8, 0.95, k)) * alive;
+      W[0] = lerp(W[0], wa[0], wo); W[1] = lerp(W[1], wa[1], wr); W[2] = lerp(W[2], wa[2], wo); W[3] = lerp(W[3], wa[3], wo); W[4] += (wa[4] - W[4]) * wh - 0.22 * wo * (1 - wh); W[5] += (wa[5] - W[5]) * wh;
+      var beat = hump(0.29, 0.5, k), brake = hump(0.75, 0.93, k);
+      W[1] += (-0.2 * beat + 0.16 * brake + 0.06 * Math.sin(t * 2.1)) * wo; W[3] += 0.12 * beat * wo; W[4] += (0.06 * Math.sin(t * 2.1 - 0.9) - 0.12 * brake) * wo;
+      for (i = 0; i < 4; i++) WG.curl[i] = W[5] + (-0.3 * wo * (1 - wh) + 0.14 * beat + 0.05 * Math.sin(t * 2.1 - 1.5 - 0.2 * i)) * wo;
       rs = 0.07 * pull; B.ribs.scale.x += rs; B.ribs.scale.y += rs * 1.25;
       if (inst.glow) inst.glow.value = 1 + 1.2 * pull + 1.8 * fr;
     } else if (inst.glow) inst.glow.value = 1 + 1.5 * inh + (2.2 + 0.4 * Math.sin(t * 27)) * fire + 0.8 * roar;
@@ -914,10 +965,10 @@
     }
 
     // ---- 套用：根骨、脖子、尾巴、下顎 ----
-    S.rp.y += ry; S.rp.z += rzz;
+    S.rp.x += rx; S.rp.y += ry; S.rp.z += rzz;
     B.root.position.copy(S.rp); B.root.quaternion.copy(S.rq);
     for (i = 0; i < NN; i++) { q = B[NK[i][4]]; q.rotation.x = nx[i]; q.rotation.y = ny[i]; }
-    B.head.rotation.x = nx[6]; B.head.rotation.y = ny[6]; B.head.rotation.z = die > 0 && !dP ? side * 0.3 * limp : 0;
+    B.head.rotation.x = nx[6]; B.head.rotation.y = ny[6]; B.head.rotation.z = die > 0 && !dP ? side * 0.3 * limp : -0.8 * rF;
     B.jaw.rotation.x = Math.min(1.05, jaw);
     for (i = 0; i < NT; i++) { q = B[TP[i + 1][4]]; q.rotation.x = tx[i]; q.rotation.y = ty[i]; }
     // ---- 翅膀（兩邊對稱；棲息、咆哮時左右各有一點自己的晃動） ----
@@ -934,8 +985,9 @@
     chainFK(S.rp, S.rq, B.hips, S.hipsP, S.hipsQ);
     chainFK(S.hipsP, S.hipsQ, B.spine, S.spineP, S.spineQ);
     chainFK(S.spineP, S.spineQ, B.chest, S.chestP, S.chestQ);
-    var size = m.size || 1, stS = 0.62 * def.stride / size, vx = 0, vz = 1, spd = Math.hypot(m.vx || 0, m.vz || 0);
-    if (!fly && spd > 0.02) { var cy = Math.cos(m.yaw || 0), sy = Math.sin(m.yaw || 0); vx = (m.vx * cy - m.vz * sy) / spd; vz = (m.vx * sy + m.vz * cy) / spd; }
+    var size = m.size || 1, stS = WALK_DUTY * def.stride / size, vx = 0, vz = 1, spd = Math.hypot(m.vx || 0, m.vz || 0);
+    if (!fly && spd <= 0.05 && D.gdir) { vx = D.gdir[0]; vz = D.gdir[1]; }      // 停著：腳留在剛剛踩的地方，步伐方向不能跳掉
+    if (!fly && spd > 0.05) { var cy = Math.cos(m.yaw || 0), sy = Math.sin(m.yaw || 0); vx = (m.vx * cy - m.vz * sy) / spd; vz = (m.vx * sy + m.vz * cy) / spd; if (D !== F0) { if (!D.gdir) D.gdir = [0, 1]; D.gdir[0] = vx; D.gdir[1] = vz; } }
     var lagL = Math.sin(wph - 1.2) * fa;
     for (j = 0; j < 4; j++) {
       L = LEG[j]; T = TG[j];
@@ -943,20 +995,27 @@
       var lean0 = fore ? 0.63 : 0.44;
       // ---- 站／走：腳踩在 y = 0。著地時腳相對於身體往後退（速度剛好抵銷身體前進），離地後抬起來往前擺 ----
       groundT(T, L, nxp, nyp, nzp, lean0, fore ? 0.22 : 0.16, fore ? 0.14 : 0.1, 0);
-      if (go > 0.001) {
-        var G = gait(ph + (j === 0 || j === 3 ? 0 : PI) + (fore ? -0.22 : 0.12), 0.62), lift, lean, flat = 1, toe = 0;
-        if (G.st >= 0) { lift = 0; lean = lean0 + 0.1 - 0.12 * G.st - (fore ? 0.46 : 0.42) * sm(0.62, 1, G.st); }
+      if (!fly) {
+        // 停下來時不把腳拉回立正的位置（那樣會滑）：相位跟著速度停住，著地的腳釘在原地、懸空的腳就地放下；再起步時從同一個姿勢接著走
+        var G = gait(ph + LPH[j], WALK_DUTY), up1 = 1 - Math.pow(1 - go, 3), lift, lean, flat = 1, toe = 0, lE = lean0 - 0.02 - (fore ? 0.46 : 0.42), hi = lean0 + 0.1;
+        if (G.st >= 0) { lift = 0; lean = hi - 0.12 * G.st - (fore ? 0.46 : 0.42) * sm(0.66, 1, G.st); }
         else {
-          lift = Math.pow(Math.sin(PI * Math.min(1, G.sw * 1.08)), 0.8);
-          lean = lerp(lean0 - 0.44, fore ? -0.5 : -0.25, sm(0, 0.35, G.sw)); lean = lerp(lean, lean0 + 0.1, sm(0.4, 1, G.sw));
-          flat = 1 - sm(0, 0.2, G.sw) * (1 - sm(0.72, 1, G.sw)); toe = fore ? 0.5 : 0.35;
+          lift = Math.pow(Math.sin(PI * Math.pow(G.sw, 0.86)), 1.7);
+          lean = lerp(lE, fore ? -0.5 : -0.25, sm(0, 0.38, G.sw)); lean = lerp(lean, hi, sm(0.4, 1, G.sw));
+          flat = 1 - sm(0, 0.22, G.sw) * (1 - sm(0.74, 1, G.sw)) * up1; toe = fore ? 0.5 : 0.35;
+          lean = lerp(lean0, lean, up1);
         }
-        TA.p.set(L.s * nxp + vx * stS * G.f, nyp + (fore ? 0.4 : 0.34) * lift, nzp + vz * stS * G.f);
+        TA.p.set(L.s * nxp + vx * stS * G.f, nyp + (fore ? 0.42 : 0.34) * lift * up1, nzp + vz * stS * G.f);
         TA.mh.set(0, Math.cos(lean), -Math.sin(lean)); TA.pole.copy(T.pole); TA.flat = flat; TA.toe = toe; TA.out = T.out; TA.grip = 0;
-        mixT(T, TA, go);
+        T.p.copy(TA.p); T.mh.copy(TA.mh); T.flat = flat; T.toe = toe;
       }
       // ---- 人立：前腳離地，縮在胸前（一隻往前探） ----
-      if (rear > 0 && fore) mixT(T, bodyT(TA, L, pp, pq, 0.1, j === 0 ? -1.2 : -1.45, j === 0 ? 0.75 : 0.45, 0, 0.75, -0.66, 0.3, 0.3, 0.3), rear);
+      if (fore && (j === 0 ? rearL : rearR) > 0) {
+        // 離地後手腕放鬆垂下、慢慢划動保持平衡；先抬的那隻舉得高一點
+        var hiF = L.s === (D.lead || -1), pd = Math.sin(t * 2.3 + j * 2.1);
+        mixT(T, bodyT(TA, L, pp, pq, 0.08, (hiF ? -1.22 : -1.45) + 0.05 * pd, (hiF ? 0.72 : 0.42) + 0.06 * Math.cos(t * 2.3 + j * 2.1), 0, 0.95, hiF ? -0.1 : 0.15, 0.32, 0.45 + 0.08 * pd, 0.35), j === 0 ? rearL : rearR);
+        T.soft = 0.3 * sm(0, 0.6, j === 0 ? rearL : rearR);
+      }
       if (fly) {
         // ---- 空中：往前飛時四肢收起來貼著身體；懸停時順著重力垂下；跟著拍翅慢半拍晃 ----
         if (aw > 0) {
