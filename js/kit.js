@@ -25,6 +25,7 @@
       if (e.material.userData && e.material.userData.u) e.customDepthMaterial = SG.cmat.depth(e.material);
       else e.castShadow = false;
     });
+    SG.perf.front(inst.mesh); inst.extras.forEach(SG.perf.front);
     inst.mats = mats;
     inst.props = [];
     return inst;
@@ -54,6 +55,7 @@
   // 每個實例重綁自己的骨架與材質狀態，模型的網格和貼圖可以共用。
   kit.glbInstance = function (def) {
     const T = window.THREE;
+    SG.perf.mergeRig(def.model, { cast: def.casts });          // 只有第一隻會真的合併
     const group = new T.Group(), rig = def.model.clone(true);
     group.add(rig);
     const bones = Object.create(null), skins = [], materials = new Map();
@@ -81,12 +83,14 @@
       if (o.isBone) bones[o.name] = o;
       if (!o.isMesh) return;
       if (o.isSkinnedMesh) skins.push(o);
+      if (o.userData.shadowOnly) return;
       o.material = Array.isArray(o.material) ? o.material.map(material) : material(o.material);
       o.frustumCulled = false;
       o.receiveShadow = o.castShadow = true;
       o.customDepthMaterial = depth;
     });
     if (!skins.length) throw Error(def.key + ' GLB 缺少蒙皮網格');
+    SG.perf.finishRig(rig, depth);
     const skeletons = new Map();
     for (const mesh of skins) {
       const src = mesh.skeleton;

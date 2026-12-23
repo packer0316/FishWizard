@@ -869,6 +869,12 @@ void main(){
     sky(court);
     props();
     env.scene = scene;
+    if (SG.perf.on) {
+      // 不透明的東西由近到遠畫：怪物、建築先畫，地板、遠景、天空最後補上沒被擋住的地方
+      env.floor.renderOrder = 10;
+      court.traverse(function (o) { if (o.renderOrder < 0) o.renderOrder = 40 - o.renderOrder; });
+    }
+    SG.perf.mergeStatic(court);
     flames(scene);
     lights(scene);
     envMap(renderer, scene);

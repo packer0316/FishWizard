@@ -101,6 +101,7 @@
     var el = document.createElement('script');
     el.text = code + '\n//# sourceURL=' + src;
     document.head.appendChild(el);
+    el.remove();                                        // 跑完就拿掉：不然整包原始文字會一直留在記憶體裡
   }
   SG_LOADING.set(0.02, '翻開古老的魔法典籍…');
   var http = /^https?:$/.test(location.protocol) && !!window.fetch;

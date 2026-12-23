@@ -70,11 +70,13 @@
       if (o.name) bones[o.name] = o;
       if (!o.isMesh) return;
       meshes.push(o);
+      if (o.userData.shadowOnly) return;
       o.frustumCulled = false;
       o.castShadow = o.receiveShadow = true;
       o.material = Array.isArray(o.material) ? o.material.map(material) : material(o.material);
       o.customDepthMaterial = depth;
     });
+    SG.perf.finishRig(group, depth);
     // Object3D.clone() 會保留來源 skeleton。每隻建立一套獨立骨架，供不同部位共同使用。
     var skinned = meshes.filter(function (o) { return o.isSkinnedMesh; });
     var source = skinned[0].skeleton;
@@ -167,7 +169,7 @@
         if (!def.model.getObjectByName(name)) throw new Error('Miser_v11.glb 缺少節點 ' + name);
       });
     },
-    spawn: function () { return skinInstance(def.model.clone(true)); },
+    spawn: function () { SG.perf.mergeRig(def.model); return skinInstance(def.model.clone(true)); },
     init: function (m) {
       var inst = m.inst;
       inst.mixer.stopAllAction(); inst.current = inst.blend = null;

@@ -147,6 +147,7 @@ void main(){
     }
     R.autoClear = true;
     R.info.autoReset = false;
+    SG.perf.shaders(); SG.perf.hook(R);
     var scene = gfx.scene = new THREE.Scene();
     scene.background = new THREE.Color(0x000000);
 
@@ -204,7 +205,7 @@ void main(){
   gfx.render = function (camera, time) {
     var R = gfx.renderer, L = gfx.levels, i;
     R.setRenderTarget(gfx.hdr);
-    R.render(gfx.scene, camera);
+    SG.perf.render(function () { R.render(gfx.scene, camera); });
 
     // Bloom：降採樣
     var d = gfx.mDown.uniforms, th = gfx.bloomThreshold, kn = th * gfx.bloomKnee + 1e-4;

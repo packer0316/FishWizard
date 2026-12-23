@@ -245,6 +245,7 @@
     if (SG.shows && SG.shows.init) SG.shows.init();
     if (SG.game) SG.game.init(showcase);
     SG.hud.setBet(SG.CFG.bets[SG.game ? SG.game.betIndex : SG.CFG.betIndex]);
+    if (window.MiserGrip7) window.MiserGrip7.mount(SG.gfx.scene);   // 守財奴握牌的指尖陰影先掛上牌的材質，不然第一次抓牌才編譯、會卡 0.3 秒
     // 預先編譯所有著色器，避免第一次出現某種怪物時卡頓
     SG.gfx.renderer.compile(SG.gfx.scene, SG.cam);
     // 怪物頭像（自動面板的格子、鎖定圖示）：用編譯好的著色器把每種怪物拍一張
@@ -258,6 +259,9 @@
       if (SG.devPanel) SG.devPanel.init(hudEl);
       if (SG.sfx) SG.sfx.initHud(hudEl);
     }
+    setLoad(0.98, '準備三座場景…');
+    await wait(10);
+    try { await SG.perf.warm(); } catch (err) { console.warn('[warm]', err); }
     setLoad(1, '開始施法！');
     var warm = parseFloat(qs.get('t')) || 0;
     for (var k = 0; k < warm * 60; k++) step(1 / 60);
@@ -287,10 +291,12 @@
   }
 
   SG.step = step;                           // 開發用：SG.paused = true 之後可以手動推進模擬
-  var last = performance.now(), acc = 0, frames = 0, slow = 0, calm = 0, needCalm = 6, quiet = 0, runT = 0, frameNo = 0;
+  var last = 0, resDirty = false, acc = 0, frames = 0, slow = 0, calm = 0, needCalm = 6, quiet = 0, runT = 0, frameNo = 0;
   function frame(now) {
+    if (!last) last = now;                    // 從第一幀才開始計時：載入的那十幾秒不能算進「開場幾秒」裡
     var raw = (now - last) / 1000;
     last = now;
+    if (resDirty) { resDirty = false; applyResolution(); }   // 換解析度會清空畫布，一定要在畫之前換，不然會閃一幀黑
     var dt = raw > 0.05 ? 0.05 : raw < 0.001 ? 0.001 : raw;
     if (!SG.paused) step(dt);
     if (SG.fx) SG.fx.build(SG.cam);
@@ -344,7 +350,7 @@
       if (B.t >= B.end + 0.5) { bigEl.className = ''; big = null; }
     }
 
-    acc += raw; frames++;
+    if (raw < 0.5) { acc += raw; frames++; }  // 切到別的分頁再回來的那一大段不算
     if (acc >= 0.5) {
       var fps = frames / acc, info = SG.gfx.renderer.info.render;
       fpsEl.textContent = Math.round(fps) + ' FPS · ' + info.calls + ' draws · ' + (info.triangles / 1000).toFixed(0) + 'k tris · ' + SG.gfx.w + '×' + SG.gfx.h;
@@ -353,8 +359,8 @@
       // 開場前幾秒不算（著色器編譯、第一次出現的怪物都會卡一下，那不是效能不足）
       runT += acc;
       if (runT > 5 && !qs.get('level')) {
-        if (fps < 52) { calm = 0; if (++slow >= 4 && level < LEVELS) { level++; needCalm = Math.min(20, needCalm * 2); quiet = 0; applyResolution(); slow = 0; } }
-        else { slow = 0; if (fps > 58 && ++calm >= needCalm && level > minLevel) { level--; applyResolution(); calm = 0; } }
+        if (fps < 52) { calm = 0; if (++slow >= 4 && level < LEVELS) { level++; needCalm = Math.min(20, needCalm * 2); quiet = 0; resDirty = true; slow = 0; } }
+        else { slow = 0; if (fps > 58 && ++calm >= needCalm && level > minLevel) { level--; resDirty = true; calm = 0; } }
         if ((quiet += acc) >= 30 && needCalm > 6) { needCalm = Math.max(6, needCalm >> 1); quiet = 0; }
       }
       acc = 0; frames = 0;

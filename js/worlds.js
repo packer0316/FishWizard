@@ -73,6 +73,7 @@
   }
 
   function flutter(m, flag) {
+    m.userData.moves = true;
     m.customProgramCacheKey = () => flag ? 'wind-sewn-edge' : 'wind-crown';
     m.onBeforeCompile = function (s) {
       s.uniforms.uWind = clock;
@@ -156,9 +157,10 @@
         o.material=new T.MeshBasicMaterial({map:m.map,side:T.DoubleSide,fog:false});
         o.material.color.setScalar(1.22);
         o.castShadow=o.receiveShadow=false;
+        if (SG.perf.on) o.renderOrder=50;           // 遠景最後畫，被建築擋住的地方不用算
         return;
       }
-      if (name==='Paving') {o.castShadow=false;paving(m,forest);}
+      if (name==='Paving') {o.castShadow=false; if (SG.perf.on) o.renderOrder=10;paving(m,forest);}
       if (name==='Maple'||name==='Fern') {
         m.alphaTest=.46;m.transparent=false;m.depthWrite=true;m.side=T.DoubleSide;
         m.roughness=1;m.color.setScalar(forest?1.02:.86);
@@ -184,6 +186,7 @@
       m.side=T.DoubleSide;
     });
     if (forest) {animateLeaves(root);fireflies(root);}
+    SG.perf.mergeStatic(root);
     scene.add(root);
     return root;
   }

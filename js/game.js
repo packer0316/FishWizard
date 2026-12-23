@@ -68,6 +68,7 @@
     return inst;
   }
   function freeInst(inst) { inst.used = false; inst.group.visible = false; }
+  G.eachInst = function (fn) { for (var k in pool) for (var i = 0; i < pool[k].length; i++) fn(pool[k][i]); };   // 每一隻的 3D 實例，包括待機中的
   G.prewarm = function (key, n) {
     var tmp = [];
     for (var i = 0; i < n; i++) tmp.push(takeInst(key));

@@ -155,5 +155,5 @@
    }
    contact(bones,s);
  }
- global.MiserGrip7={apply,reset,pull};
+ global.MiserGrip7={mount:scene=>mountContact({haL:scene}),apply,reset,pull};
 })(window);

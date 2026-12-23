@@ -127,6 +127,7 @@
   }
 
   const def = kit.define('brownie', {
+    casts: mat => mat.name !== 'LanternPane' && mat.name !== 'LanternFlame',
     height: .97, stride: .58, mass: .85, margin: 1.4, dieDur: 1.6,
     actEvery: [7, 14], actDur: 2.2,
     hit: [['Chest', .20, [0, -.04, .03]], ['Head', .13, [0, .044, .043]], ['Pelvis', .17, [0, -.08, .02]]],

@@ -105,6 +105,7 @@
       if (o.name && (!bones[o.name] || o.isBone)) bones[o.name]=o;
       if (!o.isMesh) return;
       if (o.isSkinnedMesh) skins.push(o);
+      if (o.userData.shadowOnly) return;
       o.material=Array.isArray(o.material)?o.material.map(material):material(o.material);
       const first=Array.isArray(o.material)?o.material[0]:o.material;
       o.frustumCulled=false;
@@ -113,6 +114,7 @@
       if (o.castShadow) o.customDepthMaterial=depthFor(first);
     });
     if (!skins.length) throw Error('Treant 缺少蒙皮網格');
+    SG.perf.finishRig(rig,depthFor({alphaTest:0}));
     // clone() 保留來源的 Skeleton。把每個網格重新綁到當前實例的同名骨頭。
     const skeletons=new Map();
     skins.forEach(mesh=>{
@@ -267,7 +269,7 @@
         if(!def.model.getObjectByName(name))throw Error('Treant 缺少節點 '+name);
       }
     },
-    spawn(){return instance(def.model);},
+    spawn(){SG.perf.mergeRig(def.model,{cast:mat=>!mat.transparent});return instance(def.model);},
     init(m) {
       const inst=m.inst;
       m.data.hitAt=-Infinity;
