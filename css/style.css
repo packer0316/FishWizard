@@ -359,6 +359,12 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #devPanel .dv-sl input::-moz-range-progress { height: 6px; border-radius: 3px; background: #c97a2c; }
 #devPanel .dv-sl input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff4cc, #ffc53a 55%, #9c5410); box-shadow: 0 0 0 1px #2a0f0e, 0 0 5px rgba(255, 170, 60, 0.75); }
 #devPanel .dv-foot { gap: 8px; margin-top: 8px; }
+/* 切換場景：亮的是目前的場景，其他兩顆壓暗；等表演演完才切的那一顆會閃 */
+#devPanel .dv-scene .dv-go { flex: 1; width: auto; filter: brightness(0.62) saturate(0.7); }
+#devPanel .dv-scene .dv-go:hover { filter: brightness(0.85); }
+#devPanel .dv-scene .dv-go.on { filter: drop-shadow(0 0 4px rgba(255, 190, 90, 0.8)); }
+#devPanel .dv-scene .dv-go.wait { animation: dvWait 0.8s ease-in-out infinite alternate; }
+@keyframes dvWait { from { filter: brightness(0.62) saturate(0.7); } to { filter: brightness(1.05); } }
 #devPanel .dv-foot .dv-go { flex: 1; width: auto; }
 #devPanel .dv-foot .dv-go span { font-size: 15px; letter-spacing: 1px; }
 

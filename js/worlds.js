@@ -4,9 +4,9 @@
   const SG = window.SG, T = THREE, keys = ['castle', 'square', 'shrine'];
   const cycle = SG.qs.has('cycle') ? Number(SG.qs.get('cycle')) : 180;
   const period = cycle === 0 ? Infinity : (Number.isFinite(cycle) && cycle >= 6 ? cycle : 180);
-  const worlds = SG.worlds = {current: 'castle', elapsed: 0, period: period};
+  const worlds = SG.worlds = {current: 'castle', pending: null, elapsed: 0, period: period};
   const clock = {value: 0}, veilK = {value: 0};
-  let scene, roots, originals, daylight, veil, index = 0, after = 0;
+  let scene, roots, originals, daylight, veil, index = 0, after = 0, next = -1;   // next：開發面板指定要去的場景，-1 = 沒有
   const color = c => new T.Color(c);
 
   // 地板用不同石材。以同一個世界座標對齊嵌石、拋光和樹影，鏡頭推近時不會滑動。
@@ -229,6 +229,7 @@
     scene.environment=night?a.map:daylight;
     scene.background.copy(night?a.bg:color(forest?0x9cc4e3:0x659ed4));
     e.flames.n=0;e.flames.geo.instanceCount=0;
+    if(worlds.onChange)worlds.onChange();
   }
   worlds.fire=function(t) {
     if(index!==2)return;
@@ -277,11 +278,22 @@
     veil=mist();
     select(Math.max(0,keys.indexOf(SG.qs.get('world'))));
   };
+  /* 開發面板：直接切到指定的場景（一樣用薄霧轉場，之後的輪替重新計時）。演出中先記著，等鏡頭交還才切；
+   * 選目前的場景 = 取消還沒開始的切換。worlds.pending = 等著要去的場景，沒有就是 null */
+  worlds.go=function(key){
+    const i=keys.indexOf(key);
+    if(i<0||!roots)return;
+    next=i===index?-1:i;
+    worlds.pending=next<0?null:key;
+    if(worlds.onChange)worlds.onChange();
+  };
+  worlds.isLocked=function(){
+    const sh=SG.shows, game=SG.game;
+    return !!((sh&&(sh.list.length||sh.field))||SG.cam.shot.w>.001||(game&&(game.hold||game.noFire||game.cinema)));
+  };
   worlds.update=function(dt,t){
     clock.value=t;
-    const sh=SG.shows, game=SG.game;
-    const locked=(sh&&(sh.list.length||sh.field))||SG.cam.shot.w>.001||(game&&(game.hold||game.noFire||game.cinema));
-    const fade=1.45;
+    const locked=worlds.isLocked(), fade=1.45;
     worlds.elapsed=Math.min(period,worlds.elapsed+dt);
     if (after>0) {
       after=Math.max(0,after-dt);
@@ -291,9 +303,12 @@
       worlds.elapsed=Math.min(worlds.elapsed,period-fade);
       veilK.value=Math.max(0,veilK.value-dt*4);
     } else {
-      veilK.value=Math.max(0,1-(period-worlds.elapsed)/fade);
-      if (worlds.elapsed>=period-1e-7) {
-        select((index+1)%3);
+      const auto=Math.max(0,1-(period-worlds.elapsed)/fade);
+      veilK.value=next<0?auto:Math.min(1,Math.max(auto,veilK.value+dt/.6));   // 手動切換：霧起得快一點
+      if (next<0?worlds.elapsed>=period-1e-7:veilK.value>=1) {
+        const to=next<0?(index+1)%3:next;
+        next=-1;worlds.pending=null;
+        select(to);
         worlds.elapsed=0;after=fade;veilK.value=1;
       }
     }

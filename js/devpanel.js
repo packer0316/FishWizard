@@ -2,6 +2,8 @@
  *   出獎模式   開關。開 = 每一發光彈打到誰就擊殺誰（game.js 的 G.forceWin），用來看擊殺與特殊表演。
  *              開著的時候「開發」鈕會亮橘光；積分照常算。開遊戲時預設開（config.js 的 CFG.forceWin）
  *   召喚怪物   下拉選單挑種類（會記得上次選的），按「召喚」立刻在場中央放一隻（G.summon），可以連按
+ *   切換場景   古堡／廣場／祭壇，按了就起霧切過去（worlds.js 的 SG.worlds.go）；亮的是目前的場景。
+ *              表演進行中先記著（那顆會閃，標題右邊寫「演完切換」），演完才切；再按目前的場景 = 取消。切過去之後自動輪替重新計時
  *   畫面亮度   可收合。拉桿即時調整後製（曝光、中間調、泛光、暗角）與場景燈光（月光、天光、暖補光、火盆燈、霧、角色光）。
  *              調過的那一列變金色；雙擊名稱回到預設值，「全部重設」全部回去。調過的值存在 localStorage（重新整理還在）。
  *              「複製數值」把整組數值複製成一行文字，貼給開發者寫回各自的預設值（gfx.js、env.js、config.js）。頭像卡片不受影響
@@ -12,7 +14,7 @@
   var SG = window.SG;
   var DP = SG.devPanel = { isOpen: false };
   var KEY = 'starlight.dev.v1';
-  var btn, root, chk, state, sel, selRow, selImg, selName, selOdds, list, opts = {}, pick = '', listOpen = false;
+  var btn, root, chk, state, sel, selRow, selImg, selName, selOdds, list, opts = {}, pick = '', listOpen = false, scenes = {}, sceneState;
   function el(tag, cls, parent, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -48,6 +50,12 @@
       o.el.setAttribute('aria-selected', t.key === pick ? 'true' : 'false');
       setPic(o.img, t.key);
     });
+    SCENES.forEach(function (s) {
+      var on = SG.worlds.current === s[0], b = scenes[s[0]];
+      b.classList.toggle('on', on); b.classList.toggle('wait', SG.worlds.pending === s[0]);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    sceneState.textContent = SG.worlds.pending && SG.worlds.isLocked() ? '演完切換' : '';
     list.classList.toggle('show', listOpen);
     if (listOpen) list.style.top = (selRow.offsetTop + selRow.offsetHeight + 3) + 'px';   // 貼著下拉選單往下展開（下面還有畫面亮度那一段）
     sel.classList.toggle('open', listOpen);
@@ -73,6 +81,10 @@
     setList(false);
     if (!SG.game.summon(pick)) SG.hud.toast(C && C.ready ? '場上滿了，召喚不出來' : SG.TYPE_BY_KEY[pick].name + ' 還沒準備好');
   }
+
+  /* ---------- 切換場景 ---------- */
+  var SCENES = [['castle', '古堡'], ['square', '廣場'], ['shrine', '祭壇']];
+  function goScene(key) { SG.sfx.play('ui.click'); SG.worlds.go(key); }
 
   /* ---------- 畫面亮度 ----------
    * 每一項：get / set 直接讀寫遊戲裡的值，預設值 = 面板建立時讀到的值（也就是程式裡寫的預設）。localStorage 只存調過的項目 */
@@ -206,7 +218,18 @@
       o.addEventListener('click', function () { choose(t.key); });
       opts[t.key] = { el: o, img: im };
     });
-    // 3. 畫面亮度
+    // 3. 切換場景：自動輪替換了場景，亮著的那一顆也要跟著換
+    var h3 = el('div', 'dv-row dv-head', root);
+    el('span', 'dv-label', h3, '切換場景');
+    sceneState = el('span', 'dv-state on', h3);
+    var r3 = el('div', 'dv-row dv-scene', root);
+    SCENES.forEach(function (s) {
+      var b = scenes[s[0]] = button('dv-go', r3);
+      el('span', '', b, s[1]);
+      b.addEventListener('click', function () { goScene(s[0]); });
+    });
+    SG.worlds.onChange = refresh;
+    // 4. 畫面亮度
     lightUI(root);
 
     // 選單開著時點到別的地方（包括遊戲畫面）：收起選單
