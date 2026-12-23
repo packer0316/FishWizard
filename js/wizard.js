@@ -79,6 +79,7 @@
     var B = inst.bones, u = inst.mats[0].userData.u;
     u.uCharK.value = 0;                               // 跟原巫師一樣吃場景背光，不加怪物專用的正面補光
     u.uRim.value.set(0.16, 0.14, 0.20, 3.2);
+    inst.mats.forEach(function (m) { if (m.isMeshStandardMaterial) m.defines.EDGE_CLEAN = ''; });   // 露台的火光就在臉前，去掉頭髮、帽兜、圍巾邊緣的亮點（cmat.js）
     idle = THREE.AnimationClip.findByName(asset.animations, '01_Idle');
     tracks = idle.tracks.map(function (track) {
       var path = THREE.PropertyBinding.parseTrackName(track.name);

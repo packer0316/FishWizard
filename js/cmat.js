@@ -270,10 +270,32 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
     return d;
   }
 
+  /* 點光源沒有影子，燈在角色另一側時光會穿過身體，把輪廓最邊緣（法線幾乎側對、甚至背對鏡頭）的像素照得極亮，看起來是一串白色雜點。
+   * 材質加上 EDGE_CLEAN：只有「燈在身體後面」而且「在輪廓邊緣、或表面在一個像素內就轉彎（edgeSoft）」的像素淡掉點光源；
+   * 其他地方受光不變。輪廓光在這種轉彎處也減半，不會畫成斷斷續續的虛線 */
+  function edgeClean(chunk) {
+    const info = 'getPointLightInfo( pointLight, geometry, directLight );';
+    return `
+#ifdef EDGE_CLEAN
+  float edgeSoft = 1.0 - smoothstep(0.25, 0.70, length(fwidth(geometryNormal)));
+#endif
+` + chunk.replace(info, info + `
+      #ifdef EDGE_CLEAN
+        directLight.color *= mix(1.0, smoothstep(0.05, 0.25, dot(geometryNormal, geometry.viewDir)) * edgeSoft, smoothstep(0.0, 0.35, -dot(directLight.direction, geometry.viewDir)));
+      #endif`);
+  }
+  /* 四倍多重取樣時，三角形只蓋到像素一角也會拿像素中心來算，法線等於算到三角形外面去了。EDGE_CLEAN 改在真正蓋到的範圍內取值 */
+  function centroid(src) {
+    return '#ifdef EDGE_CLEAN\n#define AT_EDGE centroid\n#else\n#define AT_EDGE\n#endif\n' + src
+      .replace(/#include <(normal_pars_vertex|normal_pars_fragment)>/g, function (_, name) { return THREE.ShaderChunk[name].replace(/\bvarying\b/g, 'AT_EDGE varying'); })
+      .replace(/\bvarying vec3 vViewPosition;/, 'AT_EDGE varying vec3 vViewPosition;');
+  }
+
   /* GLB 保留原來的 UV、頂點色與各張 PBR 貼圖。只加遊戲的角色光和狀態，
    * 不用 SDF 的 aM/aD 取代粗糙度、金屬度或法線。 */
   function importedPBR(sh, u) {
     Object.assign(sh.uniforms, sharedUniforms(), u);
+    sh.vertexShader = centroid(sh.vertexShader); sh.fragmentShader = centroid(sh.fragmentShader);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform vec4 uHit, uTint, uRim, uCharKey, uCharAmb;
@@ -286,10 +308,15 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - uStone;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + F_AA)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - uStone;')
+      .replace('#include <lights_fragment_begin>', edgeClean(THREE.ShaderChunk.lights_fragment_begin))
       .replace('#include <aomap_fragment>', F_AO + '\n#include <aomap_fragment>')
       .replace('#include <output_fragment>', `
         float rimAngle = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-        outgoingLight += uRim.rgb * pow(rimAngle, uRim.w);
+        #ifdef EDGE_CLEAN
+          outgoingLight += uRim.rgb * pow(rimAngle, uRim.w) * mix(1.0, edgeSoft, 0.5);
+        #else
+          outgoingLight += uRim.rgb * pow(rimAngle, uRim.w);
+        #endif
         outgoingLight += uHit.rgb * uHit.a * (0.35 + 0.65 * pow(rimAngle, 1.5));
         #include <output_fragment>
       `);

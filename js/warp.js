@@ -42,7 +42,13 @@ uniform float uTw, uFlow, uDust, uFlash, uBurn;
 uniform vec3 uTint, uTip;       // uTip：魔杖尖端所在的流線（角度、半徑）、能量的強度
 const float TAU = 6.2831853;
 vec3 nz(vec2 p){ return textureLod(tNoise, p, 0.0).rgb; }
-vec3 h3(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+/* 一格一個固定的亂數（三個 0..1）：座標換成整數，乘上 √2、√3 的小數部分混在一起，再用黃金比例打散兩次，切成三段 */
+vec3 h3(vec2 p){
+  uvec2 q = uvec2(ivec2(floor(p * 8.0 + 0.5))) * uvec2(0x6A09E667u, 0xBB67AE85u);
+  uint n = q.x ^ (q.y + (q.x >> 11));
+  n = (n ^ (n >> 15)) * 0x9E3779B9u; n = (n ^ (n >> 13)) * 0x9E3779B9u; n ^= n >> 16;
+  return vec3(uvec3(n, n >> 10, n >> 20) & 1023u) / 1024.0;
+}
 
 /* 吸積盤上的一點：rgb = 發光，a = 擋住後面的程度 */
 vec4 disc(vec3 hit, float rho, vec3 dir){

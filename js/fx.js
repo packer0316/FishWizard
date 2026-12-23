@@ -1068,13 +1068,15 @@ float spNoise(vec3 x) {
   /* 死亡溶解時飄起的餘燼與灰 */
   fx.embers = function (m, dt) {
     if (!m.hw.length || (m.inst && !m.inst.group.visible)) return;
+    var anchor = m.C.emberSource && m.C.emberSource(m, rnd());
+    if (m.C.emberSource && !anchor) return;
     var n = 1 + m.def.tier;
     for (var i = 0; i < n; i++) {
-      var h = m.hw[(rnd() * m.hw.length) | 0], r = h[3] * 0.9;
+      var h = anchor || m.hw[(rnd() * m.hw.length) | 0], r = h[3] * 0.9;
       var x = h[0] + (rnd() - 0.5) * 2 * r, y = h[1] + (rnd() - 0.5) * 2 * r, z = h[2] + (rnd() - 0.5) * 2 * r;
       emit(x, Math.max(0.05, y), z, (rnd() - 0.5) * 0.7, 0.5 + rnd() * 1.3, (rnd() - 0.5) * 0.7, 0.8 + rnd() * 0.9, 0.05 + rnd() * 0.06, 0.012, 2.8, 1.1 + rnd() * 0.6, 0.25, GLOW, -0.5, 0.7, 0, 0, 0, 0, 0, 0.05, 1.0);
     }
-    if (rnd() < 0.25) { var h2 = m.hw[0]; smoke(h2[0], h2[1], h2[2], 1, 0.5, 0.6 + m.def.tier * 0.25, [0.04, 0.04, 0.05], 0.3, 1.0, 1.4); }
+    if (rnd() < 0.25) { var h2 = anchor || m.hw[0]; smoke(h2[0], h2[1], h2[2], 1, 0.5, 0.6 + m.def.tier * 0.25, [0.04, 0.04, 0.05], 0.3, 1.0, 1.4); }
   };
   /* 地面衝擊（巨人砸地、樹根破土）：不畫波環。貼地往外竄的火花與翻滾的光、幾道方向不一的塵土（成簇地噴，不排成一圈）、
    * 被震飛又掉下來的碎石 */

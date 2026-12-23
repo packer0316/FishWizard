@@ -14,9 +14,11 @@
     uniform vec3 uLanternPos;
     uniform float uLanternPower, uScale;
     float wrHash(vec3 p) {
-      p=fract(p*vec3(.1031,.1030,.0973));
-      p+=dot(p,p.yzx+33.33);
-      return fract((p.x+p.y)*p.z);
+      // 格點座標各乘 √2、√3、√5 的小數部分，混起來再用黃金比例打散兩次
+      uvec3 q=uvec3(ivec3(p))*uvec3(0x6A09E667u,0xBB67AE85u,0x3C6EF373u);
+      uint n=q.x^(q.y+(q.x>>11))^(q.z+(q.y>>9));
+      n=(n^(n>>15))*0x9E3779B9u; n=(n^(n>>13))*0x9E3779B9u;
+      return float(n>>16)/65536.;
     }
     float wrNoise(vec3 p) {
       vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);

@@ -15,7 +15,11 @@
   varying vec3 vAsh;
   uniform vec4 uDiss;
   float h3(vec3 c){
-    c=fract(c*.1031);c+=dot(c,c.zyx+31.32);return fract((c.x+c.z)*c.y);
+    // 格點座標各乘 √2、√3、√5 的小數部分，混起來再用黃金比例打散兩次
+    uvec3 q=uvec3(ivec3(c))*uvec3(0x6A09E667u,0xBB67AE85u,0x3C6EF373u);
+    uint n=q.x^(q.y+(q.x>>11))^(q.z+(q.y>>9));
+    n=(n^(n>>15))*0x9E3779B9u; n=(n^(n>>13))*0x9E3779B9u;
+    return float(n>>16)/65536.;
   }
   float n3(vec3 p){
     vec3 i=floor(p);vec3 f=fract(p);f=f*f*(3.-2.*f);

@@ -2,12 +2,12 @@
 (function () {
   'use strict';
   const SG = window.SG, T = window.THREE, kit = SG.kit;
-  const IDLE = 0, FORWARD = 1, SIDE = 2, HOP = 3, HIT = 4, FALL = 5;
-  const names = ['01_Idle', '02_Roll', '03_SideRoll', '04_HopRoll', '05_Hit', '06_Fall'];
+  const IDLE = 0, FORWARD = 1, SIDE = 2, HOP = 3, HIT = 4, BURST = 5;
+  const names = ['01_Idle', '02_Roll', '03_SideRoll', '04_HopRoll', '05_Hit', '06_Burst'];
 
   function build() {
     const glb = SG.assets.models.pumpkin;
-    if (!glb) throw Error('缺少 Pumpkin_v1.glb');
+    if (!glb) throw Error('缺少 Pumpkin_v2.glb');
     def.model = glb.scene;
     def.clips = names.map(name => {
       const clip = T.AnimationClip.findByName(glb.animations, name);
@@ -20,18 +20,22 @@
       const a = def.distance[i];
       if (!a || a.length !== Math.round(def.clips[i].duration * 60) + 1) throw Error('南瓜滾動距離與動作不符 ' + names[i]);
     }
+    def.centerY = glb.scene.getObjectByName('Roll').position.y;
+    def.dieDur = def.clips[BURST].duration;
+    buildBurst();
     // 被擊中時在原本的滾動角度上回彈。
     def.clips[HIT] = T.AnimationUtils.makeClipAdditive(def.clips[HIT].clone(), 0, def.clips[HIT]);
   }
 
   function spawn() {
     const inst = kit.glbInstance(def);
-    inst.actions = def.clips.map(clip => {
+    inst.actions = def.clips.slice(0, BURST).map(clip => {
       const a = inst.mixer.clipAction(clip).setLoop(T.LoopOnce, 1).play();
       a.paused = a.clampWhenFinished = true;
       return a.setEffectiveWeight(0);
     });
     inst.lantern = inst.mats.find(mat => mat.emissiveMap);
+    inst.originalColor = inst.lantern.color.clone();
     inst.intensity = inst.lantern.emissiveIntensity;
     return inst;
   }
@@ -47,6 +51,15 @@
     d.rounds = 1 + m.id % 3;
     d.trick = m.id % 2 ? HOP : FORWARD;
     d.hitAt = -1;
+    // 回收的實例要先拼回完整外殼，再交給滾動骨架。
+    for (const p of def.pieces) {
+      const bone = m.inst.bones[p.bone];
+      bone.position.copy(p.rest);
+      bone.quaternion.identity();
+      bone.scale.copy(p.scale);
+    }
+    m.inst.lantern.color.copy(m.inst.originalColor);
+    m.inst.lantern.emissiveIntensity = m.inst.intensity;
   }
 
   function arc(a, t) {
@@ -93,45 +106,114 @@
     action.setEffectiveWeight(weight);
   }
 
+  // 逐塊讀取 GLB 烘好的平移、旋轉、縮放。共用唯讀動畫資料，各隻保留自己的擊中姿勢。
+  function buildBurst() {
+    const tracks = new Map(def.clips[BURST].tracks.map(t => [t.name, t]));
+    const fragments = def.model.userData.fragments;
+    def.rindCount = fragments.filter(f => f.bone.startsWith('Rind_')).length;
+    def.pieces = fragments.map(f => {
+      const bone = def.model.getObjectByName(f.bone);
+      return {
+        ...f, rest: bone.position.clone(), scale: bone.scale.clone(),
+        az: Math.atan2(f.dir[0], f.dir[2]),
+        move: tracks.get(f.bone + '.position').createInterpolant(),
+        spin: tracks.get(f.bone + '.quaternion').createInterpolant(),
+        size: tracks.get(f.bone + '.scale').createInterpolant()
+      };
+    });
+  }
+
+  const axis = new T.Vector3(0, 1, 0), pumpkinFlesh = new T.Color(.61, .146, .007);
+  const shift = new T.Vector3(), orientation = new T.Quaternion();
+
+  function breakApart(m) {
+    const { bones, rig } = m.inst, roll = bones.Roll;
+    const initial = roll.quaternion.clone();
+    const forward = m.yaw + rig.rotation.y;
+    const pieces = def.pieces.map(p => {
+      const start = p.rest.clone().applyQuaternion(initial);
+      const dir = Math.hypot(start.x, start.z) > .08 ? Math.atan2(start.x, start.z) : p.az;
+      const turn = new T.Quaternion().setFromAxisAngle(axis, dir - p.az);
+      return { start, turn, bone: bones[p.bone] };
+    });
+    // 保留正在翻滾的角度與跳躍高度，碎塊承接少量水平慣性。
+    const carry = new T.Vector3(m.vx, 0, m.vz).applyAxisAngle(axis, -forward).clampLength(0, 3).multiplyScalar(.09);
+    m.data.burst = { pieces, initial, inv: initial.clone().invert(), height: roll.position.y, carry };
+  }
+
+  // 消融的火星從落地的瓜肉飄起，避開爆炸後空掉的中心。
+  const ember = [0, 0, 0, 0];
+  function emberSource(m, random) {
+    if (!m.data.burst || m.dieT < .95 || m.dieT > 1.48) return null;
+    const pieces = m.data.burst.pieces;
+    const bone = pieces[Math.floor(random * def.rindCount)].bone;
+    const e = bone.matrixWorld.elements;
+    ember[0] = e[12]; ember[1] = e[13]; ember[2] = e[14];
+    ember[3] = .13 * bone.scale.x * m.size;
+    return ember;
+  }
+
+  function burst(inst, m, k) {
+    const state = m.data.burst;
+    const sec = k * def.dieDur, frame = sec * 60;
+    const drift = 1 - Math.pow(1 - Math.min(1, sec / .8), 2);
+    for (let i = 0; i < def.pieces.length; i++) {
+      const p = def.pieces[i], { bone, start, turn } = state.pieces[i];
+      const flight = SG.clamp((frame - p.launch) / (p.land - p.launch), 0, 1);
+      // 將 Blender 的飛行方向轉到碎片實際所在的方位。首次著地時恢復原本的支撐角度與高度。
+      shift.fromArray(p.move.evaluate(sec)).sub(p.rest).applyQuaternion(turn);
+      shift.x += start.x + state.carry.x * drift;
+      shift.z += start.z + state.carry.z * drift;
+      shift.y += SG.lerp(start.y, p.rest.y + def.centerY - state.height, flight);
+      bone.position.copy(shift).applyQuaternion(state.inv);
+      orientation.copy(state.initial).slerp(turn, SG.smooth(0, .92, flight));
+      bone.quaternion.fromArray(p.spin.evaluate(sec)).premultiply(orientation).premultiply(state.inv);
+      bone.scale.fromArray(p.size.evaluate(sec));
+    }
+    m.diss = SG.smooth(.95, def.dieDur, sec);
+    inst.lantern.color.copy(inst.originalColor).lerp(pumpkinFlesh, SG.smooth(.085, .54, sec));
+    inst.lantern.emissiveIntensity = inst.intensity * (1 + 1.55 * SG.smooth(0, .055, sec) - 2.52 * SG.smooth(.065, .39, sec));
+  }
+
+
   function animate(inst, m) {
     const d = m.data, actions = inst.actions, k = m.dieK;
     if (d.frozen && !k) return;
     if (k > 0) {
-      const blend = d.last ? SG.smooth(0, .14, k) : 1;
-      for (let i = 0; i < FALL; i++) actions[i].setEffectiveWeight(d.last ? d.last[i] * (1 - blend) : 0);
-      sample(actions[FALL], k, blend);
-    } else {
-      let i = d.clip, t = d.time;
-      if (!d.started) { i = IDLE; t = 0; }  // 頭像固定正立
-      if (m.showcase) {
-        i = SG.qs.has('still') ? IDLE : SG.qs.has('act') ? HOP : SIDE;
-        t = i === IDLE ? 0 : m.t / def.clips[i].duration % 1;
-      }
-      let side = i === SIDE ? 1 : 0;
-      if (i === IDLE) {
-        const turn = SG.smooth(.15, .85, t);
-        side = d.next === SIDE ? turn : 1 - turn;
-      }
-      // 側滾向左時倒放，讓臉朝鏡頭。讓展示、頭像和其他怪物的運鏡自行決定方向。
-      inst.rig.rotation.y = !d.started || m.showcase ? 0 :
-        (d.flight || d.pin ? 0 : d.heading - m.yaw) - d.turn * side;
-      if (!m.showcase && i === SIDE && d.sign < 0) t = 1 - t;
-      for (const a of actions) a.setEffectiveWeight(0);
-      sample(actions[i], t, 1);
-      const ht = (m.t - d.hitAt) / def.clips[HIT].duration;
-      if (ht >= 0 && ht < 1) sample(actions[HIT], ht, 1);
+      if (!d.burst) breakApart(m);
+      burst(inst, m, k);
+      return;
     }
+    let i = d.clip, t = d.time;
+    if (!d.started) { i = IDLE; t = 0; }  // 頭像固定正立
+    if (m.showcase) {
+      i = SG.qs.has('still') ? IDLE : SG.qs.has('act') ? HOP : SIDE;
+      t = i === IDLE ? 0 : m.t / def.clips[i].duration % 1;
+    }
+    let side = i === SIDE ? 1 : 0;
+    if (i === IDLE) {
+      const turn = SG.smooth(.15, .85, t);
+      side = d.next === SIDE ? turn : 1 - turn;
+    }
+    // 側滾向左時倒放，讓臉朝鏡頭。讓展示、頭像和其他怪物的運鏡自行決定方向。
+    inst.rig.rotation.y = !d.started || m.showcase ? 0 :
+      (d.flight || d.pin ? 0 : d.heading - m.yaw) - d.turn * side;
+    if (!m.showcase && i === SIDE && d.sign < 0) t = 1 - t;
+    for (const a of actions) a.setEffectiveWeight(0);
+    sample(actions[i], t, 1);
+    const ht = (m.t - d.hitAt) / def.clips[HIT].duration;
+    if (ht >= 0 && ht < 1) sample(actions[HIT], ht, 1);
     inst.mixer.update(0);
     const flicker = 1 + .045 * Math.sin(13 * m.t + m.seed * 7) + .024 * Math.sin(25 * m.t);
-    inst.lantern.emissiveIntensity = inst.intensity * flicker * (1 - SG.smooth(.12, .8, k));
+    inst.lantern.emissiveIntensity = inst.intensity * flicker;
   }
 
   const def = kit.define('pumpkin', {
-    height: 1, stride: 3.234, margin: .8, mass: .78, dieDur: 1.3, meander: 0, faceCam: 0,
+    height: 1, stride: 3.23, margin: .8, mass: .78, meander: 0, faceCam: 0,
     hit: [['Roll', .474]], anchors: { head: ['Roll', [0, .1, .34]] },
     build, spawn, init, advance, animate,
     move(m) { m.data.started = true; m.y = 0; },
     onHit(m) { if (!m.data.frozen && m.t - m.data.hitAt > .24) m.data.hitAt = m.t; },
-    onDie(m) { m.data.last = m.inst.actions.map(a => a.getEffectiveWeight()); }
+    emberSource, onDie: breakApart
   });
 })();

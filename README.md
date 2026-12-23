@@ -10,7 +10,7 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十一個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v1.glb`、`assets/models/wizard/PlayerWizard_v5.glb`、`assets/models/brownie/Brownie_v1.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十一個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v2.glb`、`assets/models/wizard/PlayerWizard_v5.glb`、`assets/models/brownie/Brownie_v1.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
@@ -101,7 +101,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。遊戲畫面上不顯示積分。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
-- **上傳包**需保留 `assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v1.glb`、`assets/models/wizard/PlayerWizard_v5.glb` 和 `assets/models/brownie/Brownie_v1.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v2.glb`、`assets/models/wizard/PlayerWizard_v5.glb` 和 `assets/models/brownie/Brownie_v1.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。更新版本時到平台的遊戲管理頁上傳 zip 即可。
 
 ## 生物與倍率
@@ -111,7 +111,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 | 咒語飛書 | ×2 | 成群飛行、拍動書頁的魔法書 |
 | 林地妖精 | ×3 | 發著磷光的小妖精 |
 | 灰林鴞 | ×5 | 抓著信卷的貓頭鷹信使 |
-| 南瓜小怪 | ×5 | 平時側滾，偶爾轉身向前翻滾或躍起，倒地時燈火熄滅 |
+| 南瓜小怪 | ×5 | 平時側滾，偶爾轉身向前翻滾或躍起，擊倒後瓜皮與瓜籽彈開、落地消融 |
 | 布朗尼家精 | ×8 | 提著燈的家事小精靈（蘇格蘭民間傳說） |
 | 小雪怪 | ×8 | 四隻一隊走過場地，隊尾偶爾停下來嗅聞，再用碎步追上 |
 | 石像鬼 | ×12 | 從城牆上活過來的石雕，在空中盤旋（哥德建築的滴水嘴獸） |
@@ -167,7 +167,7 @@ assets/models/treant/Treant_v2.glb  古樹人 V2 模型、骨架、動畫與 PBR
 assets/models/gargoyle/Gargoyle_v2.glb  石像鬼 V2 模型、骨架、動畫與 PBR 貼圖
 assets/models/werewolf/Werewolf_v1.glb  月夜狼人 V1 模型、骨架、動畫與 PBR 貼圖
 assets/models/snowling/Snowling_v1.glb  小雪怪 V1 模型、骨架、動畫與 PBR 貼圖
-assets/models/pumpkin/Pumpkin_v1.glb    南瓜小怪 V1 模型、動畫、PBR 貼圖與逐幀滾動距離
+assets/models/pumpkin/Pumpkin_v2.glb    南瓜小怪 V2 模型、動畫、PBR 貼圖與逐幀滾動距離
 assets/models/wizard/PlayerWizard_v5.glb  玩家巫師 V5 模型、骨架、動畫與 PBR 貼圖
 assets/models/brownie/Brownie_v1.glb  布朗尼家精 V1 模型、骨架、動畫與 PBR 貼圖
 js/gargoyle_light.js  石像鬼翼膜裂紋及雙眼的藍光控制
@@ -268,15 +268,15 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   [gargoyle.js](js/creatures/gargoyle.js) 混合振翼、滑翔、咆哮、受擊與墜地動作。遊戲依鏡頭位置即時計算回首角度，預錄的 03_Gaze 留給模型檢視器。
   [gargoyle_light.js](js/gargoyle_light.js) 讓翼膜裂紋以 3.2 秒為週期明暗交替，每隻各有相位。雙眼維持藍光，與裂紋一起在墜地時熄滅。
 - **小雪怪 V1** 使用 [Snowling_v1.glb](assets/models/snowling/Snowling_v1.glb)，含 7,498 個三角面、28 根骨骼、6 段動畫、4 種材質與 4 張內嵌貼圖。
-- **南瓜小怪 V1** 使用 [Pumpkin_v1.glb](assets/models/pumpkin/Pumpkin_v1.glb)，含 2,982 個三角面、3 根骨骼、6 段動畫、2 種材質與 4 張內嵌貼圖。
-  [pumpkin.js](js/creatures/pumpkin.js) 按模型內的 `rollingDistance` 逐幀計算位移。往左側滾時反向播放，讓笑臉朝向玩家。
+- **南瓜小怪 V2** 使用 [Pumpkin_v2.glb](assets/models/pumpkin/Pumpkin_v2.glb)，含 2,992 個三角面、23 根骨骼、6 段動畫、3 種材質與 5 張內嵌貼圖。
+  [pumpkin.js](js/creatures/pumpkin.js) 按模型內的 `rollingDistance` 逐幀計算位移。往左側滾時反向播放，讓笑臉朝向玩家。擊倒時從當下的姿勢銜接 `06_Burst`，沿用 GLB 的 fragments 資料與骨架動畫。14 塊帶切面的瓜皮和 6 顆瓜籽先散開彈跳，0.95 秒後由材質消融，1.6 秒後回收。
 - **布朗尼家精 V1** 使用 [Brownie_v1.glb](assets/models/brownie/Brownie_v1.glb)，含 14,922 個三角面、34 根骨骼、6 段動畫、7 種材質與 17 張內嵌貼圖。頭、含脖子與四肢的身體、衣服、燈籠各自獨立。
   [brownie.js](js/creatures/brownie.js) 依行程取樣碎步，在步態上疊加張望與受擊。提燈暖光跟隨火焰骨骼，跪倒時與燈芯一起熄滅。
 
 - **月夜狼人 V1** 使用 [Werewolf_v1.glb](assets/models/werewolf/Werewolf_v1.glb)，含 7,966 個三角面、35 根骨骼、11 段動畫、8 組材質與 4 張內嵌貼圖。尾巴是獨立網格，由六節骨骼帶動。
   [werewolf.js](js/creatures/werewolf.js) 依移動距離控制潛行，在步態上疊加嗅探與受擊。模型在遊戲中等比放大 6%，使壓低肩背後的高度接近原版。
   月下狂獵沿用 [shows.js](js/shows.js) 的選敵和派彩，取 11_Hunt 的開場及收尾，在中間依每個目標身高銜接撲擊、跳躍與左右揮爪。08_Leap 的預覽跳高曲線會在載入時扣掉，實際高度由場上目標決定。
-- **玩家巫師 V5** 使用 [PlayerWizard_v5.glb](assets/models/wizard/PlayerWizard_v5.glb)，含 14,918 個三角面、41 根骨骼與 2K PBR 貼圖。
+- **玩家巫師 V5** 使用 [PlayerWizard_v5.glb](assets/models/wizard/PlayerWizard_v5.glb)，含 14,918 個三角面、41 根骨骼與 512 PBR 貼圖。
   [wizard.js](js/wizard.js) 以 `01_Idle` 為底，按目標、連發和集氣狀態即時計算持杖姿勢及圍巾、兜帽和袖擺的慣性。光彈和光痕使用 `wandTip` 的世界座標。玩家沿用場景背光及紫灰輪廓光，角色補光 `uCharK` 設為 0。
 - **其他生物**主要由程式雕塑（SDF）。貪婪寶箱的木箱本體使用下方 Poly Haven 的 `treasure_chest`（CC0），嘴、牙、舌頭、眼睛與四條腿由程式雕塑。
   貪婪寶箱的腿先決定腳掌踩在哪裡，再反推髖、膝、踝的角度（[chest.js](js/creatures/chest.js) 的 `legs`），箱身怎麼搖都不會把腳壓進地面。調步伐改 `stride`（一個週期前進幾公尺）、`DUTY`（著地的比例）、`STEP`（抬腳高度）；`stride` 太大腿會搆不到地。
