@@ -119,6 +119,24 @@ void main(){
   gl_FragColor = vec4(c, 1.0);
 }`;
 
+  /* 去孤立亮點：角色一動，細邊、鱗片、毛束上只佔一個像素的亮點會忽隱忽現。亮度超過「周圍八格裡第二亮的」就壓到跟它一樣；
+   * 兩格以上的光點、線條（火花、眼睛、法陣）旁邊一定有同樣亮的像素，不受影響。要在泛光之前做，不然亮點會先被暈開 */
+  var CLEAN_FS = `
+uniform sampler2D tSrc;
+float peak(ivec2 p) { vec3 c = texelFetch(tSrc, p, 0).rgb; return max(c.r, max(c.g, c.b)); }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 c = texelFetch(tSrc, p, 0);
+  float m = max(c.r, max(c.g, c.b)), first = 0.0, second = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    if (x == 0 && y == 0) continue;
+    float v = peak(p + ivec2(x, y));
+    second = max(second, min(first, v)); first = max(first, v);
+  }
+  float lim = second * 1.05 + 0.005;
+  gl_FragColor = vec4(m > lim ? c.rgb * (lim / m) : c.rgb, c.a);
+}`;
+
   var gfx = SG.gfx = {};
 
   gfx.init = function (canvas) {
@@ -165,6 +183,8 @@ void main(){
 
     gfx.mDown = new THREE.ShaderMaterial({ vertexShader: FS_VS, fragmentShader: DOWN_FS, depthTest: false, depthWrite: false,
       uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uPrefilter: { value: 0 }, uThresh: { value: new THREE.Vector4() } } });
+    gfx.mClean = new THREE.ShaderMaterial({ vertexShader: FS_VS, fragmentShader: CLEAN_FS, depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null } } });
+    gfx.despeckle = SG.qs.get('despeckle') !== '0';   // 網址加 ?despeckle=0 可以關掉對照
     gfx.mUp = new THREE.ShaderMaterial({ vertexShader: FS_VS, fragmentShader: UP_FS, depthTest: false, depthWrite: false,
       blending: THREE.AdditiveBlending, transparent: true,
       uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uScatter: { value: 0.85 } } });
@@ -182,10 +202,11 @@ void main(){
     var R = gfx.renderer;
     R.setPixelRatio(1);
     R.setSize(w, h, false);
-    if (gfx.hdr) gfx.hdr.dispose();
+    if (gfx.hdr) { gfx.hdr.dispose(); gfx.clean.dispose(); }
     // msaa：true / 4 = 四倍多重取樣；false / 0 = 不做，改由合成階段的 FXAA 抗鋸齒（內顯上便宜很多）
     var samples = msaa === false || msaa === 0 ? 0 : (typeof msaa === 'number' ? msaa : 4);
     gfx.hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true, samples: samples });
+    gfx.clean = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
     gfx.samples = samples;
     gfx.mComp.uniforms.uFxaa.value = samples ? 0 : 1;
     gfx.levels.forEach(function (t) { t.dispose(); });
@@ -215,6 +236,7 @@ void main(){
       SG.perf.render(function () { R.render(gfx.scene, camera); });
     }
     if (warp) lit = warp.render(camera);
+    if (gfx.despeckle) { gfx.mClean.uniforms.tSrc.value = lit.texture; pass(gfx.mClean, gfx.clean); lit = gfx.clean; }
 
     // Bloom：降採樣
     var d = gfx.mDown.uniforms, th = gfx.bloomThreshold, kn = th * gfx.bloomKnee + 1e-4;

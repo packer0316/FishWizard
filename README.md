@@ -221,7 +221,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 開發用網址參數：`?showcase=all`（所有生物排排站）、`?showcase=giant`（單看一種）、`?demo=dragon`（開場直接觸發表演，可加 `&T=300` 指定總倍率）、
 `?only=hydra`（場上只出這一種）、
-`?lod=1`（生物用原始雕塑精度）、`?scale=1`（固定解析度）、`?level=0..3`（固定畫質階梯）、`?gpu=high|low|mobile`（強制獨顯／內顯／手機設定）、
+`?lod=1`（生物用原始雕塑精度）、`?scale=1`（固定解析度）、`?level=0..3`（固定畫質階梯）、`?gpu=high|low|mobile`（強制獨顯／內顯／手機設定）、`?despeckle=0`（關掉去孤立亮點濾鏡，用來對照）、
 `?char=0`（關掉怪物的角色光，對照用）。
 
 **角色光**（`SG.CFG.charLight`，[js/config.js](js/config.js)）：場景照月光與火光，怪物另外補一盞鏡頭左上前方的主光和一點中性補光，

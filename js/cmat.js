@@ -153,11 +153,15 @@ reflectedLight.directDiffuse *= mix(1.0, gAO, 0.45);
 reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
 `;
 
+  /* 輪廓光的上限：破布、毛束、鱗片、樹皮的細邊只有一個像素寬，又剛好側對鏡頭，不封頂會被打到最亮，一動就閃（多重取樣也救不了）。
+   * 寬的表面照樣有輪廓光 */
+  const RIM_CAP = '0.30';
+
   var F_OUT = `
 {
   vec3 Vv = normalize(vViewPosition);
   float NdV = clamp(dot(normal, Vv), 0.0, 1.0);
-  float fr = pow(1.0 - NdV, uRim.w);
+  float fr = min(pow(1.0 - NdV, uRim.w), ${RIM_CAP});
   outgoingLight += uRim.rgb * fr * gAO * (0.6 + vM.w * 1.5) + diffuseColor.rgb * vM.w * pow(1.0 - NdV, 2.0) * 0.12;
   outgoingLight += uHit.rgb * uHit.a * (0.35 + 0.65 * pow(1.0 - NdV, 1.5));
   if (uDiss.a > 0.0){
@@ -312,11 +316,11 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
       .replace('#include <aomap_fragment>', F_AO + '\n#include <aomap_fragment>')
       .replace('#include <output_fragment>', `
         float rimAngle = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+        float rimK = min(pow(rimAngle, uRim.w), ${RIM_CAP});
         #ifdef EDGE_CLEAN
-          outgoingLight += uRim.rgb * pow(rimAngle, uRim.w) * mix(1.0, edgeSoft, 0.5);
-        #else
-          outgoingLight += uRim.rgb * pow(rimAngle, uRim.w);
+          rimK *= mix(1.0, edgeSoft, 0.5);
         #endif
+        outgoingLight += uRim.rgb * rimK;
         outgoingLight += uHit.rgb * uHit.a * (0.35 + 0.65 * pow(rimAngle, 1.5));
         #include <output_fragment>
       `);

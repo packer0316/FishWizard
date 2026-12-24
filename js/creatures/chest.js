@@ -235,7 +235,7 @@
     '{',
     '  vec3 Vv = normalize(vViewPosition);',
     '  float NdV = clamp(dot(normal, Vv), 0.0, 1.0);',
-    '  outgoingLight += uRim.rgb * pow(1.0 - NdV, uRim.w) * 0.6;',
+    '  outgoingLight += uRim.rgb * min(pow(1.0 - NdV, uRim.w), 0.30) * 0.6;',   // 封頂：鐵件、木板的細邊不要閃（同 cmat.js 的 RIM_CAP）
     '  outgoingLight += uHit.rgb * uHit.a * (0.35 + 0.65 * pow(1.0 - NdV, 1.5));',
     '  if (uDiss.a > 0.0){',
     '    float n = texture2D(uNoiseT, vRest.xy * 2.2 + vRest.z * 0.9).r * 0.65 + texture2D(uNoiseT, vRest.zy * 4.6).g * 0.35;',
