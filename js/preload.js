@@ -57,7 +57,7 @@
     { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v1.glb', size: 10450184, loaded: 0 },
     { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v1.glb', size: 1743056, loaded: 0 },
     { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v1.glb', size: 1503160, loaded: 0 },
-    { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v1.glb', size: 1742780, loaded: 0 },
+    { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v1.glb', size: 1891832, loaded: 0 },
     { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v1.glb', size: 7939024, loaded: 0 },
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v11.glb', size: 11290140, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v2.glb', size: 4697708, loaded: 0 },

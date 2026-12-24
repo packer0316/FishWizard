@@ -25,7 +25,7 @@
   function slate(m) {
     m.map.wrapS = m.map.wrapT = T.RepeatWrapping;
     m.map.anisotropy = 8;
-    m.color.setRGB(.658, .662, .73);
+    m.color.setRGB(.614, .68, .824);
     m.roughness = .54;
     m.envMapIntensity = .28;
     m.customProgramCacheKey = () => 'hall-slate';
@@ -50,7 +50,7 @@
           float pool = exp(-.045*abs(hp.y+17.))*(exp(-.44*strip)+.73*exp(-1.96*strip));
           float moonlight = exp(-length((hp-vec2(8.,-5.))*vec2(.24,.15)));
           diffuseColor.rgb *= vec3(.97,.94,.95) + vec3(.23,.38,.64)*moonlight;
-          diffuseColor.rgb += (1.17*hearth+sideGlow+1.2*pool)*vec3(.16,.066,.018)*(.12+grit*.48+flick*1.41)*(.53+patina*.81);
+          diffuseColor.rgb += (1.22*hearth+sideGlow+1.12*pool)*vec3(.143,.071,.030)*(.12+grit*.48+flick*1.41)*(.53+patina*.81);
         `)
         .replace('#include <normal_fragment_maps>', `
           #include <normal_fragment_maps>
@@ -94,7 +94,7 @@
       fragmentShader:`varying vec2 v; varying float power;
         void main() {
           float a = max(0.,1.-length(v));
-          gl_FragColor=vec4(vec3(1.,.35,.058),power*a*a*a);
+          gl_FragColor=vec4(vec3(1.,.394,.098),power*a*a*a);
         }`
     });
     const mesh = new T.Mesh(g,mat);
@@ -116,8 +116,8 @@
         float lamp = exp(-length(vec2(at.x-8.1-(at.z+32.6)*.52,at.y-9.9))*.22) *
                      (1.-smoothstep(-18.,-10.,at.z));
         float altitude = smoothstep(10.,25.,at.y);
-        vec3 wood = (raw + sqrt(raw)*vec3(.086,.059,.033))*
-           (vec3(.86,.91,.94) - altitude*vec3(.36,.26,.07) + lamp*vec3(1.38,.97,.54));
+        vec3 wood = (raw + sqrt(raw)*vec3(.069,.064,.060))*
+           (vec3(.78,.94,1.06) - altitude*vec3(.31,.26,.07) + lamp*vec3(1.16,.99,.71));
         float windowGlass = step(at.z,-36.8)*step(at.x,5.26)*step(12.4,at.y);
         vec3 moonlit = raw*vec3(1.32,1.46,1.74) + sqrt(raw)*vec3(.094,.082,.093);
         diffuseColor.rgb = mix(wood,moonlit,windowGlass);
@@ -137,20 +137,28 @@
       o.receiveShadow = o.name.startsWith('Pavement') || key === 'Slate';
       // 這裡的月光會把所有餐具的影子投到桌面上，地板只需要桌椅的投影。
       o.castShadow = o.name === 'Banquet_Gallery';
-      if (key === 'Gallery' || key === 'Hearth' || key === 'Timber') {
-        // 木牆和壁爐已經帶有局部照明，不讓定向光重複照亮。
+      if (key === 'Gallery' || key === 'Hearth' || key === 'Timber' || key === 'Limewash') {
+        // 壁爐、木飾與灰泥牆已有局部光影。灰泥保留月光，木飾只補少量燭光。
         if (!painted.has(key)) {
           m.map.anisotropy = 4;
           const flat = new T.MeshBasicMaterial({map:m.map, side:T.DoubleSide});
           flat.name = key;
-          flat.color.setScalar(key === 'Hearth' ? 1.16 : .92);
-          flat.onBeforeCompile = s => {
-            s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
-              #include <map_fragment>
-              diffuseColor.rgb += sqrt(diffuseColor.rgb)*vec3(.078,.046,.024);
-            `);
-          };
-          if (key === 'Timber') timberLight(flat);
+          if (key === 'Limewash') flat.color.setRGB(.92, .94, .98);
+          else if (key === 'Timber') {
+            flat.color.setScalar(.92);
+            timberLight(flat);
+          }
+          else {
+            flat.color.setRGB(.9, 1.01, 1.13).multiplyScalar(key === 'Hearth' ? 1.16 : .92);
+            flat.onBeforeCompile = s => {
+              s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
+                #include <map_fragment>
+                diffuseColor.rgb += sqrt(diffuseColor.rgb)*vec3(.061,.048,.039);
+                float value = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722));
+                diffuseColor.rgb = mix(diffuseColor.rgb,vec3(value),.06*(1.-smoothstep(.05,.32,value)));
+              `);
+            };
+          }
           painted.set(key, flat);
         }
         o.material = painted.get(key);
@@ -182,16 +190,16 @@
     e.moon.color.setHex(0xb0bff4);
     e.moon.intensity = 1.06;
     e.hemi.color.setHex(0x8e97bf);
-    e.hemi.groundColor.setHex(0x703e22);
+    e.hemi.groundColor.setHex(0x6a4f40);
     e.hemi.intensity = .73;
-    e.fill.color.setHex(0xffbc81);
-    e.fill.intensity = .87;
+    e.fill.color.setHex(0xf8c89e);
+    e.fill.intensity = .84;
     lamps.forEach(([x,y,z,power],j) => {
       e.torchLights[j].L.position.set(x,y,z);
       e.torchLights[j].L.intensity = power;
     });
     scene.environment = nightMap;
-    scene.fog.color.setHex(0x281a19);
+    scene.fog.color.setHex(0x252027);
     scene.fog.density = .0028;
     scene.background.setHex(0x130e0c);
   };
