@@ -6,7 +6,9 @@
  *   SG.perf.finishRig(g, depth)  實例做好之後呼叫：接上陰影材質
  *   SG.perf.mergeStatic(root)    不會動的場景：同一種材質合成一個網格、影子合成一個，矩陣凍結不再每幀重算；先畫深度再算光照
  *   SG.perf.render(fn)           包住每一幀的繪製：這一幀已經算過矩陣的怪物、隱藏的怪物不再重算
- *   SG.perf.warm()               載入時把所有貼圖分批上傳、著色器全部編譯好，再釋放記憶體裡的原圖
+ *   await SG.perf.programs(進度)  載入時把所有著色器一起編譯
+ *   await SG.perf.warm(進度)      載入時把所有貼圖、模型分批送進顯示卡並畫過一次，再釋放記憶體裡的原圖
+ *   骨架：每副骨架三張貼圖輪流用，而且在開始畫之前一次送完（手機的顯示卡很怕畫到一半改貼圖）
  * 網址加 ?perf=0 全部關掉（比較用）。 */
 (function () {
   'use strict';
@@ -36,10 +38,14 @@
     m.name = 'DepthOnly';
     return m;
   });
+  // 靜態場景的影子各用一份固定的陰影材質：跟大家共用的話，哪支著色器會被用到要看誰先畫，載入時就編不齊
+  const staticDepth = [0, 1].map(() => new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }));
+  let gate = null;                                            // 載入時分批預畫用：回傳 false = 這個物件這次先不畫
   perf.hook = function (R) {
     if (!on) return;
     let twin = null;
-    const pair = new WeakMap(), draw = R.renderBufferDirect, shadow = R.shadowMap.render;
+    const pair = new WeakMap(), native = R.renderBufferDirect, shadow = R.shadowMap.render, sendBones = bones(R);
+    const draw = { call: function (r, camera, scene, geometry, mat, object, group) { if (!gate || gate(object, mat)) native.call(r, camera, scene, geometry, mat, object, group); } };
     T.Material.prototype.onBeforeRender = function () { twin = this.transparent === true && this.side === T.DoubleSide ? this : null; };
     function stand(mat, side) {
       const m = Object.create(mat);
@@ -63,12 +69,39 @@
       return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.renderOrder === FRONT ? a.z - b.z : 0) ||
         a.material.id - b.material.id || a.z - b.z || a.id - b.id;
     });
-    R.shadowMap.render = function (lights, scene, camera) {
+    R.shadowMap.render = function (lights, scene, camera) {   // three.js 每次繪製時，骨架剛算完、還沒開始畫的那一刻
+      sendBones();
       shadowMats[0].visible = shadowMats[1].visible = true;
       shadow.call(R.shadowMap, lights, scene, camera);
       shadowMats[0].visible = shadowMats[1].visible = false;
     };
   };
+
+  /* ---------- 骨架 ----------
+   * 骨架的姿勢存在貼圖裡，每幀都要重送。three.js 是畫到哪隻、送到哪隻，而且永遠改同一張：
+   * iPhone 的 Safari 遇到「要改的貼圖上一幀還沒畫完」時會停下來等，整個畫面跟著卡。
+   * 這裡改成三張輪流（改的一定是兩幀以前用過的），並且在開始畫之前一次送完 */
+  function bones(R) {
+    const P = T.Skeleton.prototype, update = P.update, compute = P.computeBoneTexture, dirty = new Set();
+    P.update = function () {
+      const ring = this.boneRing;
+      if (ring) this.boneTexture = ring[this.boneTurn = (this.boneTurn + 1) % ring.length];
+      update.call(this);
+      dirty.add(this);
+    };
+    P.computeBoneTexture = function () {
+      compute.call(this);
+      const t = this.boneTexture, size = this.boneTextureSize;
+      this.boneRing = [t]; this.boneTurn = 0;
+      while (this.boneRing.length < 3) this.boneRing.push(new T.DataTexture(this.boneMatrices, size, size, t.format, t.type));
+      return this;
+    };
+    return function () {
+      if (!dirty.size || R.collect) return;
+      dirty.forEach(s => { if (!s.boneTexture) s.computeBoneTexture(); R.initTexture(s.boneTexture); });
+      dirty.clear();
+    };
+  }
 
   /* ---------- 合併幾何 ---------- */
   function read(attr) {                                       // 任何格式的頂點資料 → 連續的浮點數
@@ -212,12 +245,12 @@
     group(list.filter(still), p => p.mat.side === T.DoubleSide ? 1 : 0).forEach(g => {
       if (g.length < 2) return;
       const m = new T.Mesh(join(g, ['position']), shadowMats[g[0].mat.side === T.DoubleSide ? 1 : 0]);
-      m.name = 'StaticShadow'; m.castShadow = true;
+      m.name = 'StaticShadow'; m.castShadow = true; m.customDepthMaterial = staticDepth[g[0].mat.side === T.DoubleSide ? 1 : 0];
       g.forEach(p => { p.mesh.castShadow = false; });
       root.add(m);
       const d = new T.Mesh(m.geometry, depthMats[g[0].mat.side === T.DoubleSide ? 1 : 0]);
       d.name = 'StaticDepth'; d.renderOrder = -1;             // 在怪物（-2）之後、場景（0）之前
-      root.add(d);
+      if (!SG.gfx.mobile) root.add(d);                        // 手機的顯示卡本來就會先找出誰在最前面，多畫這一遍只是浪費
     });
     group(list, p => [p.mat.uuid, attrs(p.geo), p.mesh.castShadow, p.mesh.receiveShadow, p.mesh.renderOrder, p.mesh.layers.mask, p.mesh.frustumCulled].join('|')).forEach(g => {
       if (g.length < 2) return;
@@ -260,15 +293,9 @@
     return Array.from(S).filter(t => t.version > 0 && t.image);
   }
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  perf.warm = async function (progress) {
-    if (!on) return;
-    const R = SG.gfx.renderer, scene = SG.gfx.scene, tex = texturesOf(scene);
-    for (let i = 0; i < tex.length; i++) {
-      R.initTexture(tex[i]);
-      if (i % 6 === 5) { if (progress) progress(i / tex.length * 0.5); await wait(0); }
-    }
-    // 所有東西（三個場景、每種怪物、每場表演的道具）一起畫一次：著色器、模型全部就緒
-    const hidden = [], culled = [];
+  /* 所有東西（三個場景、每種怪物、每場表演的道具、換場的黑洞）全部現身，畫一幀 */
+  function drawAll() {
+    const scene = SG.gfx.scene, hidden = [], culled = [];
     scene.traverse(o => {
       if (o.isLight) return;
       if (!o.visible) { hidden.push(o); o.visible = true; }
@@ -276,14 +303,70 @@
     });
     SG.env.moon.shadow.needsUpdate = true;
     scene.updateMatrixWorld(true);
-    try { SG.warp.warm(function () { SG.gfx.render(SG.cam, 0); }); }      // 換場的黑洞也在這一幀裡一起編譯
+    try { SG.warp.warm(function () { SG.gfx.render(SG.cam, 0); }); }
     finally {
       hidden.forEach(o => { o.visible = false; });
       culled.forEach(o => { o.frustumCulled = true; });
       SG.env.moon.shadow.needsUpdate = true;
     }
+  }
+  /* 編譯著色器：three.js 原本是編一支、等一支。這裡先空跑一幀把全部的著色器交給瀏覽器同時編譯，再回頭等它們完成。
+   * 瀏覽器不支援查詢進度時就一支一支確認，每 40 毫秒讓出一次，進度條照樣會動 */
+  perf.programs = async function (progress) {
+    const R = SG.gfx.renderer, gl = R.getContext();
+    if (!on) { R.compile(SG.gfx.scene, SG.cam); return; }
+    const check = R.debug.checkShaderErrors;
+    R.debug.checkShaderErrors = false; R.collect = true;
+    try { drawAll(); } finally { R.collect = false; R.debug.checkShaderErrors = check; }
+    const ext = gl.getExtension('KHR_parallel_shader_compile'), all = R.info.programs.map(p => p.program), t0 = performance.now();
+    let todo = all;
+    while (todo.length) {
+      const t = performance.now();
+      todo = todo.filter(p => {
+        if (performance.now() - t > 40) return true;
+        if (ext && performance.now() - t0 < 60000 && !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) return true;
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
+          console.error('著色器編譯失敗：' + gl.getProgramInfoLog(p) + '\n' + (gl.getAttachedShaders(p) || []).map(s => gl.getShaderInfoLog(s)).join('\n'));
+        }
+        return false;
+      });
+      if (progress) progress(1 - todo.length / all.length);
+      await wait(8);
+    }
+  };
+  /* 等顯示卡把送出去的東西畫完（不擋住網頁，最多等 3 秒） */
+  async function settle(gl) {
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now();
+    gl.flush();
+    do await wait(4); while (sync && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - t < 3000);
+    gl.deleteSync(sync);
+  }
+  perf.warm = async function (progress) {
+    if (!on) return;
+    const R = SG.gfx.renderer, scene = SG.gfx.scene, tex = texturesOf(scene);
+    for (let i = 0; i < tex.length; i++) {
+      R.initTexture(tex[i]);
+      if (i % 6 === 5) { if (progress) progress(i / tex.length * 0.4); await wait(0); }
+    }
+    // 全部東西畫過一次。第一次畫某樣東西時顯示卡還要再準備一輪，一口氣畫完會停很久，所以每次只畫 80 樣沒畫過的
+    const seen = new Set();
+    let left = 0, more = true;
+    gate = function (object, mat) {
+      const key = object.id + '|' + mat.id + '|' + mat.side;
+      if (seen.has(key)) return false;
+      if (left <= 0) { more = true; return false; }
+      left--; seen.add(key);
+      return true;
+    };
+    try {
+      for (let i = 0; more && i < 60; i++) {
+        more = false; left = 80;
+        drawAll();
+        await settle(R.getContext());
+        if (progress) progress(1 - 0.6 * Math.pow(0.8, i + 1));       // 總數事先不知道：越來越接近 1
+      }
+    } finally { gate = null; }
     if (progress) progress(1);
-    await wait(0);
     // 貼圖已經在顯示卡裡，記憶體裡解開的原圖不用再留著
     tex.forEach(t => {
       const img = t.image, bmp = window.ImageBitmap && img instanceof ImageBitmap;

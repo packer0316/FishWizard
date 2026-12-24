@@ -121,20 +121,23 @@ void main(){
   var gfx = SG.gfx = {};
 
   gfx.init = function (canvas) {
-    var R = gfx.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
+    /* 手機、平板：iPhone 只回報「Apple GPU」，跟 Mac 分不出來，所以看裝置不看顯示卡（iPad 會自稱 Macintosh，要再看有沒有觸控）。
+     * 一律走輕量設定，解析度也另外算（CFG.mobileW）。網址加 ?gpu=high / low / mobile 可以強制指定 */
+    var force = SG.qs.get('gpu'), ua = navigator.userAgent;
+    gfx.mobile = force ? force === 'mobile' : /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    // 手機只有一顆顯示卡，要求高效能沒有好處；舊版 iOS 要求了反而會讓骨架動畫只剩 20 FPS（WebKit 錯誤 276959）
+    var R = gfx.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, stencil: false, powerPreference: gfx.mobile ? 'default' : 'high-performance' });
     R.outputEncoding = THREE.LinearEncoding;
     R.toneMapping = THREE.NoToneMapping;
     R.physicallyCorrectLights = true;
     R.shadowMap.enabled = true;
     R.shadowMap.type = THREE.PCFSoftShadowMap;
     /* 整合式顯示卡（內顯）：像素運算很貴，啟動時就切到輕量設定 ——
-     * 陰影改成 4 點雙線性取樣（three.js 內建的柔邊陰影每個像素要取 16 點），抗鋸齒用 FXAA（由 main.js 的畫質階梯決定）。
-     * 網址加 ?gpu=high / ?gpu=low 可以強制指定 */
+     * 陰影改成 4 點雙線性取樣（three.js 內建的柔邊陰影每個像素要取 16 點），抗鋸齒用 FXAA（由 main.js 的畫質階梯決定） */
     var gl = R.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
     gfx.gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
-    var force = SG.qs.get('gpu');
-    gfx.lowGpu = force ? force === 'low' :
-      /Intel|UHD|Iris|Radeon\(TM\) Graphics|Radeon Graphics|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Microsoft Basic/i.test(gfx.gpu) && !/Arc\(TM\) [AB]\d{3}/i.test(gfx.gpu);
+    gfx.lowGpu = gfx.mobile || (force ? force === 'low' :
+      /Intel|UHD|Iris|Radeon\(TM\) Graphics|Radeon Graphics|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Microsoft Basic/i.test(gfx.gpu) && !/Arc\(TM\) [AB]\d{3}/i.test(gfx.gpu));
     if (gfx.lowGpu) {
       R.shadowMap.type = THREE.BasicShadowMap;
       var one = 'shadow = texture2DCompare( shadowMap, shadowCoord.xy, shadowCoord.z );';

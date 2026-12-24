@@ -147,7 +147,8 @@
   var dprCap = Math.min(window.devicePixelRatio || 1, 2);
   /* 畫質階梯（效能不足時自動往下走）。基準解析度 = 原生與 CFG.renderW（FHD）取大的：
    *   0 = 基準 + 四倍多重取樣；1 = 基準 + FXAA；2、3、4 = FXAA + 基準的 0.85、0.75、2/3（FHD 起跳時是 1632、1440、1280 寬）
-   * 不論哪一階都不低於 CFG.renderMinW（HD）；只有 ?scale= 可以蓋過這些規則 */
+   * 不論哪一階都不低於 CFG.renderMinW（HD）；只有 ?scale= 可以蓋過這些規則。
+   * 手機從第 1 階起跳，基準是 CFG.mobileW（畫面框更小就用畫面框），下限是 CFG.mobileMinW */
   var RES_K = [1, 1, 0.85, 0.75, 2 / 3];
   var level = 0, minLevel = 0, LEVELS = fixedScale ? 1 : RES_K.length - 1, msaaOk = qs.get('msaa') !== '0';
   if (!msaaOk) level = minLevel = 1;
@@ -155,8 +156,10 @@
 
   function applyResolution() {
     if (!SG.gfx.renderer) return;
-    var base = Math.max(SG.CFG.renderW / SG.W, cssScale * dprCap);
-    var px = fixedScale || Math.max(SG.CFG.renderMinW / SG.W, base * RES_K[level]), samples = level === 0 && msaaOk ? 4 : 0;
+    var C = SG.CFG, phone = SG.gfx.mobile, native = cssScale * (phone ? window.devicePixelRatio || 1 : dprCap);
+    var base = phone ? Math.min(C.mobileW / SG.W, native) : Math.max(C.renderW / SG.W, native);
+    var low = phone ? Math.min(C.mobileMinW / SG.W, base) : C.renderMinW / SG.W;
+    var px = fixedScale || Math.max(low, base * RES_K[level]), samples = level === 0 && msaaOk ? 4 : 0;
     var w = Math.max(480, Math.round(SG.W * px)), h = Math.round(w * SG.H / SG.W);
     if (SG.gfx.w !== w || SG.gfx.h !== h || SG.gfx.samples !== samples) SG.gfx.resize(w, h, samples);
   }
@@ -224,11 +227,11 @@
     await wait(30);
     if (window.SG_PRELOAD) await SG_PRELOAD.ready;     // 貼圖與模型的資源包（下載進度佔前 60%）
     if (SG.sfx && !showcase) SG.sfx.init();            // 音效在背景解碼，不擋開場
-    await SG.assets.load(function (p) { setLoad(0.6 + p * 0.1); });
+    await SG.assets.load(function (p) { setLoad(0.6 + p * 0.06); });
     SG.gfx.init(canvas);
-    if (SG.gfx.lowGpu) { minLevel = 1; if (!qs.get('level')) level = Math.max(level, 1); }   // 內顯：從 FXAA 起跳，不嘗試多重取樣
+    if (SG.gfx.lowGpu) { minLevel = 1; if (!qs.get('level')) level = Math.max(level, 1); }   // 內顯、手機：從 FXAA 起跳，不嘗試多重取樣
     layout();
-    setLoad(0.72, '點亮城堡的燈火…');
+    setLoad(0.67, '點亮城堡的燈火…');
     await wait(10);
     SG.env.init(SG.gfx.scene, SG.gfx.renderer);
     // 怪物的身體是在這裡雕出來的（每種約 0.1～0.6 秒）
@@ -236,7 +239,7 @@
     var only = qs.get('only'), sc = showcase && showcase !== 'all' && showcase !== '1' ? showcase : null;
     for (var i = 0; i < keys.length; i++) {
       var C = SG.CREATURES[keys[i]], def = SG.TYPES.filter(function (t) { return t.key === keys[i]; })[0];
-      setLoad(0.74 + 0.16 * i / keys.length, '召喚 ' + def.name + '…');
+      setLoad(0.68 + 0.09 * i / keys.length, '召喚 ' + def.name + '…');
       await wait(10);
       var t0 = performance.now();
       SG.SDF.built.length = 0;
@@ -244,7 +247,7 @@
       C.buildMs = Math.round(performance.now() - t0);
       C.sculpt = SG.SDF.built.join('.');          // 由哪幾塊雕塑組成（頭像用來判斷外形有沒有改過；GLB 怪物是空的）
     }
-    setLoad(0.91, '巫師學生就位…');
+    setLoad(0.78, '巫師學生就位…');
     await wait(10);
     if (SG.wizard) SG.wizard.build(SG.gfx.scene);
     if (SG.fx) SG.fx.init(SG.gfx.scene);
@@ -253,21 +256,23 @@
     if (SG.game) SG.game.init(showcase);
     SG.hud.setBet(SG.CFG.bets[SG.game ? SG.game.betIndex : SG.CFG.betIndex]);
     if (window.MiserGrip7) window.MiserGrip7.mount(SG.gfx.scene);   // 守財奴握牌的指尖陰影先掛上牌的材質，不然第一次抓牌才編譯、會卡 0.3 秒
-    // 預先編譯所有著色器，避免第一次出現某種怪物時卡頓
-    SG.gfx.renderer.compile(SG.gfx.scene, SG.cam);
+    // 預先編譯所有著色器，避免第一次出現某種怪物時卡頓（載入最久的一步：同時編譯，進度條跟著編好的數量走）
+    setLoad(0.79, '刻畫魔法陣…');
+    await wait(10);
+    await SG.perf.programs(function (p) { setLoad(0.79 + p * 0.11); });
     // 怪物頭像（自動面板的格子、鎖定圖示）：讀預先拍好的；外形改過、還沒重拍的才在這裡現場拍
     if (!showcase && SG.portraits) {
-      setLoad(0.97, '為魔法生物畫像…');
+      setLoad(0.90, '為魔法生物畫像…');
       await wait(10);
-      try { await SG.portraits.make(); } catch (err) { fail('[portraits] ' + (err.stack || err)); }
+      try { await SG.portraits.make(null, function (p) { setLoad(0.90 + p * 0.04); }); } catch (err) { fail('[portraits] ' + (err.stack || err)); }
       if (SG.autoPanel) SG.autoPanel.init(hudEl);
       if (SG.helpPanel) SG.helpPanel.init(hudEl);
       if (SG.devPanel) SG.devPanel.init(hudEl);
       if (SG.sfx) SG.sfx.initHud(hudEl);
     }
-    setLoad(0.98, '準備三座場景…');
+    setLoad(0.94, '準備三座場景…');
     await wait(10);
-    try { await SG.perf.warm(); } catch (err) { console.warn('[warm]', err); }
+    try { await SG.perf.warm(function (p) { setLoad(0.94 + p * 0.05); }); } catch (err) { console.warn('[warm]', err); }
     setLoad(1, '開始施法！');
     var warm = parseFloat(qs.get('t')) || 0;
     for (var k = 0; k < warm * 60; k++) step(1 / 60);
@@ -297,11 +302,12 @@
   }
 
   SG.step = step;                           // 開發用：SG.paused = true 之後可以手動推進模擬
-  var last = 0, resDirty = false, acc = 0, frames = 0, slow = 0, calm = 0, needCalm = 6, quiet = 0, runT = 0, frameNo = 0;
+  var last = 0, resDirty = false, acc = 0, frames = 0, slow = 0, calm = 0, needCalm = 6, quiet = 0, runT = 0, frameNo = 0, busy = 0;
   function frame(now) {
     if (!last) last = now;                    // 從第一幀才開始計時：載入的那十幾秒不能算進「開場幾秒」裡
     var raw = (now - last) / 1000;
     last = now;
+    var t0 = performance.now();
     if (resDirty) { resDirty = false; applyResolution(); }   // 換解析度會清空畫布，一定要在畫之前換，不然會閃一幀黑
     var dt = raw > 0.05 ? 0.05 : raw < 0.001 ? 0.001 : raw;
     if (!SG.paused) step(dt);
@@ -313,6 +319,7 @@
     SG.gfx.renderer.info.reset();
     SG.gfx.render(SG.cam, time);
     if (SG.overlay) SG.overlay.draw(dt);
+    if (raw < 0.5) busy += performance.now() - t0;
 
     var g = SG.game;
     if (g) {
@@ -349,7 +356,7 @@
     if (raw < 0.5) { acc += raw; frames++; }  // 切到別的分頁再回來的那一大段不算
     if (acc >= 0.5) {
       var fps = frames / acc, info = SG.gfx.renderer.info.render;
-      fpsEl.textContent = Math.round(fps) + ' FPS · ' + info.calls + ' draws · ' + (info.triangles / 1000).toFixed(0) + 'k tris · ' + SG.gfx.w + '×' + SG.gfx.h;
+      fpsEl.textContent = Math.round(fps) + ' FPS · ' + info.calls + ' draws · ' + (info.triangles / 1000).toFixed(0) + 'k tris · ' + SG.gfx.w + '×' + SG.gfx.h + ' · ' + (busy / frames).toFixed(0) + ' ms';   // 最後一項 = 程式每幀花的時間：很短卻掉幀，就是顯示卡來不及
       // 動態解析度：連續 2 秒低於 52 FPS 才降一級；連續一段時間高於 58 FPS 就升回來。
       // 每降一次，下次要順更久才升（3 → 6 → 最多 10 秒，避免來回跳）；30 秒沒再降級，等待時間就減半，慢慢回到 3 秒（不會玩久了卡在低解析度）。
       // 開場前幾秒不算（著色器編譯、第一次出現的怪物都會卡一下，那不是效能不足）
@@ -359,7 +366,7 @@
         else { slow = 0; if (fps > 58 && ++calm >= needCalm && level > minLevel) { level--; resDirty = true; calm = 0; } }
         if ((quiet += acc) >= 30 && needCalm > 6) { needCalm = Math.max(6, needCalm >> 1); quiet = 0; }
       }
-      acc = 0; frames = 0;
+      acc = 0; frames = 0; busy = 0;
     }
     requestAnimationFrame(frame);
   }
