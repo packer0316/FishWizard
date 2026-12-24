@@ -5,6 +5,7 @@ const T=THREE, S=window.SG, U={}, veilmoor=S.veilmoor={};
 const lamps=[[3.78,1.93,-21.62,2.7],[7.61,1.94,-19.94,2.7],[6.15,1.94,-21.39,3.35],
              [-9.33,1.52,-27.8,2.4],[-1.94,1.43,-27.8,2.25]];
 const fogDensity=.0035;
+const terrace=new T.Group();
 // 以視線方向取樣，讓遠地與天空在任何表演鏡位都接到同一片霧。
 const edgeMist=`
 vec3 edgeMist(vec2 dir){
@@ -379,7 +380,12 @@ veilmoor.build=function(scene){
  root.add(sky);
  turf(root,root.getObjectByName('HeatherGround').material);
  candles(root);
+ // 階梯、扶手、銅甕和藤蔓分開合批，避免隱藏露台後共用的深度網格仍擋住畫面。
+ terrace.name='VeilmoorTerrace';
+ terrace.add(...root.children.filter(o=>o.name.startsWith('Terrace_')));
  S.perf.mergeStatic(root);
+ S.perf.mergeStatic(terrace);
+ root.add(terrace);
  scene.add(root);
  return root;
 };
@@ -401,6 +407,8 @@ veilmoor.light=function(e,scene,nightMap){
 };
 
 veilmoor.update=function(t){
+ // 跟巫師同步進出鏡。古龍落在拉霸機時，低機位會退進階梯下方。
+ terrace.visible=!(S.cam.shot.w>.02 && S.cam.position.z<S.CFG.wizard.z+2.6);
  U.clockWind.value=t;U.clockTime.value=t;U.screenY.value=S.gfx.h;
  U.mistStrength.value=Math.min(2.5,S.gfx.scene.fog.density/fogDensity);
  S.env.torchLights.forEach(({L},i)=>{
