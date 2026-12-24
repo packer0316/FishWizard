@@ -178,6 +178,7 @@ async function models(LIST, packName) {
     entries.push(['glb_' + m.key, 'data:model/gltf-binary;base64,' + Buffer.from(glb).toString('base64')]);
   }
   writeJs(packName, entries);
+  if (packName === 'pack_models.js') writeJs('pack_chest.js', entries.filter(([key]) => key === 'glb_chest'));
 }
 
 (async () => {

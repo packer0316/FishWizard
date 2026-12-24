@@ -10,7 +10,7 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十二個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/worlds/AstrolabeHall_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v2.glb`、`assets/models/wizard/PlayerWizard_v5.glb`、`assets/models/brownie/Brownie_v1.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十三個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v1.glb`、`assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/worlds/AstrolabeHall_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v2.glb`、`assets/models/wizard/PlayerWizard_v5.glb`、`assets/models/brownie/Brownie_v1.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
@@ -101,7 +101,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。遊戲畫面上不顯示積分。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
-- **上傳包**需保留 `assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/worlds/AstrolabeHall_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v2.glb`、`assets/models/wizard/PlayerWizard_v5.glb` 和 `assets/models/brownie/Brownie_v1.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/worlds/Moonkeep_v1.glb`、`assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/worlds/AstrolabeHall_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v2.glb`、`assets/models/wizard/PlayerWizard_v5.glb` 和 `assets/models/brownie/Brownie_v1.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。
 - **更新平台上的版本**：點兩下「上傳平台.bat」。選版本（目前的資料夾或 main）→ 打包試開 → 確認 → 輸入平台密碼 → 上傳並核對線上版本。平台不用審核，傳完立刻上線。
   密碼不會寫進專案；選擇記住的話由 Windows 加密存在 `%LOCALAPPDATA%\ChineseFish`，執行 `上傳平台.bat --forget` 清除。平台一個帳號只能登入一處，上傳後瀏覽器要重新登入。
@@ -164,6 +164,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 index.html          頁面與 HUD
 開啟遊戲.cmd        在 Windows 啟動 tools/serve.js 並開啟本機遊戲
 css/                HUD 樣式
+assets/worlds/Moonkeep_v1.glb  暗夜古堡的風化石牆、迴廊、露台與兩尊月鑰守門人
 assets/worlds/Square_v1.glb  老城廣場的場景模型
 assets/worlds/Shrine_v1.glb  月桂祭壇的場景模型
 assets/worlds/AstrolabeHall_v1.glb  星盤宴會廳的場景模型
@@ -190,6 +191,7 @@ js/creatures/*.js   每種生物的外形與動畫
 js/wizard.js        玩家巫師的場景背光、即時瞄準、揮杖與衣料擺動
 js/warp.js          換場的黑洞轉場（全螢幕 shader；只在換場那 4.1 秒執行）
 js/env.js           場景：城堡中庭、遠景、天空、火盆、燈光
+js/castle.js        古堡的模型材質與火盆位置
 js/hall.js          星盤宴會廳的石板、燭火、星盤指針與室內照明
 js/worlds.js        場景輪替、老城廣場與月桂祭壇的日光及動態環境
 js/fx.js            粒子、光束、金幣、擴散彈的電漿球與閃電
@@ -300,7 +302,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - **其他生物**主要由程式雕塑（SDF）。貪婪寶箱的木箱本體使用下方 Poly Haven 的 `treasure_chest`（CC0），嘴、牙、舌頭、眼睛與四條腿由程式雕塑。
   貪婪寶箱的腿先決定腳掌踩在哪裡，再反推髖、膝、踝的角度（[chest.js](js/creatures/chest.js) 的 `legs`），箱身怎麼搖都不會把腳壓進地面。調步伐改 `stride`（一個週期前進幾公尺）、`DUTY`（著地的比例）、`STEP`（抬腳高度）；`stride` 太大腿會搆不到地。
 - **場景模型與貼圖**：[Poly Haven](https://polyhaven.com)，授權 **CC0**（可商用、可修改、不需標示）。
-  - 模型：`modular_fort_01`（城牆、城門、塔樓）、`large_castle_door`、`gothic_statue`、`stone_fire_pit`、`treasure_chest`、`Lantern_01`、`rock_moss_set_01`
+  - 模型：`modular_fort_01`（城牆、城門、塔樓）、`large_castle_door`、`stone_fire_pit`、`treasure_chest`、`Lantern_01`、`rock_moss_set_01`
   - 貼圖：`monastery_stone_floor`、`stone_brick_wall_001`、`mossy_cobblestone`、`forest_leaves_02`、`roof_slates_02`、
     `bark_willow`、`hessian_230`、`rough_linen`、`brown_leather`、`rock_face`
 - **介面（HUD、自動面板）**：按鈕（含擴散彈鈕與啟用時的電環）、底板、金幣圖示、鎖定準星、點陣數字取自公司內部專案 **TMDC_Zombie**
@@ -337,7 +339,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 重拍怪物頭像（換了怪物模型、材質、姿勢，或改了 `portraits.js` 的 `VIEW` 之後；外形也改了就先重烤網格）：`node tools/bake_portraits.js`；上傳平台前用 `node tools/bake_portraits.js --check` 確認沒有過期。
 重拍說明頁的開獎畫面（表演改了之後）：`node tools/help_shots.js [種類 ...]`（秒數與裁切框在檔案開頭的 `SHOTS`）。
 
-## 三地輪替
+## 四地輪替
 
 以「開啟遊戲.cmd」啟動。預設從古堡開始，每 180 秒遊戲時間輪換至老城廣場、月桂祭壇、星盤宴會廳，再回古堡。遇到演出、強制鏡頭或全場石化，等鏡頭交還後才轉場；轉場剛開始就遇到的話，黑洞先收回去，演完再重來。暫停不計時。可在網址加上以下參數檢視環境。
 
@@ -358,4 +360,4 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - 要調整：節奏改 `BURST`、`SWAP`、`DUR` 與 `pose(t)`，位置改 `CX`、`CY`，光色改 `TINT`。音效是 `warp.in`、`warp.out`。
 - 成本：1080p、Intel 內顯上每幀多約 2～3 毫秒，虛空那一段不畫 3D 場景，反而比平常輕。平常完全不執行，暫存的緩衝在演完時釋放。
 
-兩份場景模型在 assets/worlds，日照、風、火光及地面細節由 js/worlds.js 即時套用。換景只改環境顯示及光照，沿用角色、碰撞、攝影機、HUD 和結算。
+四份場景模型在 assets/worlds。古堡的石牆與道具已在 Blender 組裝，城門兩側的月鑰守門人由原創三視圖經 Tripo 產模、Blender 整合，兩尊共用一份網格與 2K 青銅材質。古堡 V5 的牆磚、灰縫和磨損用 GLB 內的切線空間法線貼圖配合 fortDetail 呈現。門窗、迴廊和城垛保留實際深度。場景網格為 9,065 個三角面，加上兩尊各 4,166 面的守門人共 17,397 面。守門人保留 primitive.extras.moonkeepPasses，供 js/perf.js 選取主視角及陰影所需的三角面。更換守門人網格時須重算或移除這個欄位。古堡使用 js/env.js 和 js/castle.js 套用夜景光照、火焰與地面法陣。寶箱怪物使用 assets/pack_chest.js，遊戲不再預載舊版 pack_fort.js 和 pack_models.js。換景只改環境顯示及光照，沿用角色、碰撞、攝影機、HUD 和結算。

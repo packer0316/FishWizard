@@ -1,8 +1,6 @@
 /* 場景：月夜下的城堡中庭
  *   地面：修道院石板（Poly Haven 掃描材質），石縫裡有積水，倒映月光與火光；中央嵌著一圈會呼吸的魔法陣
- *   四周：模組化的石造堡壘（Poly Haven modular_fort_01）— 兩側是帶拱龕的城牆，盡頭是城牆、城門與兩座圓形角樓；
- *         牆邊的石墩上是燃燒的火盆（點光源），城門兩側有石座雕像
- *   遠景：城牆後方的主堡、塔樓與大廳（石板瓦屋頂、尖拱窗），兩旁是針葉林，更遠是山脊，都浸在夜霧裡
+ *   四周：Blender 修整的舊石牆與圓塔，原有夜霧、林線和屋頂。
  *   天空：全程序化的夜空（漸層、星點、月亮與月暈、薄雲），不用貼圖，所以沒有雜訊
  *   光照：月光（主光、投影）、天光（半球光）、火盆（點光源）、從鏡頭方向補的暖光，加上用場景自己烘出來的環境反射 */
 (function () {
@@ -322,7 +320,6 @@ void main(){
   }
 
   /* ---------- 石材幾何（牆、柱、台階、城堡），貼圖用世界座標的三平面投影 ---------- */
-  var stoneMat = null;
   function stone(tint) {
     var T = SG.assets.tex;
     var m = new THREE.MeshStandardMaterial({ map: T.tex_wall_col, normalMap: T.tex_wall_nrm, roughnessMap: T.tex_wall_arm, roughness: 1, normalScale: new THREE.Vector2(1.2, 1.2) });
@@ -349,18 +346,6 @@ vec4 tri(sampler2D t){ vec3 w = tw(); vec3 p = vWP * 0.33; return texture2D(t, p
     return m;
   }
 
-  function box(scene, mat, x, y, z, w, h, d, ry) {
-    var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    m.position.set(x, y, z); if (ry) m.rotation.y = ry;
-    m.castShadow = true; m.receiveShadow = true;
-    scene.add(m); return m;
-  }
-
-  /* ---------- 模組化石造堡壘（Poly Haven modular_fort_01，CC0）----------
-   * 整包模型裡有 22 個模組（城牆、圓塔、城門、步道…），依節點名稱取用；
-   * 每個模組先歸零：底面貼齊 y = 0、水平中心在原點，之後才好擺放。
-   * 原始貼圖每公尺的像素不多，所以在著色器裡再疊一層世界座標的岩石細節（明暗 + 凹凸），近看才不會糊。 */
-  var KIT = null;
   function fortDetail(sh) {
     sh.uniforms.uDet = { value: SG.assets.tex.det_rock };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
@@ -385,75 +370,8 @@ diffuseColor.rgb *= mix(1.0, gDet.g * 1.99, 0.8) * (0.72 + 0.56 * gDet.r);`)
 }
 ` + SPEC_AA);
   }
-  function kit() {
-    if (KIT) return KIT;
-    KIT = {};
-    var src = SG.assets.models.fort;
-    if (!src) return KIT;
-    src.updateMatrixWorld(true);
-    var mods = [], seen = [];
-    src.traverse(function (o) {
-      if (o === src) return;
-      var isMod = o.isMesh || (o.children.length && o.children.some(function (c) { return c.isMesh; }));
-      if (!isMod || (o.isMesh && mods.indexOf(o.parent) >= 0)) return;
-      mods.push(o);
-    });
-    mods.forEach(function (o) {
-      var bb = new THREE.Box3().setFromObject(o), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
-      var holder = new THREE.Group(), cl = o.clone(true);
-      o.matrixWorld.decompose(cl.position, cl.quaternion, cl.scale);
-      cl.position.x -= c.x; cl.position.y -= bb.min.y; cl.position.z -= c.z;
-      holder.add(cl);
-      holder.userData.size = sz;
-      holder.traverse(function (m) {
-        if (!m.isMesh) return;
-        m.castShadow = true; m.receiveShadow = true;
-        if (seen.indexOf(m.material) < 0) {
-          seen.push(m.material);
-          m.material.color.setRGB(0.80, 0.80, 0.84);
-          m.material.envMapIntensity = 0.5;
-          m.material.onBeforeCompile = fortDetail;
-        }
-      });
-      KIT[o.name.replace('modular_fort_01_', '')] = holder;
-    });
-    return KIT;
-  }
-  /* 擺一個堡壘模組：ry = 繞 y 軸旋轉（模組的長邊沿自己的 z 軸） */
-  function piece(name, x, y, z, ry, s) {
-    var t = kit()[name];
-    if (!t) return null;
-    var g = t.clone(true);
-    g.position.set(x, y, z); g.rotation.y = ry || 0;
-    if (s) g.scale.set(s[0], s[1], s[2]);
-    env.scene.add(g);
-    return g;
-  }
-
-  /* ---------- 中庭四周：兩側是帶拱龕的城牆步道，盡頭是城牆、城門與兩座圓形角樓 ---------- */
-  var GATE_Z = -26.62, WALL_FACE = -25.285, SIDE_X = 17.6;
-  function walls(scene) {
-    var mat = stone([1.0, 0.95, 0.88]);
-    stoneMat = mat;
-    // 兩側城牆（拱龕朝向中庭）；接縫與拱龕前立著方形石墩，墩頂是火盆
-    [-1, 1].forEach(function (s) {
-      var ry = s < 0 ? 0 : Math.PI;
-      piece('wall_walkway_straight_01', s * SIDE_X, 0, -4.44, ry);
-      piece('wall_walkway_straight_01', s * SIDE_X, 0, -19.0, ry);
-      [2.84, -4.44, -11.72].forEach(function (z) {
-        var x = s * (SIDE_X - 2.42);
-        box(scene, mat, x, 1.7, z, 1.3, 3.4, 1.3);
-        box(scene, mat, x, 3.5, z, 1.62, 0.22, 1.62);
-        env.torches.push(new THREE.Vector3(x, 3.62, z));
-      });
-      // 盡頭的城牆（厚牆，牆內有射擊室，窗洞透出燈火）與角樓
-      piece('wall_thick_straight_02', s * 10.985, 0, WALL_FACE - 2.115, Math.PI / 2);
-      piece('tower_round', s * 25.4, 0, -29.5, s * 0.6);
-    });
-    // 城門：與兩側城牆同高，門洞正面有修整過的石拱
-    piece('wall_thin_gate_01', 0, 0, GATE_Z, Math.PI / 2);
-    env.gateFires = [new THREE.Vector3(-3.3, 0.5, -23.4), new THREE.Vector3(3.3, 0.5, -23.4)];
-    env.gateFires.forEach(function (p) { box(scene, mat, p.x, 0.25, p.z, 1.3, 0.5, 1.3); });
+  function windows(scene) {
+    const WALL_FACE = -25.285, GATE_Z = -26.62;
     // 城牆窗洞裡的燈火：牆體中央放一片暖色的發光面，只有透過窗洞才看得到
     var gc = document.createElement('canvas'); gc.width = 64; gc.height = 16;
     var gg = gc.getContext('2d'), gr0 = SG.rng(31);
@@ -470,17 +388,6 @@ diffuseColor.rgb *= mix(1.0, gDet.g * 1.99, 0.8) * (0.72 + 0.56 * gDet.r);`)
     var back = new THREE.Mesh(new THREE.PlaneGeometry(5, 6), new THREE.MeshBasicMaterial({ color: 0x020203 }));
     back.position.set(0, 3.0, GATE_Z - 1.1); scene.add(back);
 
-    // 兩根原有立柱分隔左、中、右，中央巫師與場地座標不動。
-    var by = SG.CFG.wizard.y, k = env.balconyScale;
-    box(scene, mat, 0, by / 2, 11.6, 10.4, by, 5.6);
-    box(scene, mat, 0, by + 0.17, 8.96, 10.4, 0.34, 0.36);
-    box(scene, mat, 0, by + 0.37, 8.96, 10.6, 0.07, 0.5);
-    env.balconyFires = [];
-    [-1.56, 1.56].forEach(function (x) {
-      box(scene, mat, x, by + 0.55 * k, 8.96, 0.62 * k, 1.1 * k, 0.62 * k);
-      box(scene, mat, x, by + 1.14 * k, 8.96, 0.8 * k, 0.1 * k, 0.8 * k);
-      env.balconyFires.push(new THREE.Vector3(x, by + 1.19 * k, 8.96));
-    });
   }
 
   /* ---------- 遠景：城牆後方的主堡與塔樓（在霧裡只剩輪廓與幾扇亮窗）、針葉林、山脊 ---------- */
@@ -522,56 +429,26 @@ diffuseColor.rgb *= mix(1.0, gDet.g * 1.99, 0.8) * (0.72 + 0.56 * gDet.r);`)
   }
   function backdrop(scene) {
     var T = SG.assets.tex, rnd = SG.rng(9), i;
-    var dark = stone([0.62, 0.61, 0.64]);
-    // 石板瓦屋頂
-    function roofMat(rx, ry) {
-      return new THREE.MeshStandardMaterial({ map: texRepeat(T.tex_roof_col, rx, ry), normalMap: texRepeat(T.tex_roof_nrm, rx, ry), roughnessMap: texRepeat(T.tex_roof_arm, rx, ry),
-        color: new THREE.Color(0.55, 0.60, 0.72), roughness: 1, side: THREE.DoubleSide });
-    }
     var winGeo = new THREE.PlaneGeometry(0.9, 2.25);
     var winMat = new THREE.MeshBasicMaterial({ map: lancetTex(), color: new THREE.Color(2.4, 1.6, 0.9), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
     var wins = [];
     function win(x, y, z, ry, s) { wins.push([x, y, z, ry, s || 1]); }
-    /* 圓塔：r 半徑、h 牆高；roof = 圓錐屋頂的高度（0 = 平頂加一圈垛牆） */
-    function tower(x, z, r, h, roof, nWin) {
-      var cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, h, 32), dark);
-      cyl.position.set(x, h / 2, z); scene.add(cyl);
-      var ring = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.1, r * 1.02, 0.9, 32), dark);
-      ring.position.set(x, h - 0.2, z); scene.add(ring);
-      if (roof) {
-        var cone = new THREE.Mesh(new THREE.ConeGeometry(r * 1.22, roof, 32, 1, true), roofMat(Math.round(r * 5), Math.round(roof * 0.8)));
-        cone.position.set(x, h + 0.2 + roof / 2, z); scene.add(cone);
-      } else {
-        for (var k = 0; k < 14; k++) { var a = k / 14 * 6.2832; var m = box(scene, dark, x + Math.sin(a) * r * 1.02, h + 0.9, z + Math.cos(a) * r * 1.02, r * 0.26, 1.2, 0.5, a); m.castShadow = false; }
-      }
-      for (var w = 0; w < (nWin || 0); w++) {
-        var ang = (rnd() - 0.5) * 1.3, wy = 10.6 + rnd() * Math.max(0.5, Math.min(h - 2.5, 18.5) - 10.6);
-        win(x + Math.sin(ang) * (r * 1.03 + 0.02), wy, z + Math.cos(ang) * (r * 1.03 + 0.02), ang, 0.8 + rnd() * 0.5);
+    // Place the original window count on the Blender drums, without overlapping pairs.
+    function windowsOnDrum(x,z,r,h,count) {
+      for (let i=0;i<count;++i) {
+        const angle = ((i + .5) / count - .5)*1.26 + (rnd()-.5)*.08;
+        const wy = 10.6 + rnd() * Math.max(.5,Math.min(h-2.5,18.5)-10.6);
+        const radius = r*(1.05-.05*wy/h)+.04;
+        win(x+Math.sin(angle)*radius,wy,z+Math.cos(angle)*radius,angle,.8+rnd()*.5);
       }
     }
-    // 主堡：城門正後方一座巨大的圓塔，塔身高出畫面
-    tower(3, -62, 8.5, 46, 14, 5);
-    tower(-10, -58, 3.2, 30, 8, 2);
-    // 左側（月亮這一邊）：幾座高低錯落、帶圓錐屋頂的塔樓，遠近不一
-    tower(-19, -104, 4.0, 17, 7.5, 2);
-    tower(-52, -96, 5.0, 16, 8, 2);
-    tower(-72, -84, 3.6, 13.5, 6.5, 1);
-    // 右側：長長的大廳（陡斜的石板瓦屋頂、一排尖拱窗）與兩座塔
-    var hallX = 36, hallZ = -78, hallW = 44, hallH = 15, hallD = 13;
-    box(scene, dark, hallX, hallH / 2, hallZ, hallW, hallH, hallD).castShadow = false;
-    var rg = new THREE.BufferGeometry(), hw = hallW / 2 + 0.8, hd = hallD / 2 + 0.7, rh = 8.5;
-    rg.setAttribute('position', new THREE.Float32BufferAttribute([-hw, 0, hd, hw, 0, hd, hw, rh, 0, -hw, rh, 0, hw, 0, -hd, -hw, 0, -hd, -hw, rh, 0, hw, rh, 0], 3));
-    rg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1], 2));
-    rg.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
-    rg.computeVertexNormals();
-    var roof = new THREE.Mesh(rg, roofMat(30, 7));
-    roof.position.set(hallX, hallH, hallZ); scene.add(roof);
-    for (i = 0; i < 9; i++) {
-      var wx = hallX - hallW / 2 + 3 + i * (hallW - 6) / 8;
-      if (i !== 3 && i !== 7) win(wx, 12.3, hallZ + hallD / 2 + 0.05, 0, 1.2);
-      box(scene, dark, wx + (hallW - 6) / 16, hallH / 2, hallZ + hallD / 2 + 0.5, 1.0, hallH, 1.0).castShadow = false;       // 扶壁
-    }
-    tower(60, -70, 4.2, 17, 7, 1);
+    windowsOnDrum(3,-62,8.5,46,5);
+    windowsOnDrum(-10,-58,3.2,30,2);
+    windowsOnDrum(-19,-104,4,17,2);
+    windowsOnDrum(-52,-96,5,16,2);
+    windowsOnDrum(-72,-84,3.6,13.5,1);
+    for (i=0;i<9;i++) if(i!==3 && i!==7) win(17+i*4.75,12.3,-71.45,0,1.2);
+    windowsOnDrum(60,-70,4.2,17,1);
     // 亮窗：全部合成一個實例化網格
     var wm = new THREE.InstancedMesh(winGeo, winMat, wins.length), dm = new THREE.Object3D();
     wins.forEach(function (w, k) { dm.position.set(w[0], w[1], w[2]); dm.rotation.set(0, w[3], 0); dm.scale.setScalar(w[4]); dm.updateMatrix(); wm.setMatrixAt(k, dm.matrix); });
@@ -601,16 +478,18 @@ diffuseColor.rgb *= mix(1.0, gDet.g * 1.99, 0.8) * (0.72 + 0.56 * gDet.r);`)
 
     // 山脊：兩層起伏的剪影，遠的那層被霧氣染得更淡
     [[-260, 25, 0.016, 3], [-190, 20, 0.028, 8]].forEach(function (L, li) {
-      var seg = 160, wdt = 900, pos = [], idx = [], r2 = SG.rng(L[3]);
+      // 只沿山稜取樣，底邊共用兩個角，避免每段都堆兩個三角面。
+      var seg = 56, wdt = 900, ridge = new THREE.Shape(), r2 = SG.rng(L[3]);
+      ridge.moveTo(-wdt / 2, -5);
       var ph = [r2() * 9, r2() * 9, r2() * 9];
       for (var k = 0; k <= seg; k++) {
         var px = (k / seg - 0.5) * wdt;
         var h = L[1] * (0.45 + 0.3 * Math.sin(px * 0.011 + ph[0]) + 0.16 * Math.sin(px * 0.031 + ph[1]) + 0.07 * Math.sin(px * 0.083 + ph[2]));
-        pos.push(px, -5, L[0], px, Math.max(4, h), L[0]);
-        if (k < seg) idx.push(k * 2, k * 2 + 2, k * 2 + 1, k * 2 + 1, k * 2 + 2, k * 2 + 3);
+        ridge.lineTo(px, Math.max(4, h));
       }
-      var g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+      ridge.lineTo(wdt / 2, -5);
+      var g = new THREE.ShapeGeometry(ridge);
+      g.translate(0, 0, L[0]);
       var m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: li ? new THREE.Color(0.006, 0.009, 0.016) : new THREE.Color(0.014, 0.021, 0.04), fog: false }));
       m.frustumCulled = false; m.renderOrder = -9; scene.add(m);
     });
@@ -623,7 +502,7 @@ diffuseColor.rgb *= mix(1.0, gDet.g * 1.99, 0.8) * (0.72 + 0.56 * gDet.r);`)
     var mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: { uMoon: { value: MOON_SKY }, tNoise: { value: SG.assets.tex.noise }, uTime: { value: 0 }, uStars: { value: 1 } },
-      vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.99999; }',
+      vertexShader: 'varying vec3 vD; void main(){ vD = position - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.99999; }',
       fragmentShader: `
 uniform sampler2D tNoise; uniform vec3 uMoon; uniform float uTime; uniform float uStars;
 varying vec3 vD;
@@ -639,7 +518,11 @@ float starLayer(vec2 uv, float scale, float density){
   return smoothstep(0.085, 0.0, d) * b;
 }
 void main(){
-  vec3 d = normalize(vD);
+  // 每一條視線都投射到原來半徑 500 的天空球，運鏡時月亮和星點不受外殼分段影響。
+  vec3 ray = normalize(vD);
+  float b = dot(cameraPosition, ray);
+  float dist = sqrt(max(0.0, b*b + 500.0*500.0 - dot(cameraPosition,cameraPosition))) - b;
+  vec3 d = normalize(cameraPosition + dist * ray);
   float h = clamp(d.y, 0.0, 1.0);
   float md = dot(d, uMoon);
   // 底色：天頂近黑的深藍，往地平線漸亮，月亮那一側更亮一些
@@ -668,7 +551,7 @@ void main(){
   gl_FragColor = vec4(c, 1.0);
 }`
     });
-    var m = new THREE.Mesh(new THREE.SphereGeometry(500, 48, 24), mat);
+    var m = new THREE.Mesh(new THREE.IcosahedronGeometry(500, 0), mat);
     m.renderOrder = -10;
     scene.add(m);
     env.anim.push(function (t) { mat.uniforms.uTime.value = t; });
@@ -730,51 +613,6 @@ void main(){
     F.par[i * 4] = seed || 0; F.par[i * 4 + 1] = bright || 1; F.par[i * 4 + 2] = aspect || 0.6;
     F.n++;
   };
-
-  /* ---------- Poly Haven 道具 ---------- */
-  var sizes = {};
-  /* 放一個道具：hgt = 想要的高度（公尺），依模型本身的包圍盒自動縮放；底部貼齊 y */
-  function place(name, x, y, z, hgt, ry) {
-    var src = SG.assets.models[name];
-    if (!src) return null;
-    if (!sizes[name]) {
-      sizes[name] = new THREE.Box3().setFromObject(src);
-      // 玻璃：three.js 只要場景裡有一個「透射」材質，就會把整個場景多畫一遍給它折射用。
-      // 一小片提燈玻璃不值得這個代價，改成普通的半透明
-      src.traverse(function (c) {
-        var mt = c.material;
-        if (mt && mt.transmission > 0) { mt.transmission = 0; mt.transparent = true; mt.opacity = 0.25; mt.depthWrite = false; c.userData.noShadow = true; }
-      });
-    }
-    var b = sizes[name], s = hgt / Math.max(b.max.y - b.min.y, 1e-3);
-    var o = src.clone(true);
-    o.position.set(x, y - b.min.y * s, z); o.scale.setScalar(s); o.rotation.y = ry || 0;
-    o.traverse(function (c) { if (c.isMesh) { c.castShadow = !c.userData.noShadow; c.receiveShadow = true; } });
-    env.scene.add(o);
-    return o;
-  }
-  function props() {
-    // 城門的木門：依門洞寬度縮放，嵌在門洞裡
-    var door = SG.assets.models.door;
-    if (door) {
-      var db = new THREE.Box3().setFromObject(door), dw = db.max.x - db.min.x, dh = db.max.y - db.min.y;
-      place('door', 0, 0, GATE_Z + 0.25, 3.7 / dw * dh, 0);
-    }
-    // 城門兩側：石座上的雕像
-    [-1, 1].forEach(function (s) {
-      box(env.scene, stoneMat, s * 6.3, 0.55, WALL_FACE + 1.0, 1.5, 1.1, 1.5);
-      place('statue', s * 6.3, 1.1, WALL_FACE + 1.0, 3.3, s * -0.3);
-    });
-    place('rocks', 14.0, 0, -22.6, 0.9, 2.1);
-    place('rocks', -14.3, 0, -8.0, 0.7, 0.6);
-    // 城門旁：寶箱與藥劑架（靠牆擺，不擋路）
-    place('chest', 10.2, 0, WALL_FACE + 0.75, 0.8, -0.25);
-    place('lantern', -10.4, 0, WALL_FACE + 0.6, 0.55, 0.4);
-    // 火盆：露台立柱、石墩頂、城門兩側
-    env.balconyFires.forEach(function (p) { place('firepit', p.x, p.y, p.z, 0.2 * env.balconyScale, 0); });
-    env.torches.forEach(function (p) { place('firepit', p.x, p.y, p.z, 0.36, 0); });
-    env.gateFires.forEach(function (p) { place('firepit', p.x, p.y, p.z, 0.5, 0); });
-  }
 
   /* ---------- 燈光 ---------- */
   function lights(scene) {
@@ -864,10 +702,10 @@ void main(){
     env.scene = court;
     ground(court);
     magicCircle(court);
-    walls(court);
+    SG.buildCastle(court, stone, fortDetail);
+    windows(court);
     backdrop(court);
     sky(court);
-    props();
     env.scene = scene;
     if (SG.perf.on) {
       // 不透明的東西由近到遠畫：怪物、建築先畫，地板、遠景、天空最後補上沒被擋住的地方

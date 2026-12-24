@@ -234,6 +234,30 @@
   perf.mergeStatic = function (root) {
     if (!on) return;
     root.updateMatrixWorld(true);
+    // 普通遊戲視角只畫前段索引。切換鏡頭或改變投影後立即恢復整段。
+    function limitHomeView(mesh, parts) {
+      if (!parts.some(p => p.home)) return;
+      const geo = mesh.geometry, src = geo.index.array;
+      const first = [], rest = [];
+      let i = 0;
+      for (const p of parts) {
+        const n = p.geo.index ? p.geo.index.count : p.geo.attributes.position.count;
+        for (let j = 0; j < n; j += 3, i += 3) {
+          const batch = !p.home || p.home[j / 3] ? first : rest;
+          batch.push(src[i], src[i+1], src[i+2]);
+        }
+      }
+      if (!rest.length || i !== src.length) return;
+      src.set(first); src.set(rest, first.length);
+      const n = first.length;
+      mesh.onBeforeRender = function (renderer, scene, camera) {
+        const a = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
+        const home = camera.isPerspectiveCamera && !p[8] && !p[9] && p[0] > 1.53 && p[5] > 2.73 &&
+          Math.abs(a[12]) < .52 && Math.abs(a[13]-6.9) < .5 && Math.abs(a[14]-15.8) < .001 &&
+          a[0] > .999 && a[10] > .974 && Math.abs(a[9]-.201) < .025 && Math.abs(a[8]) < .025;
+        geo.setDrawRange(0, home ? n : Infinity);
+      };
+    }
     const inv = root.matrixWorld.clone().invert(), list = [];
     root.traverse(m => {
       if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.visible || Array.isArray(m.material) || m.children.length) return;
@@ -244,17 +268,54 @@
     const still = p => plain(p.mat) && p.mesh.castShadow && !p.mesh.customDepthMaterial && !p.mat.userData.moves;
     group(list.filter(still), p => p.mat.side === T.DoubleSide ? 1 : 0).forEach(g => {
       if (g.length < 2) return;
-      const m = new T.Mesh(join(g, ['position']), shadowMats[g[0].mat.side === T.DoubleSide ? 1 : 0]);
+      // 古堡每面四位元遮罩，1 代表色彩與深度，2 代表月光投影，4 代表常用視角。
+      // 空遮罩的場景維持共用同一份幾何，舊 GLB 也可直接載入。
+      const full = join(g, ['position']);
+      let shadow = full;
+      if (g.some(p => p.geo.userData.moonkeepPasses)) {
+        const index = full.index.array, lit = [], cast = [];
+        let off = 0;
+        for (const p of g) {
+          const src = p.geo, mask = src.userData.moonkeepPasses;
+          const n = src.index ? src.index.count : src.attributes.position.count;
+          const bits = mask && src.index ? atob(mask) : '';
+          const local = [];
+          if (bits) p.home = [];
+          for (let j = 0; j < n; j += 3) {
+            const face = j / 3, k = off + j;
+            const flags = bits.length === Math.ceil(n / 6) ? (bits.charCodeAt(face >> 1) >> (4 * (face & 1))) & 15 : 7;
+            if (flags & 2) cast.push(index[k], index[k+1], index[k+2]);
+            if (flags & 1) {
+              lit.push(index[k], index[k+1], index[k+2]);
+              if (bits) p.home.push(flags & 4);
+              if (bits) local.push(src.index.getX(j), src.index.getX(j+1), src.index.getX(j+2));
+            }
+          }
+          if (bits && local.length !== n) {
+            const geo = new T.BufferGeometry();
+            for (const name in src.attributes) geo.setAttribute(name, src.attributes[name]);
+            geo.setIndex(local);
+            p.mesh.geometry = p.geo = geo;
+          }
+          off += n;
+        }
+        shadow = new T.BufferGeometry();
+        shadow.setAttribute('position', full.attributes.position);
+        shadow.setIndex(cast);
+        full.setIndex(lit);
+      }
+      const m = new T.Mesh(shadow, shadowMats[g[0].mat.side === T.DoubleSide ? 1 : 0]);
       m.name = 'StaticShadow'; m.castShadow = true; m.customDepthMaterial = staticDepth[g[0].mat.side === T.DoubleSide ? 1 : 0];
       g.forEach(p => { p.mesh.castShadow = false; });
       root.add(m);
-      const d = new T.Mesh(m.geometry, depthMats[g[0].mat.side === T.DoubleSide ? 1 : 0]);
+      const d = new T.Mesh(full, depthMats[g[0].mat.side === T.DoubleSide ? 1 : 0]);
       d.name = 'StaticDepth'; d.renderOrder = -1;             // 在怪物（-2）之後、場景（0）之前
-      if (!SG.gfx.mobile) root.add(d);                        // 手機的顯示卡本來就會先找出誰在最前面，多畫這一遍只是浪費
+      if (!SG.gfx.mobile) { limitHomeView(d, g); root.add(d); }                        // 手機的顯示卡本來就會先找出誰在最前面，多畫這一遍只是浪費
     });
     group(list, p => [p.mat.uuid, attrs(p.geo), p.mesh.castShadow, p.mesh.receiveShadow, p.mesh.renderOrder, p.mesh.layers.mask, p.mesh.frustumCulled].join('|')).forEach(g => {
       if (g.length < 2) return;
       const f = g[0].mesh, m = new T.Mesh(join(g, attrs(f.geometry)), f.material);
+      limitHomeView(m, g);
       m.name = f.name; m.castShadow = f.castShadow; m.receiveShadow = f.receiveShadow;
       m.renderOrder = f.renderOrder; m.layers.mask = f.layers.mask; m.frustumCulled = f.frustumCulled;
       g.forEach(p => p.mesh.removeFromParent());

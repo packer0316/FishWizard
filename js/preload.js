@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_fort.js', 5755680], ['assets/pack_models.js', 3748024], ['assets/pack_tex.js', 2887052], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 604998], ['assets/pack_sculpt.js', 7378444]];
+  var FILES = [['assets/pack_chest.js', 745981], ['assets/pack_tex.js', 2887052], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 604998], ['assets/pack_sculpt.js', 7378444]];
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
@@ -54,6 +54,7 @@
 
   /* ---------- 下載資源包 ---------- */
   var models = [
+    { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v1.glb', size: 10450184, loaded: 0 },
     { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v1.glb', size: 1743056, loaded: 0 },
     { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v1.glb', size: 1503160, loaded: 0 },
     { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v1.glb', size: 1742780, loaded: 0 },
