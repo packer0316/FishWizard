@@ -29,7 +29,7 @@
     dragon: { yaw: 0.5, pitch: 0.06, zoom: 1.9, ox: -0.38, oy: 0.2, ph: 0.8, t: 0.6 },
     gargoyle: { yaw: 0.45, pitch: 0.08, zoom: 1.15, ph: 0.7, t: 0.5, exp: 0.68 },
     chest: { yaw: 0.45, pitch: 0.14, zoom: 1.2, act: 0.3, ph: 0.7, t: 0.5 },           // 張嘴的那一刻：一眼看出不是普通的箱子
-    cockatrice: { yaw: 0.55, pitch: 0.08, zoom: 1.08, ox: -0.08, ph: 0.7, t: 0.5 },
+    cockatrice: { yaw: .64, pitch: .08, zoom: 2.78, ox: -.76, oy: .49, ph: .7, t: .5, exp: 1.04 },
     werewolf: { yaw: 0.33, pitch: 0.055, zoom: 2.44, ox: -0.131, oy: 0.61, ph: 0.7, t: 0.5, exp: 1.14 },   // 保留雙耳，縮成鎖定圖示時也看得見雙眼和獠牙
     miser: { yaw: 0.33, pitch: 0.05, zoom: 2.35, ox: -0.32, oy: 0.19, ph: 0.7, t: 0.5 },  // V6 臉部置中，兩側保留手銬與杖頭
     hydra: { yaw: 0.40, pitch: 0.06, zoom: 1.12, ox: -0.05, oy: 0.03, ph: 0.7, t: 0.5 }

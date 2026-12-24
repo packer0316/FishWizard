@@ -28,7 +28,8 @@ const GAME_FILES = [
   /^\/assets\/models\/snowling\/Snowling_v1\.glb$/,
   /^\/assets\/models\/pumpkin\/Pumpkin_v[12]\.glb$/,
   /^\/assets\/models\/wizard\/PlayerWizard_v5\.glb$/,
-  /^\/assets\/models\/brownie\/Brownie_v1\.glb$/
+  /^\/assets\/models\/brownie\/Brownie_v1\.glb$/,
+  /^\/assets\/models\/cockatrice\/Cockatrice_v1\.glb$/
 ];
 
 // 只允許遊戲頁面和執行時資源。先驗證原始路徑，避免 URL 正規化吃掉 ../。
