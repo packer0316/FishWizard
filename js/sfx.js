@@ -66,6 +66,7 @@
   cue('die.wraith', { v: -7, b: 'voice', max: 2, pv: 1 });
   cue('die.chest', { v: -7, b: 'voice', max: 2, pv: 0.5 });
   cue('die.cockatrice', { v: -7, b: 'voice', max: 2, pv: 0.5 });
+  cue('die.dryad', { a: 'die.treant', v: -6, b: 'voice', max: 2, pv: 0.5 });
   cue('die.treant', { v: -6, b: 'voice', max: 2, pv: 0.5 });
   cue('die.werewolf', { v: -6, b: 'voice', max: 2, pv: 0.5 });
   cue('die.giant', { v: -5, b: 'voice', max: 2, pv: 0.5 });
@@ -388,7 +389,7 @@
   var FALL = { owl: ['fall.light', 0.78], brownie: ['fall.light', 0.85], gargoyle: ['stone.crash', 0.7], chest: ['fall.heavy', 0.35],
     snowling: ['fall.light', 0.5],
     pumpkin: ['fall.light', 0.38],
-    cockatrice: ['fall.heavy', 0.55], treant: ['fall.huge', 0.79], werewolf: ['fall.heavy', 0.92], giant: ['fall.huge', 0.9],
+    cockatrice: ['fall.heavy', 0.55], treant: ['fall.huge', 0.79], dryad: ['fall.huge', 1 / 2.4], werewolf: ['fall.heavy', 0.92], giant: ['fall.huge', 0.9],
     dragon: ['fall.huge', 0.6], hydra: ['fall.huge', 0.5], miser: ['fall.heavy', 0.72] };
   /* 擊殺：魔法爆散（依體型）＋ 這種怪物的叫聲 ＋ 晚一點倒地（game.js 的 kill 設好 dieDur 之後呼叫） */
   X.kill = function (m) {
@@ -454,6 +455,7 @@
   var ACT = {                                  // [動作進度 actT 到哪裡, 事件]
     brownie: [[0.04, 'act.brownie']], wraith: [[0.2, 'act.wraith']],
     chest: [[0.02, 'act.chest.open'], [0.6, 'act.chest.chomp']], cockatrice: [[0.38, 'act.cockatrice']],
+    dryad: [[0.16, 'riser'], [0.6, 'root.pop']],
     treant: [[0.03, 'act.treant'], [0.6, 'act.treant.slam']], werewolf: [[0.3, 'act.werewolf']],
     dragon: [[0.02, 'act.dragon']], hydra: [[0.3, 'act.hydra']],
     miser: [[0.28, 'act.miser'], [0.57, 'act.miser.shake']]   // 錢袋往上一顛、接著左右晃（creatures/miser.js 的特殊動作）

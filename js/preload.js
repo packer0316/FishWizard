@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 745981], ['assets/pack_tex.js', 2887052], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 606630], ['assets/pack_sculpt.js', 6703569]];
+  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 745981], ['assets/pack_tex.js', 2887052], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 638968], ['assets/pack_sculpt.js', 6703569]];
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
@@ -62,6 +62,7 @@
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v11.glb', size: 11290140, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v2.glb', size: 4697708, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v2.glb', size: 2368776, loaded: 0 },
+    { key: 'dryad', name: '樹精', path: 'assets/models/dryad/Treant_v3.glb', size: 9672688, loaded: 0 },
     { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v2.glb', size: 1300200, loaded: 0 },
     { key: 'werewolf', name: '月夜狼人', path: 'assets/models/werewolf/Werewolf_v1.glb', size: 1409976, loaded: 0 },
     { key: 'snowling', name: '小雪怪', path: 'assets/models/snowling/Snowling_v1.glb', size: 705736, loaded: 0 },

@@ -4,7 +4,7 @@
  *   所以不管波及幾隻，總派彩都是 押注 × T，期望報酬不變。
  *
  *   黑袍幽魂「靈魂鎖鏈」：鎖鏈一拍一條、一隻跳一隻地鎖住附近的怪物，鍊環往提燈捲（收鍊），收到底的那一刻全部炸開
- *   古樹人  「根脈纏繞」：俯身攤掌貼地，發光的魔藤貼著地面竄向大半個中庭，纏住（或從空中扯下）附近的怪物、吸乾牠們；
+ *   古樹人與樹精「根脈纏繞」：古樹人俯身觸地，樹精伸手施法。發光的魔藤貼著地面竄向大半個中庭，纏住（或從空中扯下）附近的怪物、吸乾牠們；
  *                         其中三隻（兩大一小）被高藤由下往上貫穿、舉到半空（背朝下掛在藤上，一陣一陣地噴血）。
  *                         被貫穿的大傢伙如果總倍率付不起牠自己的倍率，就只從 T 裡分一小份（不另外飄贏分），總派彩還是 押注 × T
  *   山丘巨人「巨石骰寶」：砸地震出兩顆石骰（點數）與一顆古銅倍數骰，點數合計 × 倍數 = 總倍率；最後砸碎骰子，把震暈的怪物掀飛
@@ -37,6 +37,7 @@
     miser: [20, 25, 30, 40, 50, 60, 80, 100, 120, 150],
     hydra: [100, 120, 150, 200, 250, 300, 400, 500, 600]
   };
+  TABLE.dryad = TABLE.treant;
   var DIST = {};
   function dist(key) {
     if (DIST[key]) return DIST[key];
@@ -684,7 +685,7 @@ if (vBle.g + vBle.b > 0.0) {
   var IMP_H = [2.9, 2.3, 3.4],     // 被舉到多高（身體中心離地幾公尺），三隻錯開
     IMP_RISE = 0.26,               // 高藤幾秒竄到頂（要快：是「刺」不是「長」）
     IMP_HOLD = 1.6;                // 貫穿之後掛多久才被吸乾（這段時間傷口一陣一陣地噴血）
-  SHOWS.treant = {
+  SHOWS.dryad = SHOWS.treant = {
     title: '根脈纏繞', grade: [0.6, 1.18, 0.58, 0.5], camK: 0.5,
     start: function (sh) {
       var m = sh.m, G = SG.game, d = sh.data, minSelf = Math.round(m.def.odds * 0.4), i;
@@ -736,17 +737,17 @@ if (vBle.g + vBle.b > 0.0) {
       pose(m, sh.t < tSlam ? sh.t / tSlam * hitK : Math.min(hitK + 0.06, hitK + (sh.t - tSlam) * 0.3));
       if (!d.slam && sh.t >= tSlam) {
         d.slam = true;
-        anchor(m, 'handL', V1); anchor(m, 'handR', V2);
-        var sx = (V1.x + V2.x) / 2, sz = (V1.z + V2.z) / 2, W = SG.CFG.world;
+        // 古樹人從雙掌間發藤，樹精的雙手在半空，以獨立地面掛點定位。只在發力時取一次。
+        var origin = C.rootOrigin(m.inst, true, V1), sx = origin.x, sz = origin.z, W = SG.CFG.world;
         d.o = new THREE.Vector3(sx, 0.14, sz);
         fx.shock(sx, sz, 15, vine(0.9));
         fx.glow(sx, 0.8, sz, 1.5, 7.5, 0.45, vine(1.5));
-        // 從雙掌間向外漫開的綠光
+        // 從發藤點向外漫開的綠光
         fx.emit(sx, 0.07, sz, 0, 0, 0, 2.8, 5, 32, VINE[0] * 0.07, VINE[1] * 0.07, VINE[2] * 0.07, fx.S.GLOW, 0, 0, 0, 0, true, 0, 0, 0.12, 1.2);
         G.shake = Math.max(G.shake, 1.3);
         sfx.play('slam', { x: sx, y: 0, z: sz }); sfx.play('boom', { x: sx, y: 0, z: sz, gain: 0.7 }); sfx.duck(-6, 1.5);
         S.flash(0.35, 1.0, 0.3, 0.22);
-        growRoots(sx, sz, 1.05 * m.size, 5, 2.3);            // 手邊的一小圈（太大會把古樹人自己擋住）
+        growRoots(sx, sz, 1.05 * m.size, 5, 2.3);            // 地面起點的小圈，避免遮住施法者
         sfx.play('rumble', { x: sx, y: 0, z: sz });
         // 荊棘一圈圈往外竄，蓋住大半個中庭（不要長到露台上或牆裡）。每三根有一根是高藤：又高又長、歪歪斜斜地刺向半空
         BRAMBLE.forEach(function (q) {

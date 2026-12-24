@@ -27,6 +27,7 @@ const SHOTS = [
   { key: 'giant', T: 60, extra: ['book', 'fairy', 'brownie', 'owl', 'book', 'fairy'], z: -8, t: 4.2, crop: [40, 20, 1200, 675], seed: 31 },
   { key: 'werewolf', T: 60, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -8, t: 2.783, crop: [298, 174, 560, 315], seed: 31 },   // 追上下一隻獵物前，側面保留尾巴與冷光殘影
   { key: 'treant', T: 40, extra: ['werewolf', 'cockatrice', 'brownie', 'book', 'owl', 'gargoyle'], z: -8.5, t: 2.25, crop: [320, 184, 640, 360], seed: 31 },
+  { key: 'dryad', T: 40, extra: ['book', 'book', 'fairy', 'cockatrice', 'owl'], z: -6, yaw: -0.55, t: 1.57, crop: [398, 205, 496, 279], seed: 20, warmup: 7 },   // 站姿施法，讓兩側的魔藤襯出前伸的手
   { key: 'cockatrice', T: 40, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -5.6, t: 1.45, crop: [264, 185, 768, 432], seed: 31, warmup: 4 },
   { key: 'chest', T: 50, extra: [], z: -7, t: 4, crop: [0, 0, 1280, 720] },
   { key: 'wraith', T: 40, extra: ['book', 'fairy', 'owl', 'brownie', 'book', 'fairy'], z: -8, t: 2.9, crop: [90, 120, 1100, 619] }
@@ -77,6 +78,9 @@ async function capture(baseUrl, job, times, out) {
       var P = [[0.3, -5.5], [0.7, -5], [0.42, -3.2], [0.62, -8.5], [0.25, -9], [0.78, -9.5]];
       ${JSON.stringify(job.extra)}.forEach(function (k, j) { G.spawn(SG.TYPE_BY_KEY[k], { u: P[j % 6][0], z0: P[j % 6][1], z1: P[j % 6][1], dir: j % 2 ? 1 : -1 }); });
       for (i = 0; i < 30; i++) __step();
+      // 有指定取景角度的角色，先停下再轉向（弧度），避免移動時自動轉回側面。
+      var yaw = ${job.yaw ?? 'null'};
+      if (yaw !== null) { m.moveK = 0; m.yaw = yaw; }
       SG.shows.trigger(m, 100, ${job.T});
       window.__sh = SG.shows.list[SG.shows.list.length - 1]; window.__n = 0;
     })()`);

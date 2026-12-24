@@ -25,6 +25,7 @@
     pumpkin: { yaw: .18, pitch: .08, zoom: 1.05, ph: 0, t: 0, exp: 1.05 },
     wraith: { yaw: 0.40, pitch: 0.06, zoom: 1.25, oy: 0.10, ph: 0.5, t: 1.1 },
     treant: { yaw: 0.45, pitch: 0.06, zoom: 1.35, oy: 0.14, ph: 0.7, t: 0.6 },   // 大型的只拍上半身，臉才看得清楚
+    dryad: { yaw: .23, pitch: .08, zoom: 2.48, ox: -.10, oy: .68, ph: .7, t: .6, exp: 1.07 },
     giant: { yaw: 0.45, pitch: 0.04, zoom: 1.6, oy: 0.20, ph: 0.7, t: 0.6 },
     dragon: { yaw: 0.5, pitch: 0.06, zoom: 1.9, ox: -0.38, oy: 0.2, ph: 0.8, t: 0.6 },
     gargoyle: { yaw: 0.45, pitch: 0.08, zoom: 1.15, ph: 0.7, t: 0.5, exp: 0.68 },

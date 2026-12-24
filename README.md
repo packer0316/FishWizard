@@ -10,11 +10,13 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十五個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v1.glb`、`assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/worlds/AstrolabeHall_v1.glb`、`assets/worlds/Veilmoor_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v2.glb`、`assets/models/wizard/PlayerWizard_v5.glb`、`assets/models/brownie/Brownie_v1.glb`、`assets/models/cockatrice/Cockatrice_v1.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十六個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v1.glb`、`assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/worlds/AstrolabeHall_v1.glb`、`assets/worlds/Veilmoor_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/dryad/Treant_v3.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v2.glb`、`assets/models/wizard/PlayerWizard_v5.glb`、`assets/models/brownie/Brownie_v1.glb`、`assets/models/cockatrice/Cockatrice_v1.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
 要看古樹人 V2，請加上 `?demo=treant` 觸發根脈纏繞，或加上 `?only=treant` 觀察行走和一般砸地動作。
+
+另有獨立角色「樹精」。用 `?demo=dryad` 看站姿念力版的根脈纏繞，`?only=dryad` 看樹根蠕行，或用 `?showcase=dryad&act=1` 近看施法。古樹人和樹精各佔一個一般出場名額，兩者分開召喚與鎖定。
 石像鬼 V2 已預設啟用。加上 `?showcase=gargoyle&yaw=1.07&sway=0` 可近看雙翼與眼睛，或加上 `?only=gargoyle` 測試飛行、受擊及墜地。
 布朗尼家精 V1 可用 `?showcase=brownie&act=1&sway=0` 檢視舉燈，或用 `?only=brownie` 檢視碎步與多隻同場的燈光。
 
@@ -101,7 +103,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。遊戲畫面上不顯示積分。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
-- **上傳包**需保留 `assets/worlds/Moonkeep_v1.glb`、`assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/worlds/AstrolabeHall_v1.glb`、`assets/worlds/Veilmoor_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v2.glb`、`assets/models/wizard/PlayerWizard_v5.glb`、`assets/models/brownie/Brownie_v1.glb` 和 `assets/models/cockatrice/Cockatrice_v1.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/worlds/Moonkeep_v1.glb`、`assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/worlds/AstrolabeHall_v1.glb`、`assets/worlds/Veilmoor_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/dryad/Treant_v3.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v2.glb`、`assets/models/wizard/PlayerWizard_v5.glb`、`assets/models/brownie/Brownie_v1.glb` 和 `assets/models/cockatrice/Cockatrice_v1.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。
 - **更新平台上的版本**：點兩下「上傳平台.bat」。選版本（目前的資料夾或 main）→ 打包試開 → 確認 → 輸入平台密碼 → 上傳並核對線上版本。平台不用審核，傳完立刻上線。
   密碼不會寫進專案；選擇記住的話由 Windows 加密存在 `%LOCALAPPDATA%\ChineseFish`，執行 `上傳平台.bat --forget` 清除。平台一個帳號只能登入一處，上傳後瀏覽器要重新登入。
@@ -124,6 +126,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 | 貪婪寶箱 | 平均 ×15 | 長了腳與利齒的寶箱。擊殺觸發「貪婪開箱」：鏡頭推到箱子正前方後定住，箱子集氣（抖動、光往縫裡吸）→ 噴出光柱，金幣、寶石、金屑狂噴一地，一輪比一輪憋得久、噴得兇，共 3～7 輪；最後一輪集氣接不上、噴光失敗冒煙收場。鏡頭回到平常視角後跳出總結面板滾分。表演與滾分期間暫停玩家施法 |
 | 雞蛇 | 平均 ×20 | 雞首蛇尾（歐洲中世紀傳說）。擊殺觸發「石化凝視」：全場怪物變成石像、定住數秒 |
 | 古樹人 | 平均 ×25 | 擊殺觸發「根脈纏繞」 |
+| 樹精 | 平均 ×25 | 站姿伸手施法，擊殺觸發「根脈纏繞」 |
 | 月夜狼人 | 平均 ×30 | 擊殺觸發「月下狂獵」：長嚎之後一隻接一隻撲殺 |
 | 山丘巨人 | 平均 ×40 | 擊殺觸發「巨石骰寶」：砸出兩顆點數骰與一顆倍數骰，點數合計 × 倍數 = 總倍率；全程電影運鏡，期間暫停玩家施法 |
 | 鐵鍊守財奴 | 平均 ×60 | 駝背的老守財奴，揹著比自己還大的錢袋、手銬拖著鐵鍊。擊殺觸發「斷頭抽牌」：錢袋裡藏著五張牌，抽到數字牌拿走獎金的倍數，抽到鬼牌斷頭刀落下 |
@@ -173,6 +176,7 @@ assets/pack_veilmoor.js  墓園天空、月面、遠山、地表與風場貼圖
 assets/models/miser/Miser_v11.glb  鐵鍊守財奴 V11 模型、骨架、動畫與 PBR 貼圖
 assets/models/wraith/Wraith_v2.glb  黑袍幽魂 V2 模型、骨架、動畫與 PBR 貼圖
 assets/models/treant/Treant_v2.glb  古樹人 V2 模型、骨架、動畫與 PBR 貼圖
+assets/models/dryad/Treant_v3.glb   樹精 V3 模型、骨架、動畫與 PBR 貼圖
 assets/models/gargoyle/Gargoyle_v2.glb  石像鬼 V2 模型、骨架、動畫與 PBR 貼圖
 assets/models/werewolf/Werewolf_v1.glb  月夜狼人 V1 模型、骨架、動畫與 PBR 貼圖
 assets/models/snowling/Snowling_v1.glb  小雪怪 V1 模型、骨架、動畫與 PBR 貼圖
@@ -289,6 +293,8 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   [wraith.js](js/creatures/wraith.js) 為每隻幽魂建立獨立骨架和動畫播放器。靈魂鎖鏈從提燈掛點出發，依 [shows.js](js/shows.js) 的出鏈、收鏈和引爆時間播放動作。
 - **古樹人 V2** 使用獨立的 [Treant_v2.glb](assets/models/treant/Treant_v2.glb)。檔內有 14,662 個三角面、59 根骨骼、10 段動畫、8 組材質與 4 張貼圖。眼部由 `Watchfire` 材質直接發光，沒有眼球或瞳孔。
   [treant.js](js/creatures/treant.js) 用第 04 段播放巡場砸地。擊殺時切到第 05 段，在 0.95 秒張開雙掌貼地，接第 06 段持續施法。[shows.js](js/shows.js) 從兩掌中心放出魔藤，處理牽引與派彩。
+- **樹精** 使用 [Treant_v3.glb](assets/models/dryad/Treant_v3.glb)，含 14,978 個三角面、107 個骨架節點、10 段動畫與 3 張 2K 貼圖。02 由十條根交替蠕行，04 與 05 站直、右手前伸半握，雙手分指施力。眼睛與笑口分開發光。
+  樹精和古樹人共用「根脈纏繞」的倍率表與演出。樹精在巡場 1.32 秒取 `groundCast`、擊殺 0.95 秒取 `groundShow` 的地面座標，手掌位置獨立。吸收完成才從 06 轉入 09 或 10 倒地。
 - **石像鬼 V2** 使用 [Gargoyle_v2.glb](assets/models/gargoyle/Gargoyle_v2.glb)，內含 11,046 個三角面、31 根骨骼、6 段動畫與 4 張 2K 貼圖。
   [gargoyle.js](js/creatures/gargoyle.js) 混合振翼、滑翔、咆哮、受擊與墜地動作。遊戲依鏡頭位置即時計算回首角度，預錄的 03_Gaze 留給模型檢視器。
   [gargoyle_light.js](js/gargoyle_light.js) 讓翼膜裂紋以 3.2 秒為週期明暗交替，每隻各有相位。雙眼維持藍光，與裂紋一起在墜地時熄滅。
