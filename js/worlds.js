@@ -1,7 +1,7 @@
-/* 古堡 → 老城廣場 → 月桂祭壇 → 星盤宴會廳。獨立環境群組共用原有的對戰場地、角色和鏡頭。 */
+/* 古堡 → 老城廣場 → 月桂祭壇 → 星盤宴會廳 → 紫霧墓園。獨立環境群組共用原有的對戰場地、角色和鏡頭。 */
 (function () {
   'use strict';
-  const SG = window.SG, T = THREE, keys = ['castle', 'square', 'shrine', 'hall'];
+  const SG = window.SG, T = THREE, keys = ['castle', 'square', 'shrine', 'hall', 'veilmoor'];
   const cycle = SG.qs.has('cycle') ? Number(SG.qs.get('cycle')) : 180;
   const period = cycle === 0 ? Infinity : (Number.isFinite(cycle) && cycle >= 6 ? cycle : 180);
   const worlds = SG.worlds = {current: 'castle', pending: null, elapsed: 0, period: period};
@@ -296,6 +296,7 @@
     const e=SG.env;
     e.moon.shadow.needsUpdate=true;
     if (worlds.current==='hall') SG.hall.light(e,scene,originals.map);
+    else if (worlds.current==='veilmoor') SG.veilmoor.light(e,scene,originals.map);
     else outdoorLight(e,i===0,i===2);
     e.flames.n=0;e.flames.geo.instanceCount=0;
     if(worlds.onChange)worlds.onChange();
@@ -326,6 +327,7 @@
   }
   worlds.fire=function(t) {
     if (worlds.current==='hall') return SG.hall.fire(t);
+    if (worlds.current==='veilmoor') return SG.veilmoor.update(t);
     if(index!==2)return;
     for (const side of [-1,1]) {
       SG.env.flame(side*18.5,6.60,-19,1.11,1.06,side*1.33,.76);
@@ -350,7 +352,7 @@
       fill:e.fill.color.clone(),front:e.fill.intensity,map:s.environment,bg:s.background.clone(),
       torches:e.torchLights.map(o=>o.L.position.clone()),fog:s.fog.color.clone(),density:s.fog.density};
     daylight=makeSkyLight(renderer);
-    roots=[court,makeWorld('square',stone),makeWorld('shrine',stone),SG.hall.build(scene)];
+    roots=[court,makeWorld('square',stone),makeWorld('shrine',stone),SG.hall.build(scene),SG.veilmoor.build(scene)];
     select(Math.max(0,keys.indexOf(SG.qs.get('world'))));
   };
   /* 開發面板：直接切到指定的場景（一樣走黑洞，之後的輪替重新計時）。演出中先記著，等鏡頭交還才切；
