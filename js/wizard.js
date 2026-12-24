@@ -8,7 +8,7 @@
 
   var W = SG.wizard = { tip: new THREE.Vector3(0, 1.5, CFG.wizard.z), castTier: 0, castSpread: false, yaw: 0, glow: 0, heat: 0, swing: -1, ready: false };
   var SCALE = 1.94;   // V5 高一個模型單位，對應露台上原巫師的身高
-  var inst, idle, tracks, aimSet = false;
+  var inst, idle, tracks, aimSet = false, stride = 0;
   var PANEL = [['Back', 0, 1], ['Right', 1, 0], ['Front', 0, -1], ['Left', -1, 0]];
   var V = new THREE.Vector3(), D = new THREE.Vector3(), AIM = new THREE.Vector3(), REST_DIR = new THREE.Vector3();
   var Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), axis = new THREE.Vector3();
@@ -201,6 +201,10 @@
     punch = SG.clamp(punch, -0.3, 0.3);
 
     idlePose(t);
+    // 換座位：側身滑過去，身體往移動的方向傾、腳步輕輕起伏（腳在畫面外）
+    var side = dt > 0 ? (CFG.wizard.x - W.group.position.x) / dt : 0;
+    W.group.position.x = CFG.wizard.x;
+    stride = kit.damp(stride, SG.clamp(side / 6, -1, 1), 14, dt || 1);
     var aim = G ? G.aim : V.set(0, 1, -6);
     var dx = aim.x - W.group.position.x, dz = aim.z - W.group.position.z;
     var want = SG.clamp(Math.atan2(-dx, -dz), -CFG.wizard.yawMax, CFG.wizard.yawMax);
@@ -212,10 +216,11 @@
     B.pelvis.position.x -= 0.003*ax;
     B.pelvis.position.y -= 0.033*Math.max(punch, 0) + 0.006*heat + 0.003*chK;
     B.pelvis.position.z += -0.008*chK + 0.005*punch;
-    turn(B.pelvis, 0, -0.030*ax, 0.009*ax);
+    B.pelvis.position.y += 0.016*Math.abs(stride)*Math.sin(t*22);
+    turn(B.pelvis, 0, -0.030*ax, 0.009*ax + 0.10*stride);
     turn(B.spine, lean, 0.45*tw - 0.036*ax, 0.014*ax);
     turn(B.chest, bend, 0.55*tw - 0.090*ax, 0.026*ax);
-    fabric(B, dt, W.yaw - 0.126*ax, lean + bend, heat);
+    fabric(B, dt, W.yaw - 0.126*ax + 0.45*stride, lean + bend, heat);
 
     // 持杖側以當前肩關節為原點，先平滑追蹤世界座標，再轉回胸口的局部方向。
     var sh = B.shR;

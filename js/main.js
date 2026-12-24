@@ -71,6 +71,7 @@
     },
     toast: function (text) {
       toastEl.textContent = text; toastEl.classList.add('show');
+      toastEl.classList.toggle('low', !!(SG.shows && SG.shows.list.length));      // 表演中往下放，不跟表演的標題疊在一起
       SG.sfx.play('ui.notice');
       clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1800);
     },
@@ -90,7 +91,7 @@
       setTier(0, true);
     },
     pulse: function () { seatEl.classList.remove('pulse'); void seatEl.offsetWidth; seatEl.classList.add('pulse'); },
-    /* 金幣飛回的目標（邏輯像素）：座位面板上的金幣圖示 */
+    /* 金幣飛回的目標（邏輯像素）：座位面板上的金幣圖示。這是坐中間時的位置，換座位時 seats.js 會改 x */
     coinTarget: { x: 537, y: 691 }
   };
   /* 財產：位數多到放不下時縮小字，不會超出面板、也不會蓋到金幣圖示 */
@@ -141,6 +142,7 @@
   $('betPlus').addEventListener('click', function () { if (G()) G().setBet(1); });
   // 滑鼠點完不留鍵盤焦點：不然接著按住空白鍵施法，放開時會再按到一次 －／＋
   ['betMinus', 'betPlus'].forEach(function (id) { $(id).addEventListener('mousedown', function (e) { e.preventDefault(); }); });
+  SG.seats.init();                                     // 三個座位：點空位換過去（seats.js）
 
   /* ---------- 版面與解析度 ---------- */
   var cssScale = 1, fixedScale = parseFloat(qs.get('scale')) || 0;
@@ -290,6 +292,7 @@
     if (SG.game) SG.game.update(dt);
     if (SG.shows) SG.shows.update(dt);
     if (SG.game) SG.game.dropLock();      // 表演剛開始、禁止施法：這一幀就放掉鎖定目標（準星不留在畫面上）
+    SG.seats.update(dt);
     if (SG.wizard) SG.wizard.update(dt);
     SG.env.update(dt, time);
     if (SG.fx) SG.fx.update(dt);

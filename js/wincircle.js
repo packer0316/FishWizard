@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   var SG = window.SG;
-  var X0 = 640, Y0 = 472;                              // 第一格（前排中間）的圓心，1280x720 邏輯像素；整個圈在巫師頭上，不蓋住人
+  var Y0 = 472;                                        // 第一格（前排中間）圓心的高度，1280x720 邏輯像素；整個圈在巫師頭上，不蓋住人。左右跟著座位走（SG.seats.ring）
   var SLOT = [[0, 0], [-120, 30], [120, 30], [0, -90], [-120, -60], [120, -60]];
   var KEEP = 1.5, IN = 45, LOOP = 60, OUT = 20;        // KEEP 是秒；其他是動畫格數（每秒 60 格）
   var FACE = 38, PIC = 82, NUM_Y = 36, NUM_W = 114;    // 頭像裁切的半徑、頭像大小、數字的位置與最大寬度（一格寬 120）
@@ -72,7 +72,7 @@
   function drawRing(g, r) {
     var T = TIERS[r.tier], f = r.f, loop = f < IN ? 0 : (f - IN) % LOOP, s = SLOT[r.slot], im, i, k, a, w;
     g.save();
-    g.translate(X0 + s[0], Y0 + s[1]);
+    g.translate(SG.seats.ring + s[0], Y0 + s[1]);
     if (r.out >= 0) g.scale(at(OUT_X, r.out), at(OUT_Y, r.out));
     // 背後的光：跳出來時爆一下，之後一明一暗（最高一級還會慢慢轉）
     im = light();

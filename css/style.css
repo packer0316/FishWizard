@@ -102,14 +102,18 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #betMinus:disabled { background-image: url(../assets/ui/bet_minus_off.png); cursor: default; }
 #betPlus:disabled { background-image: url(../assets/ui/bet_plus_off.png); cursor: default; }
 
-/* 左右兩個還沒有玩家的座位：「等待加入」，用透明度呼吸。
+/* 還沒有玩家的座位：「等待加入」，用透明度呼吸，點下去就換過去（js/seats.js；左右位置在 config.js 的 CFG.seats）。
    照 Zombie 的 SeatInfo（WaitNode、ShowWaitBreath）：本身半透明，1.2 秒淡到 150/255、再 1.2 秒淡回來；座位間距 320、大小 189×48，一樣放大 1.35 倍 */
 .seat-wait {
-  position: absolute; top: 646px; width: 255px; height: 65px; margin-left: -127.5px; pointer-events: none;
+  position: absolute; top: 646px; width: 255px; height: 65px; margin-left: -127.5px;
   background: url(../assets/ui/seat_wait.png) 50% 50% / 159px 39px no-repeat, url(../assets/ui/plate_pill.png) 0 0 / 100% 100% no-repeat;
   opacity: 0.5; will-change: opacity; animation: seatWait 1.2s linear infinite alternate;
 }
 @keyframes seatWait { from { opacity: 0.5; } to { opacity: 0.294; } }
+.seat-wait[hidden] { display: none; }
+@media (hover: hover) { .seat-wait:hover { animation: none; opacity: 0.85; } }
+.seat-wait.on { animation: none; opacity: 1; }
+.seat-wait:active { animation: none; opacity: 1; transform: scale(0.96); }
 
 /* ---------- 提示與大獎 ---------- */
 #toast {
@@ -120,6 +124,7 @@ body { display: flex; align-items: center; justify-content: center; font-family:
   transition: opacity 0.25s, transform 0.25s; white-space: nowrap; pointer-events: none;
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.low { top: 160px; }
 
 /* 大獎橫幅：五級 —— .t0 BIG / .t1 SUPER / .t2 MEGA / .t3 EPIC / .t4 LEGENDARY（級數、門檻、秒數在 main.js 的 WIN_TIERS）。
    金額往上滾，每跨過一級：標題換字換色、砸進來（.slam）、爆一圈光（.bw-burst.go）、噴金幣（overlay.js 的 coinBurst）。
