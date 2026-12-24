@@ -293,7 +293,7 @@
     return Array.from(S).filter(t => t.version > 0 && t.image);
   }
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  /* 所有東西（三個場景、每種怪物、每場表演的道具、換場的黑洞）全部現身，畫一幀 */
+  /* 所有東西（各個場景、每種怪物、每場表演的道具、換場的黑洞）全部現身，畫一幀 */
   function drawAll() {
     const scene = SG.gfx.scene, hidden = [], culled = [];
     scene.traverse(o => {

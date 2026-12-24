@@ -1,7 +1,7 @@
-/* 古堡 → 老城廣場 → 月桂祭壇。獨立環境群組共用原有的對戰場地、角色和鏡頭。 */
+/* 古堡 → 老城廣場 → 月桂祭壇 → 星盤宴會廳。獨立環境群組共用原有的對戰場地、角色和鏡頭。 */
 (function () {
   'use strict';
-  const SG = window.SG, T = THREE, keys = ['castle', 'square', 'shrine'];
+  const SG = window.SG, T = THREE, keys = ['castle', 'square', 'shrine', 'hall'];
   const cycle = SG.qs.has('cycle') ? Number(SG.qs.get('cycle')) : 180;
   const period = cycle === 0 ? Infinity : (Number.isFinite(cycle) && cycle >= 6 ? cycle : 180);
   const worlds = SG.worlds = {current: 'castle', pending: null, elapsed: 0, period: period};
@@ -290,12 +290,19 @@
   function select(i) {
     index=i;worlds.current=keys[i];
     roots.forEach((g,j)=>{g.visible=i===j;});
-    const e=SG.env, night=i===0, forest=i===2;
+    const e=SG.env;
+    e.moon.shadow.needsUpdate=true;
+    if (worlds.current==='hall') SG.hall.light(e,scene,originals.map);
+    else outdoorLight(e,i===0,i===2);
+    e.flames.n=0;e.flames.geo.instanceCount=0;
+    if(worlds.onChange)worlds.onChange();
+  }
+
+  function outdoorLight(e,night,forest) {
     const a=originals;
     e.moon.color.copy(night?a.sun:color(forest?0xffdda2:0xffefd0));
     e.moon.position.copy(night?a.pos:sunPosition(forest));
     e.moon.intensity=night?a.key:(forest?3.01:2.72);
-    e.moon.shadow.needsUpdate=true;
     e.hemi.color.copy(night?a.sky:color(forest?0xb8d5ec:0xb5d9ff));
     e.hemi.groundColor.copy(night?a.earth:color(forest?0xa38257:0xb79477));
     e.hemi.intensity=night?a.ambient:1.14;
@@ -313,10 +320,9 @@
     scene.fog.density=night?a.density:(forest ? .00485:.0029);
     scene.environment=night?a.map:daylight;
     scene.background.copy(night?a.bg:color(forest?0x9cc4e3:0x659ed4));
-    e.flames.n=0;e.flames.geo.instanceCount=0;
-    if(worlds.onChange)worlds.onChange();
   }
   worlds.fire=function(t) {
+    if (worlds.current==='hall') return SG.hall.fire(t);
     if(index!==2)return;
     for (const side of [-1,1]) {
       SG.env.flame(side*18.5,6.60,-19,1.11,1.06,side*1.33,.76);
@@ -341,7 +347,7 @@
       fill:e.fill.color.clone(),front:e.fill.intensity,map:s.environment,bg:s.background.clone(),
       torches:e.torchLights.map(o=>o.L.position.clone()),fog:s.fog.color.clone(),density:s.fog.density};
     daylight=makeSkyLight(renderer);
-    roots=[court,makeWorld('square',stone),makeWorld('shrine',stone)];
+    roots=[court,makeWorld('square',stone),makeWorld('shrine',stone),SG.hall.build(scene)];
     select(Math.max(0,keys.indexOf(SG.qs.get('world'))));
   };
   /* 開發面板：直接切到指定的場景（一樣走黑洞，之後的輪替重新計時）。演出中先記著，等鏡頭交還才切；
@@ -367,7 +373,7 @@
     const start=period-warp.SWAP;
     if(worlds.isLocked()) worlds.elapsed=Math.min(worlds.elapsed,start);
     else if(next>=0||worlds.elapsed>start) {
-      const to=next<0?(index+1)%3:next;
+      const to=next<0?(index+1)%keys.length:next;
       if(warp.advance(dt,keys[to])) {
         next=-1;worlds.pending=null;worlds.elapsed=0;
         select(to);

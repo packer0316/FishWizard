@@ -270,7 +270,7 @@
       if (SG.devPanel) SG.devPanel.init(hudEl);
       if (SG.sfx) SG.sfx.initHud(hudEl);
     }
-    setLoad(0.94, '準備三座場景…');
+    setLoad(0.94, '準備各個場景…');
     await wait(10);
     try { await SG.perf.warm(function (p) { setLoad(0.94 + p * 0.05); }); } catch (err) { console.warn('[warm]', err); }
     setLoad(1, '開始施法！');
