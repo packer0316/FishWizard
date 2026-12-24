@@ -6,6 +6,7 @@
   const period = cycle === 0 ? Infinity : (Number.isFinite(cycle) && cycle >= 6 ? cycle : 180);
   const worlds = SG.worlds = {current: 'castle', pending: null, elapsed: 0, period: period};
   const clock = {value: 0};
+  const pointK = {value: 1};   // 光點大小的倍率：gl_PointSize 是像素數，渲染解析度比 1080 低時（手機）要跟著縮小，不然會變成一顆顆大光球
   let scene, roots, originals, daylight, index = 0, next = -1;   // next：開發面板指定要去的場景，-1 = 沒有
   const color = c => new T.Color(c);
 
@@ -123,8 +124,8 @@
     for (let i=0;i<132;i++) seeds.push((i*.6191)%1,(i*.3017)%1,(i*.7623)%1);
     g.setAttribute('position',new T.Float32BufferAttribute(seeds,3));
     const m=new T.ShaderMaterial({
-      uniforms:{time:clock},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-      vertexShader:`uniform float time; varying float alpha;
+      uniforms:{time:clock,pointK},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+      vertexShader:`uniform float time, pointK; varying float alpha, core;
       void main(){
         float t = time*.54+position.y*28.;
         float a = position.x*6.283185+time*.11;
@@ -133,11 +134,13 @@
         vec3 p = vec3(cos(a)*r+.44*cos(t),.7+h*9.,-24.+sin(a)*r+.37*sin(t));
         alpha=sin(h*3.14159)*(.58+.37*cos(4.*t));
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-        gl_PointSize = clamp(380./max(1.,gl_Position.w),2.,28.);
+        float s = max(2.,clamp(380./max(1.,gl_Position.w),2.,28.)*pointK);
+        core = pointK<1. ? min(280.,2.47*s*s) : 280.;   // 亮核不能比一個像素還細
+        gl_PointSize = s;
       }`,
-      fragmentShader:`varying float alpha;void main(){
+      fragmentShader:`varying float alpha, core;void main(){
         float d=length(gl_PointCoord-.5);
-        gl_FragColor=vec4(vec3(2.9,1.53,.31),alpha*(.11*exp(-d*d*19.)+exp(-d*d*280.)));
+        gl_FragColor=vec4(vec3(2.9,1.53,.31),alpha*(.11*exp(-d*d*19.)+exp(-d*d*core)*(core/280.)));
       }`
     });
     const dust=new T.Points(g,m);dust.frustumCulled=false;dust.name='ShrineMotes';root.add(dust);
@@ -366,7 +369,7 @@
   /* 換場的畫面在 warp.js，這裡只推進它的時間軸，在虛空那一刻換掉場景。
    * 換場之前遇到表演：黑洞倒著收回去、空間彈回原狀，演完再重來；已經換過去的就讓它播完。 */
   worlds.update=function(dt,t){
-    clock.value=t;
+    clock.value=t;pointK.value=Math.min(1,((SG.gfx&&SG.gfx.h)||1080)/1080);
     const warp=SG.warp, done=warp.T>=warp.SWAP;
     worlds.elapsed=Math.min(period,worlds.elapsed+dt);
     if(done){warp.advance(dt*(next<0?1:1.7));return;}         // 已經在等下一個場景：收尾快一點

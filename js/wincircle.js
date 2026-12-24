@@ -42,12 +42,13 @@
     if (!im && url) { im = faces[key] = new Image(); im.src = url; }
     return im && im.complete && im.naturalWidth ? im : null;
   }
-  /* 背光：原圖外緣是純黃，疊在夜景上會偏綠，染成跟火光一樣的暖金（只做一次） */
+  /* 背光：原圖外緣是純黃，疊在夜景上會偏綠，染成跟火光一樣的暖金（只做一次）。
+   * 原圖是 256 色加抖色網點，手機上看得出一顆顆的；縮成一半再用，相鄰的網點就平均掉了 */
   function light() {
     var im = SG.uiImg('ring_light'), g;
     if (!warm && im.ok) {
-      warm = document.createElement('canvas'); warm.width = im.naturalWidth; warm.height = im.naturalHeight;
-      g = warm.getContext('2d'); g.drawImage(im, 0, 0);
+      warm = document.createElement('canvas'); warm.width = im.naturalWidth >> 1; warm.height = im.naturalHeight >> 1;
+      g = warm.getContext('2d'); g.drawImage(im, 0, 0, warm.width, warm.height);
       g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,130,40,0.5)'; g.fillRect(0, 0, warm.width, warm.height);
     }
     return warm;

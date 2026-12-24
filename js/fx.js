@@ -55,15 +55,17 @@
       transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,   // 平貼地面的那種是朝下的面
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { tNoise: { value: SG.assets.tex.noise }, uTime: { value: 0 } },
+      uniforms: { tNoise: { value: SG.assets.tex.noise }, uTime: { value: 0 }, uPx: { value: 0.001 }, uAA: { value: 0 } },
       vertexShader: `
+uniform float uPx;   // 一個像素在 1 公尺遠的地方有多寬
+uniform float uAA;   // 1 = 手機：解析度低又沒有多重取樣，比一個像素還細的粒子會變成一格一格的方塊，要畫寬一點、淡一點（總光量不變）；0 = 照原尺寸畫
 attribute vec4 iP;   // xyz, 大小
 attribute vec4 iC;   // rgb, 不透明度（0 = 加色）
 attribute vec4 iV;   // 速度 xyz, 拉長係數
 attribute vec4 iS;   // 形狀, 旋轉, 平貼地面, 年齡比例
-varying vec2 vUv; varying vec4 vC; varying vec3 vS;
+varying vec2 vUv; varying vec4 vC; varying vec4 vS;
 void main(){
-  vUv = uv; vC = iC; vS = vec3(iS.x, iS.y, iS.w);
+  vUv = uv; vC = iC; vS = vec4(iS.x, iS.y, iS.w, 0.0);
   if (iS.z > 0.5){
     float c = cos(iS.y), s = sin(iS.y);
     vec2 q = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * iP.w;
@@ -71,32 +73,42 @@ void main(){
   } else {
     vec4 mv = viewMatrix * vec4(iP.xyz, 1.0);
     vec3 vv = (viewMatrix * vec4(iV.xyz, 0.0)).xyz;
-    float L = length(vv.xy), sx = iP.w;
+    float L = length(vv.xy), sx = iP.w, sy = iP.w;
     vec2 ax;
     if (iV.w > 0.0 && L > 1e-4){ ax = vv.xy / L; sx += L * iV.w; }
     else ax = vec2(cos(iS.y), sin(iS.y));
     vec2 ay = vec2(-ax.y, ax.x);
-    mv.xy += ax * position.x * sx + ay * position.y * iP.w;
+    if (uAA > 0.5 && sy > 0.0){
+      float px = uPx * max(-mv.z, 0.05), wm = px * 2.5, w0 = sx * sy;      // 短邊至少 2.5 個像素
+      sx = max(sx, wm); sy = max(sy, wm);
+      float k = w0 / (sx * sy);
+      if (vC.a > 0.0) vC.a *= k; else vC.rgb *= k;
+      vS.w = px / sy;                                                      // 一個像素佔粒子多寬：細芯、星芒的線不能比它還細
+    }
+    mv.xy += ax * position.x * sx + ay * position.y * sy;
     gl_Position = projectionMatrix * mv;
   }
 }`,
       fragmentShader: `
 uniform sampler2D tNoise; uniform float uTime;
-varying vec2 vUv; varying vec4 vC; varying vec3 vS;
+varying vec2 vUv; varying vec4 vC; varying vec4 vS;
 void main(){
   vec2 q = vUv - 0.5;
   float r = length(q) * 2.0, sh = vS.x, a = 0.0;
+  float pg = 0.62 / max(vS.w * vS.w, 1e-6), pl = 1.4 / max(vS.w, 1e-6);     // 高斯亮核、星芒線條最多可以多銳利（電腦上 vS.w = 0，等於不限制）
   if (sh < 0.5){                                   // 光暈：高斯衰減 + 小小的亮核
-    a = max(exp(-r * r * 4.5) - 0.011, 0.0) + exp(-r * r * 42.0) * 0.7;
+    float gk = min(42.0, pg);
+    a = max(exp(-r * r * 4.5) - 0.011, 0.0) + exp(-r * r * gk) * 0.7 * (gk / 42.0);
   } else if (sh < 1.5){                            // 火花：沿長邊拉成一道流光
     float d = abs(q.y) * 2.0, e = abs(q.x) * 2.0;
     a = smoothstep(1.0, 0.0, d) * smoothstep(1.0, 0.15, e); a *= a * 1.6;
   } else if (sh < 2.5){                            // 光環
     a = smoothstep(0.13, 0.0, abs(r - 0.82)) + smoothstep(0.82, 0.2, r) * 0.08 * step(r, 0.82);
   } else if (sh < 3.5){                            // 四芒星
-    float cx = exp(-abs(q.y) * 42.0) * smoothstep(0.5, 0.0, abs(q.x));
-    float cy = exp(-abs(q.x) * 42.0) * smoothstep(0.5, 0.0, abs(q.y));
-    a = exp(-r * r * 20.0) + (cx + cy) * 0.9;
+    float sk = min(42.0, pl), ck = min(20.0, pg);
+    float cx = exp(-abs(q.y) * sk) * smoothstep(0.5, 0.0, abs(q.x));
+    float cy = exp(-abs(q.x) * sk) * smoothstep(0.5, 0.0, abs(q.y));
+    a = exp(-r * r * ck) * (ck / 20.0) + (cx + cy) * 0.9 * (sk / 42.0);
   } else if (sh < 4.5){                            // 煙塵：被雜訊啃過的軟圓
     float n = texture2D(tNoise, q * 0.42 + vec2(vS.y * 0.37, vS.y * 0.11)).r * 0.65 + texture2D(tNoise, q * 1.1 - vS.y * 0.2).g * 0.35;
     a = smoothstep(1.0, 0.25, r) * smoothstep(0.22, 0.72, n + (1.0 - r) * 0.42);
@@ -1212,7 +1224,8 @@ float spNoise(vec3 x) {
     if (!fx.ready) return;
     var G = SG.game, t = SG.time || 0, i;
     mat.uniforms.uTime.value = t; bMat.uniforms.uTime.value = t; oMat.uniforms.uTime.value = t; rMat.uniforms.uTime.value = t;
-    rMat.uniforms.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / ((SG.gfx && SG.gfx.h) || 720);
+    rMat.uniforms.uPx.value = mat.uniforms.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / ((SG.gfx && SG.gfx.h) || 720);
+    mat.uniforms.uAA.value = SG.gfx && SG.gfx.mobile ? 1 : 0;
     wN = 0; oN = 0; rv = 0; ri = 0;
     // 魔杖尖端：一點常亮的微光，施法時暴亮
     var Wz = SG.wizard;

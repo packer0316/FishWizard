@@ -26,6 +26,7 @@ void main(){
   vec3 K = tap(vec2(-2.0, 2.0)), L = tap(vec2(0.0, 2.0)), M = tap(vec2(2.0, 2.0));
   vec3 c = (A + B + C + D) * 0.125 + (E + G + K + M) * 0.03125 + (F + H + J + L) * 0.0625 + I * 0.125;
   if (uPrefilter > 0.5){
+    if (any(isnan(c))) c = vec3(0.0);                        // 只要有一個無效的像素，泛光就會把它擴散成一大塊方格
     c = min(c, vec3(60.0));                                  // 避免單一超亮像素閃爍
     float br = max(c.r, max(c.g, c.b));
     float rq = clamp(br - uThresh.y, 0.0, uThresh.z);
