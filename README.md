@@ -102,7 +102,12 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
 - **上傳包**需保留 `assets/worlds/Square_v1.glb`、`assets/worlds/Shrine_v1.glb`、`assets/models/miser/Miser_v11.glb`、`assets/models/wraith/Wraith_v2.glb`、`assets/models/treant/Treant_v2.glb`、`assets/models/gargoyle/Gargoyle_v2.glb`、`assets/models/werewolf/Werewolf_v1.glb`、`assets/models/snowling/Snowling_v1.glb`、`assets/models/pumpkin/Pumpkin_v2.glb`、`assets/models/wizard/PlayerWizard_v5.glb` 和 `assets/models/brownie/Brownie_v1.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
-  設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。更新版本時到平台的遊戲管理頁上傳 zip 即可。
+  設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。
+- **更新平台上的版本**：點兩下「上傳平台.bat」。選版本（目前的資料夾或 main）→ 打包試開 → 確認 → 輸入平台密碼 → 上傳並核對線上版本。平台不用審核，傳完立刻上線。
+  密碼不會寫進專案；選擇記住的話由 Windows 加密存在 `%LOCALAPPDATA%\ChineseFish`，執行 `上傳平台.bat --forget` 清除。平台一個帳號只能登入一處，上傳後瀏覽器要重新登入。
+- **要自己手動上傳時也一律先打包**：`node tools/pack_upload.js <輸出資料夾>`（後面加 commit 或 `main` 就打包那個版本），再上傳輸出資料夾的內容，不要直接傳專案資料夾。
+  它會挑出要上傳的檔案、把 GLB 壓縮（平台會自動壓 `.js`，但不壓 `.glb`；31.3 MB → 19.7 MB），然後實際開一次確認能玩、網格與頭像沒有過期。
+  壓縮後檔名與路徑不變，遊戲下載後由 [js/gunzip.js](js/gunzip.js) 自動解開；專案裡的 GLB 維持原檔。
 
 ## 生物與倍率
 
@@ -172,6 +177,7 @@ assets/models/wizard/PlayerWizard_v5.glb  玩家巫師 V5 模型、骨架、動�
 assets/models/brownie/Brownie_v1.glb  布朗尼家精 V1 模型、骨架、動畫與 PBR 貼圖
 js/gargoyle_light.js  石像鬼翼膜裂紋及雙眼的藍光控制
 assets/ui/          HUD 與自動面板的圖、點陣數字（由 tools/ui_sprites.js 產生）
+js/gunzip.js        解開壓縮過的 GLB（內建解壓；舊瀏覽器用自己寫的，`?gunzip=js` 可強制使用）
 js/preload.js       載入畫面（魔法陣、進度條）與資源包的背景下載：頁面一打開就顯示，下載進度是真實的
 js/config.js        全域設定、生物數值、相機
 js/assets.js        解析 GLB 與資料包內的貼圖和模型

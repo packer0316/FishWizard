@@ -32,12 +32,12 @@ const GAME_FILES = [
 ];
 
 // 只允許遊戲頁面和執行時資源。先驗證原始路徑，避免 URL 正規化吃掉 ../。
-function publicPath(url) {
+function publicPath(url, root) {
   let name;
   try { name = decodeURIComponent(url.split('?')[0]); } catch { return null; }
   if (name === '/') name = '/index.html';
   if (!GAME_FILES.some(rule => rule.test(name))) return null;
-  return path.join(ROOT, name);
+  return path.join(root, name);
 }
 
 // Chrome 播放或拖曳背景音樂時只要求一段位元組。
@@ -49,7 +49,7 @@ function byteRange(header, size) {
   return start <= end ? { start, end } : null;
 }
 
-async function serve(req, res) {
+async function serve(req, res, root) {
   const port = req.socket.localPort;
   const fail = status => { res.writeHead(status); res.end(); };
   if (req.headers.host !== HOST + ':' + port && req.headers.host !== 'localhost:' + port) return fail(403);
@@ -58,7 +58,7 @@ async function serve(req, res) {
     return fail(405);
   }
   if (req.url === '/favicon.ico') return fail(204);
-  const file = publicPath(req.url);
+  const file = publicPath(req.url, root);
   if (!file) return fail(404);
   try {
     // 排除指向其他檔案的符號連結和 Windows 目錄接合點。
@@ -87,9 +87,10 @@ async function serve(req, res) {
   } catch { fail(404); }
 }
 
-// 工具呼叫不帶埠號時，用系統分配的臨時埠，避免搶占遊戲視窗的連線。
-function startServer(port = 0) {
-  const server = http.createServer(serve);
+// 工具呼叫不帶埠號時，用系統分配的臨時埠，避免搶占遊戲視窗的連線。root 可以指定別的遊戲資料夾（pack_upload.js 用來試開打包好的那份）。
+function startServer(port = 0, root = ROOT) {
+  root = fs.realpathSync.native(root);                  // native 會把 JAOREN~1 這種短檔名展開；不展開的話，下面的 realpath 檢查會把每個檔案都擋掉
+  const server = http.createServer((req, res) => serve(req, res, root));
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, HOST, () => {

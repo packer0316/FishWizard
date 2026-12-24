@@ -1,6 +1,6 @@
 /* 載入畫面：頁面一打開就顯示（不等任何腳本、不等場景尺寸），並負責最大宗的下載進度。
  *   1. 背景下載獨立 GLB 與 assets/pack_*.js（其他貼圖、模型、音效），邊下載邊推進度條。
- *      GLB 放在 SG_PRELOAD.models，資料包寫入 window.ASSETS。main.js 等 SG_PRELOAD.ready 才讀。
+ *      GLB 解壓後（js/gunzip.js）放在 SG_PRELOAD.models，資料包寫入 window.ASSETS。main.js 等 SG_PRELOAD.ready 才讀。
  *   2. 用 file:// 直接開 index.html 時瀏覽器不准 fetch，改用 <script> 載入資料包，獨立 GLB 由玩家選取。
  *   3. SG_LOADING.set(進度 0..1, 文字)：main.js 後面建場景的各個步驟也用它更新（進度只會往前，不會倒退）。
  * 魔法陣、光點、進度條上的流光都是 transform / opacity 動畫，由合成器執行：
@@ -150,7 +150,9 @@
   var packs = Promise.all(FILES.map(function (f, j) { return http ? viaFetch(j) : viaTag(j); }))
     .then(function (codes) { codes.forEach(function (c, j) { if (c) run(c, FILES[j][0]); }); });
   async function loadModel(model) {
-    preload.models[model.key] = await (location.protocol === 'file:' ? chooseModel(model) : fetchModel(model));
+    var bytes = await (location.protocol === 'file:' ? chooseModel(model) : fetchModel(model));
+    try { preload.models[model.key] = await SG_GUNZIP(bytes); }           // 平台上的 GLB 是壓過的，先解開；本機的原檔會原樣傳回
+    catch (err) { throw new Error(model.path + ' ' + err.message); }
     model.loaded = model.size; report();
   }
   async function loadModels() {
