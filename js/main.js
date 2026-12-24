@@ -239,8 +239,10 @@
       setLoad(0.74 + 0.16 * i / keys.length, '召喚 ' + def.name + '…');
       await wait(10);
       var t0 = performance.now();
+      SG.SDF.built.length = 0;
       try { C.build(); C.ready = true; } catch (err) { fail('[' + keys[i] + '] ' + (err.stack || err)); }
       C.buildMs = Math.round(performance.now() - t0);
+      C.sculpt = SG.SDF.built.join('.');          // 由哪幾塊雕塑組成（頭像用來判斷外形有沒有改過；GLB 怪物是空的）
     }
     setLoad(0.91, '巫師學生就位…');
     await wait(10);
@@ -253,11 +255,11 @@
     if (window.MiserGrip7) window.MiserGrip7.mount(SG.gfx.scene);   // 守財奴握牌的指尖陰影先掛上牌的材質，不然第一次抓牌才編譯、會卡 0.3 秒
     // 預先編譯所有著色器，避免第一次出現某種怪物時卡頓
     SG.gfx.renderer.compile(SG.gfx.scene, SG.cam);
-    // 怪物頭像（自動面板的格子、鎖定圖示）：用編譯好的著色器把每種怪物拍一張
+    // 怪物頭像（自動面板的格子、鎖定圖示）：讀預先拍好的；外形改過、還沒重拍的才在這裡現場拍
     if (!showcase && SG.portraits) {
       setLoad(0.97, '為魔法生物畫像…');
       await wait(10);
-      try { SG.portraits.make(); } catch (err) { fail('[portraits] ' + (err.stack || err)); }
+      try { await SG.portraits.make(); } catch (err) { fail('[portraits] ' + (err.stack || err)); }
       if (SG.autoPanel) SG.autoPanel.init(hudEl);
       if (SG.helpPanel) SG.helpPanel.init(hudEl);
       if (SG.devPanel) SG.devPanel.init(hudEl);

@@ -1,5 +1,8 @@
-/* 怪物頭像：載入時把每種怪物的 3D 模型各拍一張去背的圖（自動面板的格子、鎖定圖示用），不需要另外準備圖檔。
- *   SG.portraits.make()      拍全部種類，結果放在 SG.portraits.url[key]（PNG 的 data URL）
+/* 怪物頭像：每種怪物的 3D 模型各拍一張去背的圖（自動面板的格子、鎖定圖示、獎圈用），不需要另外準備圖檔。
+ *   平常直接用預先拍好的 assets/pack_portraits.js（node tools/bake_portraits.js 產生）；
+ *   取景（VIEW）、模型檔、雕塑外形改過而還沒重拍的，記號對不上，只有那幾隻在載入時現場拍。
+ *   材質、貼圖、姿勢動畫改了記號看不出來，要自己重拍（--check 會真的重拍一次來比）。網址加 ?portraits=live = 全部現場拍（比較用）。
+ *   await SG.portraits.make()   準備好全部種類，結果放在 SG.portraits.url[key]（data URL）。每拍一隻讓出一次，進度條才會動
  *
  * 做法：怪物仍然放在遊戲場景裡（材質的著色器是依場景的燈光數量編譯的，換一個場景就得全部重新編譯），
  * 只是搬到遠離城堡的高空、標上圖層 1，用只看圖層 1 的相機拍；拍的時候暫時把月光與補光改成攝影棚的打光，拍完還原。
@@ -79,7 +82,27 @@
     });
   }
 
-  P.make = function (only) {
+  /* 這隻怪物的頭像是用什麼拍的：取景設定 + 模型（GLB 的路徑與大小，或雕塑的指紋）。烘焙工具存的就是這個字串 */
+  P.sig = function (key) {
+    var list = (window.SG_PRELOAD && SG_PRELOAD.list) || [], C = SG.CREATURES[key] || {};
+    var glb = list.filter(function (m) { return m.key === key; })[0];
+    return JSON.stringify([P.size, VIEW[key] || 0, glb ? glb.path + ':' + glb.size : C.sculpt || '']);
+  };
+
+  P.make = async function (only, progress) {
+    var types = SG.TYPES.filter(function (t) { return SG.CREATURES[t.key] && SG.CREATURES[t.key].ready && (!only || t.key === only); });
+    var pack = SG.qs.get('portraits') !== 'live' && window.ASSETS && window.ASSETS.portraits;
+    if (pack) {
+      types = types.filter(function (t) {
+        var b = pack[t.key];
+        if (!b || b.sig !== P.sig(t.key)) return true;
+        P.url[t.key] = b.url;
+        return false;
+      });
+      if (types.length) console.warn('[portraits] ' + types.map(function (t) { return t.name; }).join('、') + ' 的頭像已經過期，改用現場拍（載入會變慢）。請執行 node tools/bake_portraits.js');
+    }
+    P.live = types.map(function (t) { return t.key; });       // 這次現場拍了哪幾隻（工具檢查用）
+    if (!types.length) return P.url;
     var gfx = SG.gfx, R = gfx.renderer, scene = gfx.scene, env = SG.env, G = SG.game, kit = SG.kit;
     var S = P.size, SS = 4;
     var hdr = new THREE.WebGLRenderTarget(S * SS, S * SS, { type: THREE.HalfFloatType, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -117,8 +140,13 @@
     R.setClearColor(0x000000, 0);
     hemi.color.setRGB(0.62, 0.70, 0.95); hemi.groundColor.setRGB(0.34, 0.24, 0.16); hemi.intensity = 1.25;
 
-    var types = SG.TYPES.filter(function (t) { return SG.CREATURES[t.key] && SG.CREATURES[t.key].ready && (!only || t.key === only); });
-    types.forEach(function (def) {
+    for (var n = 0; n < types.length; n++) {
+      if (n) { if (progress) progress(n / types.length); await new Promise(function (r) { setTimeout(r, 0); }); }
+      shoot(types[n]);
+    }
+    function shoot(def) {
+      // 烘焙工具用：每隻都從同一個亂數種子開始，姿勢才不會跟著別的程式變。先生一隻放回池子再重設：three.js 建新物件也會用掉亂數，不能留到重設之後
+      if (window.SG_RESEED) { var spare = G.spawn(def, { u: 0.5, size: 1 }); if (spare) G.release(spare); window.SG_RESEED(def.key); }
       var v = VIEW[def.key] || {}, C = SG.CREATURES[def.key];
       var m = G.spawn(def, { u: 0.5, size: 1 });
       if (!m) return;
@@ -177,7 +205,7 @@
       if (m.act) { m.act = 0; m.actT = 0; }
       kit.stone(m.inst, 0);
       G.release(m);
-    });
+    }
 
     // ---- 還原 ----
     lights.forEach(function (o) { o.layers.disable(1); });

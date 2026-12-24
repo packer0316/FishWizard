@@ -176,7 +176,7 @@ js/preload.js       載入畫面（魔法陣、進度條）與資源包的背景
 js/config.js        全域設定、生物數值、相機
 js/assets.js        解析 GLB 與資料包內的貼圖和模型
 js/gfx.js           渲染管線（HDR、MSAA、泛光、色調映射）
-js/sdf.js           SDF 雕塑系統：用數學形狀「捏」出生物，載入時即時轉成帶骨架的網格
+js/sdf.js           SDF 雕塑系統：用數學形狀「捏」出生物，轉成帶骨架的網格（平常讀預先烤好的 assets/pack_sculpt.js）
 js/cmat.js          生物材質（細節貼圖、受擊閃光、死亡時化成灰燼、只打在怪物身上的角色光）
 js/kit.js           生物共用工具
 js/creatures/*.js   每種生物的外形與動畫
@@ -192,7 +192,7 @@ js/uikit.js         點陣數字的排字、介面圖片快取
 js/wincircle.js     獎圈：座位上方的六宮格
 js/overlay.js       2D 疊加層（鎖定準星、贏分飄字、表演標題）
 js/game.js          遊戲邏輯（出怪、瞄準、光彈、命中、派彩、鎖定與自動）
-js/portraits.js     怪物頭像：載入時用 3D 模型各拍一張去背的圖
+js/portraits.js     怪物頭像：用 3D 模型各拍一張去背的圖（平常讀預先拍好的 assets/pack_portraits.js）
 js/autopanel.js     自動面板
 js/platform.js      金碟遊樂場 SDK：積分、雲端存檔、送排行榜
 js/rankpanel.js     排行榜面板（目前沒有載入）
@@ -248,6 +248,13 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 執行中若持續掉幀，會沿著「畫質階梯」自動調降（先換抗鋸齒方式，再降渲染解析度，最低 80%），順了再升回來：特效高峰過後最多等 10 秒就升一級，不會玩久了卡在低解析度。
 右上角的資訊列會顯示目前的 FPS、繪製次數、三角面數與實際渲染解析度。
 
+載入的加速：
+
+- **雕塑網格預先烤好**（在 [js/sdf.js](js/sdf.js)）：飛書、妖精、貓頭鷹、寶箱、雞蛇、巨人、古龍、九頭蛇，以及骰子與轉盤的石件，共 34 塊，存在 `assets/pack_sculpt.js`（7.4 MB，gzip 傳輸約 2.8 MB）。
+  讀檔時用形體的指紋比對，改了形體忘了重烤也不會顯示舊外形，那幾塊會退回現場雕，只是載入變慢，主控台會提醒。`?bake=0` 可以全部現場雕，用來對照。
+- **怪物頭像預先拍好**（在 [js/portraits.js](js/portraits.js)）：16 張存在 `assets/pack_portraits.js`（約 0.6 MB）。再次開啟約快 0.4 秒；第一次開啟幾乎沒差（貼圖上傳顯示卡的工作移到後面準備場景的步驟）。
+  取景、模型檔或雕塑外形改過的，那幾隻會退回載入時現場拍，主控台會提醒；只改材質、貼圖內容（檔案大小沒變）或姿勢時遊戲看不出來，要自己重拍。`?portraits=live` 可以全部現場拍，用來對照。
+
 ## 版權與素材來源
 
 - **所有名稱、角色、校名、校徽、配色皆為原創**，或取自公有領域的民間傳說與神話
@@ -287,7 +294,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - **介面（HUD、自動面板）**：按鈕（含擴散彈鈕與啟用時的電環）、底板、金幣圖示、鎖定準星、點陣數字取自公司內部專案 **TMDC_Zombie**
   （`assets/ui/`，清單見 [tools/ui_sprites.js](tools/ui_sprites.js)）。這些是公司內部素材，**對外發佈前需確認授權範圍**。
   獎圈的框、金葉與背光（`ring_*.png`）取自公司內部專案 **DragonTycoon3**，同樣需要確認。
-  TMDC_Zombie 的怪物圖與中文字型（DFT_Y7，商用授權）沒有使用：面板上的怪物頭像是我們的 3D 模型在載入時拍的，中文用系統字型。
+  TMDC_Zombie 的怪物圖與中文字型（DFT_Y7，商用授權）沒有使用：面板上的怪物頭像是用我們的 3D 模型拍的，中文用系統字型。
   排行榜按鈕的圖示（`assets/ui/icon_rank.png`）那邊沒有，是照 LOCK／AUTO 的樣式自己畫的（`node tools/rank_icon.js`）。
 - **背景音樂**：用 AI 音樂生成服務製作（prompt 不提任何既有作品、要求原創）。授權依該服務的條款（例如有些服務的免費方案不能商用），**對外發佈前需確認**。
 - **音效**：全部是 **CC0**（公眾領域，可商用、可修改、不需標示），經過剪輯混音（見上方「音效」一節）。逐一確認過授權：
@@ -314,6 +321,8 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 重新產生素材包：`cd tools && npm install && node fetch_assets.js`（下載的原始檔會快取在 `tools/raw/`）。
 重新拆介面圖：`node tools/ui_sprites.js [ZombieResource 的路徑] [DragonTycoon3Resource 的路徑]`。
 重做音效：`python tools/sfx_build.py --fetch && python tools/sfx_build.py`（見「音效」一節）。
+重烤雕塑網格（改了怪物、骰子、轉盤的形體之後）：`node tools/bake_sculpts.js`；上傳平台前用 `node tools/bake_sculpts.js --check` 確認沒有過期（見「效能」一節）。
+重拍怪物頭像（換了怪物模型、材質、姿勢，或改了 `portraits.js` 的 `VIEW` 之後；外形也改了就先重烤網格）：`node tools/bake_portraits.js`；上傳平台前用 `node tools/bake_portraits.js --check` 確認沒有過期。
 重拍說明頁的開獎畫面（表演改了之後）：`node tools/help_shots.js [種類 ...]`（秒數與裁切框在檔案開頭的 `SHOTS`）。
 
 ## 三地輪替

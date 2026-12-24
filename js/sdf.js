@@ -1,4 +1,4 @@
-/* SDF 雕塑系統：寫實怪物的身體都是在載入時「雕」出來的。
+/* SDF 雕塑系統：寫實怪物的身體都是「雕」出來的。平常讀預先烤好的結果（assets/pack_sculpt.js），沒有對應的才在載入時現場雕。
  *
  *   1. 用有號距離場（SDF）的基本形體拼出身體：圓錐膠囊（四肢、肌肉、樹枝）、橢球、圓角方塊、圓環，
  *      部件之間用平滑聯集（smin）融合，所以肩膀、手肘、樹根分岔處都是連續的有機曲面，看不到拼接縫。
@@ -182,8 +182,25 @@
     return out;
   };
 
-  /* 轉成網格 → { geometry, bones, boneInverses } */
-  Model.prototype.build = function () {
+  /* 頂點資料 → 幾何（現場雕的、烤好的都走這裡） */
+  function finish(model, r) {
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(r.pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(r.nrm, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(r.col, 3));
+    geo.setAttribute('aM', new THREE.BufferAttribute(r.aM, 4));
+    geo.setAttribute('aD', new THREE.BufferAttribute(r.aD, 4));
+    geo.setAttribute('skinIndex', new THREE.BufferAttribute(r.sIdx, 4));
+    geo.setAttribute('skinWeight', new THREE.BufferAttribute(r.sW, 4));
+    geo.setIndex(new THREE.BufferAttribute(r.idx, 1));
+    geo.computeBoundingSphere();
+    model.geometry = geo;
+    model.stats = { verts: r.pos.length / 3, tris: r.idx.length / 3, grid: r.grid };
+  }
+
+  /* 現場雕：把距離場轉成網格。很慢（全部怪物與道具合計約 4～5 秒），平常由下面的 build() 直接讀預先烤好的結果。
+   * 改了這裡的演算法，指紋會全部不同，要重跑 node tools/bake_sculpts.js */
+  Model.prototype.sculpt = function () {
     var self = this, h = this.cell, ps = this.parts;
     var maxK = 0; ps.forEach(function (p) { if (p.k > maxK) maxK = p.k; });
     var CAND = [];
@@ -212,7 +229,7 @@
     }
 
     // 2. Surface Nets：每個跨越表面的格子放一個頂點（各邊交點的平均）
-    var cellV = new Int32Array(N).fill(-1), pos = [];
+    var cellV = new Int32Array(N).fill(-1), pos = [], cells = [];            // cells：每個頂點在哪一格（烤檔用它還原面，不用存索引）
     var EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
     var cv = new Float32Array(8), cx = [0, 1, 0, 1, 0, 1, 0, 1], cy = [0, 0, 1, 1, 0, 0, 1, 1], cz = [0, 0, 0, 0, 1, 1, 1, 1];
     for (kk = 0; kk < nz - 1; kk++) for (j = 0; j < ny - 1; j++) for (i = 0; i < nx - 1; i++) {
@@ -226,7 +243,8 @@
         var t = cv[a] / (cv[a] - cv[b]);
         sx += cx[a] + (cx[b] - cx[a]) * t; sy += cy[a] + (cy[b] - cy[a]) * t; sz += cz[a] + (cz[b] - cz[a]) * t; n++;
       }
-      cellV[IDX(i, j, kk)] = pos.length / 3;
+      cellV[IDX(i, j, kk)] = cells.length;
+      cells.push(IDX(i, j, kk));
       pos.push(x0 + (i + sx / n) * h, y0 + (j + sy / n) * h, z0 + (kk + sz / n) * h);
     }
 
@@ -333,18 +351,128 @@
     }
 
     this.cand = null;
-    var geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('aM', new THREE.BufferAttribute(aM, 4));
-    geo.setAttribute('aD', new THREE.BufferAttribute(aD, 4));
-    geo.setAttribute('skinIndex', new THREE.BufferAttribute(sIdx, 4));
-    geo.setAttribute('skinWeight', new THREE.BufferAttribute(sW, 4));
-    geo.setIndex(nv > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1));
-    geo.computeBoundingSphere();
-    this.geometry = geo;
-    this.stats = { verts: nv, tris: idx.length / 3, grid: [nx, ny, nz] };
+    finish(this, { pos: new Float32Array(pos), nrm: nrm, col: col, aM: aM, aD: aD, sIdx: sIdx, sW: sW,
+      idx: nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), grid: [nx, ny, nz] });
+    if (window.SG_SCULPT_REC) this.lattice = { cells: cells, org: [x0, y0, z0] };
+    return this;
+  };
+
+  /* ====================================================================
+   * 預先烤好的網格：assets/pack_sculpt.js（node tools/bake_sculpts.js 產生）
+   *   用「形體的指紋」查表：參數、部件、骨頭、材質、位移與顏色函式、雕塑演算法本身，任何一樣改了指紋就不同，
+   *   查不到就退回現場雕 —— 所以改了怪物忘了重烤，外形仍然是對的，只是載入變慢（主控台會提醒）。
+   *   網址加 ?bake=0 = 不讀烘焙檔，全部現場雕（比較用）。?lod= 改了網格粗細，指紋不同，也會現場雕。
+   * ==================================================================== */
+  var bakeOn = !/[?&]bake=0/.test(location.search), missed = 0;
+  var TXT = new Map();                                // 函式原始碼 → 雜湊（同一個函式只算一次）
+  function Hash() { this.a = 0x811c9dc5 | 0; this.b = 0x1b873593 | 0; }
+  Hash.prototype.int = function (v) { this.a = Math.imul(this.a ^ v, 0x01000193); this.a ^= this.a >>> 15; this.b = Math.imul(this.b ^ v, 0x5bd1e995); this.b ^= this.b >>> 13; };
+  Hash.prototype.num = function (v) { this.int(Math.round(v * 1e6) | 0); };       // 取到小數第 6 位：各家瀏覽器的 sin、exp 最後幾個位元不一樣，不能影響指紋
+  Hash.prototype.fn = function (f) {
+    var h = TXT.get(f);
+    if (h === undefined) {
+      var s = f.toString().replace(/\s+/g, ' ');       // 換行格式（CRLF／LF）不影響
+      h = 0x811c9dc5 | 0;
+      for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+      TXT.set(f, h);
+    }
+    this.int(h);
+  };
+  Hash.prototype.hex = function () { return ('0000000' + (this.a >>> 0).toString(16)).slice(-8) + ('0000000' + (this.b >>> 0).toString(16)).slice(-8); };
+  // 函式會用到外面的變數與共用函式，光看原始碼不夠：另外在部件的包圍盒裡取幾個點實際算一次
+  var PROBE = [[0.5, 0.5, 0.5], [0.13, 0.81, 0.67], [0.87, 0.23, 0.91], [0.31, 0.07, 0.19], [0.71, 0.93, 0.37], [0.03, 0.43, 0.97], [0.59, 0.61, 0.05], [0.97, 0.37, 0.53]];
+  Model.prototype.fingerprint = function () {
+    var h = new Hash(), c = [0, 0, 0], k;
+    [Model.prototype.sculpt, Model.prototype.dist, Model.prototype.near, smin, smax, noise3, fbm3].forEach(function (f) { h.fn(f); });
+    [this.cell, this.soft, this.matSoft, this.aoScale, this.aoAmt, this.dispMax, this.parts.length, this.bones.length, this.mats.length].forEach(function (v) { h.num(v); });
+    this.bones.forEach(function (b) { h.int(b.parent); for (k = 0; k < 3; k++) h.num(b.pos[k]); });
+    this.mats.forEach(function (m) { for (k = 0; k < 3; k++) h.num(m.color[k]); h.num(m.rough); h.num(m.metal); h.num(m.emis); h.num(m.det); h.num(m.amt); h.num(m.sheen); });
+    this.parts.forEach(function (p) {
+      var b = p.prim.bb;
+      for (k = 0; k < 6; k++) h.num(b[k]);
+      h.int(p.bone); h.int(p.mat); h.num(p.k); h.int(p.sub ? 1 : 0); h.num(p.soft); h.num(p.w); h.int(p.noSkin ? 1 : 0);
+      h.fn(p.prim.d);
+      if (p.disp) h.fn(p.disp);
+      if (p.color) h.fn(p.color);
+      PROBE.forEach(function (q) {
+        var x = b[0] + (b[3] - b[0]) * q[0], y = b[1] + (b[4] - b[1]) * q[1], z = b[2] + (b[5] - b[2]) * q[2];
+        h.num(p.prim.d(x, y, z));
+        if (p.disp) h.num(p.disp(x, y, z));
+        if (p.color) { c[0] = c[1] = c[2] = 0; p.color(x, y, z, c); h.num(c[0]); h.num(c[1]); h.num(c[2]); }
+      });
+    });
+    return h.hex();
+  };
+
+  /* 解開一個烤好的網格。編碼在 tools/bake_sculpts.js 的 encode，兩邊要一起改：
+   *   n = 頂點數、t = 索引數、g = 取樣格點、o = 格點原點、h = 一格多大、d = 資料（base64）
+   *   資料依序是 頂點所在的格子、面的旗標，再來是各通道：位置 3、法線 2（八面體投影）、顏色 3、aM 4、aD 4、骨頭編號 4、權重 4
+   *   c = 每個通道 [最小值, 每一階的大小, 幾個位元組, 是否存差值]；只有 [最小值] = 整個通道都是同一個值，不佔資料
+   *   多位元組的整數分開排：低位元組一整排、高位元組一整排（這樣 gzip 壓得最小） */
+  function unpack(m) {
+    var bin = atob(m.d), at = 0, n = m.n, h = m.h, nx = m.g[0], nxy = nx * m.g[1], v, k;
+    function plane(bytes, delta) {
+      var out = new Int32Array(n), last = 0, mask = bytes === 1 ? 255 : 65535, j, z;
+      for (j = 0; j < bytes; j++) for (z = 0; z < n; z++) out[z] |= bin.charCodeAt(at++) << (8 * j);
+      if (delta) for (z = 0; z < n; z++) { var d = out[z]; out[z] = last = (last + ((d >>> 1) ^ -(d & 1))) & mask; }      // 差值正負交錯編號，超出範圍就繞回來
+      return out;
+    }
+    function fill(arr, size, first, chans) {
+      for (var q = 0; q < chans; q++) {
+        var c = m.c[first + q], lo = c[0], step = c[1], p = c.length > 1 ? plane(c[2], c[3]) : null;
+        for (v = 0; v < n; v++) arr[v * size + q] = p ? lo + p[v] * step : lo;
+      }
+      return arr;
+    }
+    // 格子由小到大排，存的是跟前一個頂點隔幾格；放不下兩個位元組的（跨到下一大塊空白）另外列在 j
+    var cells = plane(2, 0), flags = plane(2, 0), at0 = 0, jump = 0;
+    for (v = 0; v < n; v++) { var gap = cells[v]; if (gap === 65535) gap = m.j[jump++]; cells[v] = at0 += gap; }
+    var pos = fill(new Float32Array(n * 3), 3, 0, 3), oct = fill(new Float32Array(n * 2), 2, 3, 2), nrm = new Float32Array(n * 3);
+    for (v = 0; v < n; v++) {
+      var ce = cells[v];
+      pos[v * 3] = m.o[0] + (ce % nx + pos[v * 3]) * h;               // 位置存的是「在格子裡的哪裡」
+      pos[v * 3 + 1] = m.o[1] + (Math.floor(ce % nxy / nx) + pos[v * 3 + 1]) * h;
+      pos[v * 3 + 2] = m.o[2] + (Math.floor(ce / nxy) + pos[v * 3 + 2]) * h;
+      var x = oct[v * 2], y = oct[v * 2 + 1], z = 1 - Math.abs(x) - Math.abs(y);
+      if (z < 0) { var ox = x; x = (1 - Math.abs(y)) * (ox < 0 ? -1 : 1); y = (1 - Math.abs(ox)) * (y < 0 ? -1 : 1); }
+      var l = Math.sqrt(x * x + y * y + z * z);
+      nrm[v * 3] = x / l; nrm[v * 3 + 1] = y / l; nrm[v * 3 + 2] = z / l;
+    }
+    var col = fill(new Float32Array(n * 3), 3, 5, 3), aM = fill(new Float32Array(n * 4), 4, 8, 4), aD = fill(new Float32Array(n * 4), 4, 12, 4);
+    var sIdx = fill(new Uint16Array(n * 4), 4, 16, 4), sW = fill(new Float32Array(n * 4), 4, 20, 4);
+    for (v = 0; v < n; v++) {
+      var s = sW[v * 4] + sW[v * 4 + 1] + sW[v * 4 + 2] + sW[v * 4 + 3];
+      for (k = 0; k < 4; k++) sW[v * 4 + k] /= s;
+    }
+    /* 面：sculpt() 第 4 步的四邊形，第三個角一定是「自己這一格」的頂點，另外三個角是隔壁格。
+     * 旗標每個軸（x、y、z）3 個位元：有沒有面、b 與 d 有沒有對調（朝向）、對角線切哪一邊。順序跟現場雕的一樣 */
+    var at3 = new Int32Array(nxy * m.g[2]).fill(-1), idx = n > 65535 ? new Uint32Array(m.t) : new Uint16Array(m.t), w = 0;
+    for (v = 0; v < n; v++) at3[cells[v]] = v;
+    var U = [nx, 1, 1], V = [nxy, nxy, nx];                         // 每個軸的四邊形往回跨的兩個方向：a = 自己 - U - V、b = 自己 - V、d = 自己 - U
+    for (v = 0; v < n; v++) for (k = 0; k < 3; k++) {
+      var f = flags[v] >> (3 * k); if (!(f & 1)) continue;
+      var me = cells[v], A = at3[me - U[k] - V[k]], B = at3[me - V[k]], D = at3[me - U[k]], tmp;
+      if (f & 2) { tmp = B; B = D; D = tmp; }
+      if (f & 4) { idx[w++] = A; idx[w++] = B; idx[w++] = v; idx[w++] = A; idx[w++] = v; idx[w++] = D; }
+      else { idx[w++] = A; idx[w++] = B; idx[w++] = D; idx[w++] = B; idx[w++] = v; idx[w++] = D; }
+    }
+    return { pos: pos, nrm: nrm, col: col, aM: aM, aD: aD, sIdx: sIdx, sW: sW, idx: idx, grid: m.g };
+  }
+
+  /* 轉成網格 → this.geometry、this.stats。有烤好的就讀，沒有就現場雕 */
+  Model.prototype.build = function () {
+    var rec = window.SG_SCULPT_REC, pack = bakeOn && window.ASSETS && window.ASSETS.sculpt;      // SG_SCULPT_REC：烘焙工具用來收結果
+    var key = pack || rec ? this.fingerprint() : '', m = pack && pack[key];
+    if (m) finish(this, unpack(m));
+    else {
+      this.sculpt();
+      if (pack && LOD === (SG.CFG && SG.CFG.meshLod)) {
+        missed++;
+        console.warn('[sdf] 有 ' + missed + ' 個模型沒有烤好的網格，改用現場雕（載入會變慢）。請執行 node tools/bake_sculpts.js');
+      }
+    }
+    SG.SDF.built.push(key);
+    if (rec) rec(key, this, !!m);
     return this;
   };
 
@@ -441,5 +569,6 @@
     return { group: group, mesh: mesh, extras: extras, bones: byName, rest: rest, list: bones, skeleton: skel };
   };
 
-  SG.SDF = { P: P, Model: Model, noise3: noise3, fbm3: fbm3, euler: euler, smin: smin, smax: smax };
+  // built：雕過（或讀過）的模型的指紋，依序；main.js 用它記下每種怪物由哪幾塊組成，頭像靠這個判斷有沒有過期
+  SG.SDF = { built: [], P: P, Model: Model, noise3: noise3, fbm3: fbm3, euler: euler, smin: smin, smax: smax };
 })();

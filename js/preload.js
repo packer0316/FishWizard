@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_fort.js', 5755680], ['assets/pack_models.js', 3748024], ['assets/pack_tex.js', 2887052], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834]];
+  var FILES = [['assets/pack_fort.js', 5755680], ['assets/pack_models.js', 3748024], ['assets/pack_tex.js', 2887052], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 604998], ['assets/pack_sculpt.js', 7378444]];
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
@@ -146,7 +146,7 @@
       box.append(hint, input); root.appendChild(box);
     });
   }
-  var preload = window.SG_PRELOAD = { models: {} };
+  var preload = window.SG_PRELOAD = { models: {}, list: models };   // list：每個 GLB 的 key、路徑、大小（portraits.js 用來判斷頭像有沒有過期）
   var packs = Promise.all(FILES.map(function (f, j) { return http ? viaFetch(j) : viaTag(j); }))
     .then(function (codes) { codes.forEach(function (c, j) { if (c) run(c, FILES[j][0]); }); });
   async function loadModel(model) {
