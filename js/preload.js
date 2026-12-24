@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 745981], ['assets/pack_tex.js', 2887052], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 638968], ['assets/pack_sculpt.js', 6703569]];
+  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 660925], ['assets/pack_tex.js', 2887052], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 629325], ['assets/pack_sculpt.js', 6703569]];
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
@@ -54,22 +54,22 @@
 
   /* ---------- 下載資源包 ---------- */
   var models = [
-    { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v1.glb', size: 10450184, loaded: 0 },
-    { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v1.glb', size: 1743056, loaded: 0 },
-    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v1.glb', size: 1503160, loaded: 0 },
-    { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v1.glb', size: 1891832, loaded: 0 },
-    { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v1.glb', size: 7939024, loaded: 0 },
-    { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v11.glb', size: 11290140, loaded: 0 },
-    { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v2.glb', size: 4697708, loaded: 0 },
+    { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v1.glb', size: 2246264, loaded: 0 },
+    { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v1.glb', size: 1589692, loaded: 0 },
+    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v1.glb', size: 1157800, loaded: 0 },
+    { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v1.glb', size: 802568, loaded: 0 },
+    { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v1.glb', size: 3014728, loaded: 0 },
+    { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v11.glb', size: 10071048, loaded: 0 },
+    { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v2.glb', size: 4463060, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v2.glb', size: 2368776, loaded: 0 },
-    { key: 'dryad', name: '樹精', path: 'assets/models/dryad/Treant_v3.glb', size: 9672688, loaded: 0 },
-    { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v2.glb', size: 1300200, loaded: 0 },
+    { key: 'dryad', name: '樹精', path: 'assets/models/dryad/Treant_v3.glb', size: 4562644, loaded: 0 },
+    { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v2.glb', size: 1246276, loaded: 0 },
     { key: 'werewolf', name: '月夜狼人', path: 'assets/models/werewolf/Werewolf_v1.glb', size: 1409976, loaded: 0 },
     { key: 'snowling', name: '小雪怪', path: 'assets/models/snowling/Snowling_v1.glb', size: 705736, loaded: 0 },
-    { key: 'pumpkin', name: '南瓜小怪', path: 'assets/models/pumpkin/Pumpkin_v2.glb', size: 2223028, loaded: 0 },
-    { key: 'wizard', name: '玩家巫師', path: 'assets/models/wizard/PlayerWizard_v5.glb', size: 2634416, loaded: 0 },
-    { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v1.glb', size: 2618708, loaded: 0 },
-    { key: 'cockatrice', name: '雞蛇', path: 'assets/models/cockatrice/Cockatrice_v1.glb', size: 7600720, loaded: 0 }
+    { key: 'pumpkin', name: '南瓜小怪', path: 'assets/models/pumpkin/Pumpkin_v2.glb', size: 460380, loaded: 0 },
+    { key: 'wizard', name: '玩家巫師', path: 'assets/models/wizard/PlayerWizard_v5.glb', size: 2592992, loaded: 0 },
+    { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v1.glb', size: 1859332, loaded: 0 },
+    { key: 'cockatrice', name: '雞蛇', path: 'assets/models/cockatrice/Cockatrice_v1.glb', size: 1753508, loaded: 0 }
   ];
   var total = 0, got = [];
   models.forEach(function (model) { total += model.size; });
