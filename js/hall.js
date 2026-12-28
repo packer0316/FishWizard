@@ -104,13 +104,7 @@
   }
 
   // 只在新木構材質上疊加吊燈向上的暖光，窗玻璃保留夜色。
-  function timberLight(mat) {
-    mat.customProgramCacheKey = () => 'hall-timber';
-    mat.onBeforeCompile = s => {
-      s.vertexShader = 'varying vec3 hallPosition;\n' + s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n hallPosition = (modelMatrix * vec4(position,1.)).xyz;');
-      s.fragmentShader = 'varying vec3 hallPosition;\n' + s.fragmentShader.replace('#include <map_fragment>', `
-        #include <map_fragment>
+  const timberCode = `
         vec3 at = vec3(abs(hallPosition.x),hallPosition.y,hallPosition.z);
         vec3 raw = diffuseColor.rgb;
         float lamp = exp(-length(vec2(at.x-8.1-(at.z+32.6)*.52,at.y-9.9))*.22) *
@@ -121,9 +115,32 @@
         float windowGlass = step(at.z,-36.8)*step(at.x,5.26)*step(12.4,at.y);
         vec3 moonlit = raw*vec3(1.32,1.46,1.74) + sqrt(raw)*vec3(.094,.082,.093);
         diffuseColor.rgb = mix(wood,moonlit,windowGlass);
-      `);
+      `;
+  function timberLight(mat) {
+    mat.customProgramCacheKey = () => 'hall-timber';
+    mat.onBeforeCompile = s => {
+      s.vertexShader = 'varying vec3 hallPosition;\n' + s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n hallPosition = (modelMatrix * vec4(position,1.)).xyz;');
+      s.fragmentShader = 'varying vec3 hallPosition;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + timberCode);
     };
   }
+  const paintCode = `
+                diffuseColor.rgb += sqrt(diffuseColor.rgb)*vec3(.061,.048,.039);
+                float value = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722));
+                diffuseColor.rgb = mix(diffuseColor.rgb,vec3(value),.06*(1.-smoothstep(.05,.32,value)));
+              `;
+  // 金屬的反光：只看鏡頭方向，不受燈光位置影響
+  const gleam = on => s => {
+            s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `
+              #include <emissivemap_fragment>
+              if (${on}) {
+                vec3 gleam = reflect(-normalize(vViewPosition),normal);
+                float light = pow(max(0.,1.-abs(gleam.x*.82+gleam.y*.39-.18)),9.);
+                totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.76,.48)*(.07+.75*light);
+              }
+            `);
+          };
+  const shiny = {Pewter:1, Honey:1, Gilt:1, Bronze:1};
 
   hall.build = function (scene) {
     const root = SG.assets.models.hall.scene;
@@ -137,6 +154,7 @@
       o.receiveShadow = o.name.startsWith('Pavement') || key === 'Slate';
       // 這裡的月光會把所有餐具的影子投到桌面上，地板只需要桌椅的投影。
       o.castShadow = o.name === 'Banquet_Gallery';
+      if (key === 'Slate' && SG.perf.on) o.renderOrder = 10;   // 石板的光照最貴：最後畫，被桌椅、柱子、扶手擋住的就不用算
       if (key === 'Gallery' || key === 'Hearth' || key === 'Timber' || key === 'Limewash') {
         // 壁爐、木飾與灰泥牆已有局部光影。灰泥保留月光，木飾只補少量燭光。
         if (!painted.has(key)) {
@@ -151,12 +169,7 @@
           else {
             flat.color.setRGB(.9, 1.01, 1.13).multiplyScalar(key === 'Hearth' ? 1.16 : .92);
             flat.onBeforeCompile = s => {
-              s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
-                #include <map_fragment>
-                diffuseColor.rgb += sqrt(diffuseColor.rgb)*vec3(.061,.048,.039);
-                float value = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722));
-                diffuseColor.rgb = mix(diffuseColor.rgb,vec3(value),.06*(1.-smoothstep(.05,.32,value)));
-              `);
+              s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + paintCode);
             };
           }
           painted.set(key, flat);
@@ -167,19 +180,21 @@
         if (key === 'Slate' && !m.userData.paving) { slate(m); m.userData.paving=true; }
         if (key === 'Wax') m.emissiveIntensity=1.32;
         if (key === 'Inlay' || key === 'InlayShade') m.roughness = .46;
-        if (key === 'Pewter' || key === 'Honey' || key === 'Gilt' || key === 'Bronze') {
-          m.onBeforeCompile = s => {
-            s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `
-              #include <emissivemap_fragment>
-              vec3 gleam = reflect(-normalize(vViewPosition),normal);
-              float light = pow(max(0.,1.-abs(gleam.x*.82+gleam.y*.39-.18)),9.);
-              totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.76,.48)*(.07+.75*light);
-            `);
-          };
-        }
+        if (shiny[key]) m.onBeforeCompile = gleam('true');
       }
     });
     lampGlow(root);
+    // 銅、錫、蠟、鑲紋一種；手繪的木飾、壁爐、灰泥牆（不受光）一種。石板與會轉的指針各自一種
+    SG.slotmat.scene(root, [{
+      key: 'hall-metal', pick: o => o.material.name !== 'Slate' && o !== needle,
+      tag: m => shiny[m.name] ? 1 : 0, hook: gleam('sTag > 0.5')
+    }]);
+    if (SG.slotmat.on) {
+      const flat = [];
+      root.traverse(o => { if (o.isMesh && o.material.isMeshBasicMaterial) flat.push(o); });
+      flat.forEach(o => { if (o.castShadow) SG.perf.shadowOf(o); });
+      SG.slotmat.flats(root, flat, { name: 'Painted', opaque: true, code: { Timber: 'vec3 hallPosition = vFlatPos;' + timberCode, Gallery: paintCode, Hearth: paintCode } });
+    }
     SG.perf.mergeStatic(root);
     scene.add(root);
     return root;

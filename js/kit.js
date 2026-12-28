@@ -65,7 +65,7 @@
   // 每個實例重綁自己的骨架與材質狀態，模型的網格和貼圖可以共用。
   kit.glbInstance = function (def) {
     const T = window.THREE;
-    SG.perf.mergeRig(def.model, { cast: def.casts, slots: def.slots });          // 只有第一隻會真的合併
+    SG.perf.mergeRig(def.model, { cast: def.casts, slots: def.slots, self: def.self });          // 只有第一隻會真的合併
     const group = new T.Group(), rig = def.model.clone(true);
     group.add(rig);
     const bones = Object.create(null), skins = [], materials = new Map();

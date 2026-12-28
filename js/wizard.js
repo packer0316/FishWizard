@@ -74,8 +74,8 @@
 
   W.build = function (scene) {
     var t0 = performance.now(), asset = SG.assets.models.wizard;
-    // 仍讓兩個合併後的網格各自投影，避免換場隱藏巫師時改到全場共用的陰影材質。
-    inst = kit.glbInstance({ key: 'wizard', model: asset.scene, casts: function () { return false; } });
+    // 兩種材質合成一種；影子由合成後的網格自己投（self），避免換場隱藏巫師時改到全場共用的陰影材質。
+    inst = kit.glbInstance({ key: 'wizard', model: asset.scene, slots: {}, self: true, casts: function () { return false; } });
     var B = inst.bones, u = inst.mats[0].userData.u;
     u.uCharK.value = 0;                               // 跟原巫師一樣吃場景背光，不加怪物專用的正面補光
     u.uRim.value.set(0.16, 0.14, 0.20, 3.2);

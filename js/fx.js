@@ -128,6 +128,7 @@ void main(){
   else gl_FragColor = vec4(vC.rgb * a, 0.0);
 }`
     });
+    mat.userData.onePass = true;                         // 一顆粒子只看得到一面；平貼地面的由 build 排在最前面
     mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false; mesh.renderOrder = 20;
     scene.add(mesh);
@@ -141,6 +142,20 @@ void main(){
     c[i] = r; c[i + 1] = g; c[i + 2] = b; c[i + 3] = alpha || 0;
     v[i] = vx || 0; v[i + 1] = vy || 0; v[i + 2] = vz || 0; v[i + 3] = stretch || 0;
     s[i] = shape || 0; s[i + 1] = rot || 0; s[i + 2] = flat ? 1 : 0; s[i + 3] = k || 0;
+  }
+
+  /* 粒子 → 繪製緩衝。flat：這一輪只寫平貼地面的（先畫，其他粒子疊在上面）或只寫其他的 */
+  function particles(flat) {
+    for (var n = 0; n < count; n++) {
+      var q = n * ST;
+      if ((P[q + 20] > 0.5) !== flat) continue;
+      var k = P[q + 6] / P[q + 7];
+      var fi = P[q + 21], fade = (fi > 0 ? Math.min(1, k / fi) : 1) * Math.pow(1 - k, P[q + 22]);
+      var e = 1 - (1 - k) * (1 - k), size = P[q + 8] + (P[q + 9] - P[q + 8]) * e;
+      var al = P[q + 13];
+      if (al > 0) draw(P[q], P[q + 1], P[q + 2], size, P[q + 10], P[q + 11], P[q + 12], al * fade, P[q + 14], P[q + 17], P[q + 3], P[q + 4], P[q + 5], P[q + 19], P[q + 20], k);   // 不透明的也可以拉長（噴出來的血珠）
+      else draw(P[q], P[q + 1], P[q + 2], size, P[q + 10] * fade, P[q + 11] * fade, P[q + 12] * fade, 0, P[q + 14], P[q + 17], P[q + 3], P[q + 4], P[q + 5], P[q + 19], P[q + 20], k);
+    }
   }
 
   /* 怪物身上的光暈（燈火、眼睛、妖精的微光；kit.halo）：跟粒子一起畫，不必每個光暈各畫一次 */
@@ -1255,6 +1270,7 @@ float spNoise(vec3 x) {
     rMat.uniforms.uPx.value = mat.uniforms.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / ((SG.gfx && SG.gfx.h) || 720);
     mat.uniforms.uAA.value = SG.gfx && SG.gfx.mobile ? 1 : 0;
     wN = 0; oN = 0; rv = 0; ri = 0;
+    particles(true);
     // 魔杖尖端：一點常亮的微光，施法時暴亮
     var Wz = SG.wizard;
     if (Wz && Wz.ready && Wz.group.visible) {
@@ -1302,15 +1318,7 @@ float spNoise(vec3 x) {
       draw(b.x, b.y, b.z, s * 1.9, 1.2 + c[0], 1.2 + c[1], 1.2 + c[2], 0, STAR, t * 6 + i);
     }
     halos(cam);
-    // 粒子
-    for (var n = 0; n < count; n++) {
-      var q = n * ST, k = P[q + 6] / P[q + 7];
-      var fi = P[q + 21], fade = (fi > 0 ? Math.min(1, k / fi) : 1) * Math.pow(1 - k, P[q + 22]);
-      var e = 1 - (1 - k) * (1 - k), size = P[q + 8] + (P[q + 9] - P[q + 8]) * e;
-      var al = P[q + 13];
-      if (al > 0) draw(P[q], P[q + 1], P[q + 2], size, P[q + 10], P[q + 11], P[q + 12], al * fade, P[q + 14], P[q + 17], P[q + 3], P[q + 4], P[q + 5], P[q + 19], P[q + 20], k);   // 不透明的也可以拉長（噴出來的血珠）
-      else draw(P[q], P[q + 1], P[q + 2], size, P[q + 10] * fade, P[q + 11] * fade, P[q + 12] * fade, 0, P[q + 14], P[q + 17], P[q + 3], P[q + 4], P[q + 5], P[q + 19], P[q + 20], k);
-    }
+    particles(false);
     geo.instanceCount = wN;
     send(wN, aP, aC, aV, aS);
     // 電漿球、閃電與尾跡

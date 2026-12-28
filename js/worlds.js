@@ -73,21 +73,27 @@
     };
   }
 
+  // flag：縫著上緣的旗子；不是就是樹冠
   function flutter(m, flag) {
     m.userData.moves = true;
+    m.userData.flag = flag;
     m.customProgramCacheKey = () => flag ? 'wind-sewn-edge' : 'wind-crown';
-    m.onBeforeCompile = function (s) {
-      s.uniforms.uWind = clock;
-      s.vertexShader = 'uniform float uWind;\n' + s.vertexShader.replace('#include <begin_vertex>',`
-        #include <begin_vertex>
-        float gust = sin(position.x*.87+uWind*1.54)+.55*sin(uWind*2.82+position.z*.72);
-      ` + (flag ? `
+    m.onBeforeCompile = s => sway(s, flag ? 'true' : '');
+  }
+  // flag：哪些頂點是旗子（GLSL 條件），空字串 = 整個是樹冠
+  function sway(s, flag) {
+    s.uniforms.uWind = clock;
+    s.vertexShader = 'uniform float uWind;\n' + s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float gust = sin(position.x*.87+uWind*1.54)+.55*sin(uWind*2.82+position.z*.72);
+    ` + (flag ? `
+      if (${flag}) {
         transformed.z += .18*gust*uv.y;
         transformed.x += .074*gust*uv.y;
-      ` : `
-        transformed.x += .052*gust*max(0.,position.y*.072);
-      `));
-    };
+      }
+    ` : `
+      transformed.x += .052*gust*max(0.,position.y*.072);
+    `));
   }
 
   function animateLeaves(group) {
@@ -250,6 +256,7 @@
         m.alphaTest=.46;m.transparent=false;m.depthWrite=true;m.side=T.DoubleSide;
         m.roughness=1;m.color.setScalar(forest?1.02:.86);
         flutter(m,false);
+        if (forest&&SG.perf.on) o.renderOrder=-.5;            // 比建築先畫，被樹葉擋住的牆就不用算
       }
       if (name==='Roof') {
         m.map.wrapS=m.map.wrapT=T.RepeatWrapping; m.map.anisotropy=4;
@@ -271,6 +278,17 @@
       m.side=T.DoubleSide;
     });
     if (forest) {animateLeaves(root);fireflies(root);}
+    // 建築、燈具、木架、招牌、旗子一種；石材（只差顏色）一種；樹葉一種。地板、天空各自一種。
+    // 祭壇的樹葉不合併：楓葉與蕨類貼圖大小不同、又佔了大半個畫面，合併後每個像素要多讀一張貼圖，比多畫兩次還慢
+    const rocks=[], isRock=o=>o.material===masonry||o.material===shade||o.material===terrace;
+    root.traverse(o=>{if(o.isMesh&&isRock(o))rocks.push(o);});
+    const crown=o=>o.material.userData.moves&&!o.material.userData.flag;
+    SG.slotmat.scene(root,[
+      {key:'world-solid',glass:'Lantern_01_glass',pick:o=>!isRock(o)&&o.name!=='Paving'&&!crown(o),tag:m=>m.userData.flag?1:0,hook:s=>sway(s,'vTag > 0.5')},
+      {key:'world-crown',moves:true,order:-.5,pick:o=>!forest&&crown(o),hook:s=>sway(s,'')}
+    ]);
+    const rock=stone();rock.side=T.DoubleSide;
+    SG.slotmat.tint(rocks,rock);
     SG.perf.mergeStatic(root);
     scene.add(root);
     return root;

@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 660925], ['assets/pack_tex.js', 2887052], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 629325], ['assets/pack_sculpt.js', 6703569]];
+  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 660925], ['assets/pack_tex.js', 1711558], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 629325], ['assets/pack_sculpt.js', 6703569]];
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
@@ -54,11 +54,11 @@
 
   /* ---------- 下載資源包 ---------- */
   var models = [
-    { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v1.glb', size: 2246264, loaded: 0 },
+    { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v2.glb', size: 1824568, loaded: 0 },
     { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v1.glb', size: 1589692, loaded: 0 },
-    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v1.glb', size: 1157800, loaded: 0 },
+    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v2.glb', size: 1032360, loaded: 0 },
     { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v1.glb', size: 802568, loaded: 0 },
-    { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v1.glb', size: 3014728, loaded: 0 },
+    { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v2.glb', size: 2103520, loaded: 0 },
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v12.glb', size: 6937764, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v3.glb', size: 3583724, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v3.glb', size: 2183632, loaded: 0 },

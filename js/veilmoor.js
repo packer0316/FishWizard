@@ -6,6 +6,7 @@ const lamps=[[3.78,1.93,-21.62,2.7],[7.61,1.94,-19.94,2.7],[6.15,1.94,-21.39,3.3
              [-9.33,1.52,-27.8,2.4],[-1.94,1.43,-27.8,2.25]];
 const fogDensity=.0035;
 const terrace=new T.Group();
+let showTerrace=null;
 // 以視線方向取樣，讓遠地與天空在任何表演鏡位都接到同一片霧。
 const edgeMist=`
 vec3 edgeMist(vec2 dir){
@@ -226,9 +227,10 @@ function turf(scene,ground){
  mat.name='GrassBlade';mat.side=T.DoubleSide;mat.alphaTest=.26;surface(mat);
  let clump=new T.Mesh(g,mat);clump.receiveShadow=true;clump.renderOrder=1;scene.add(clump);
 }
-function surface(m){
+// 合併過的石材與鐵件（merged）：蠟燭那一格的編號是 1，不加月光的輪廓亮邊
+function surface(m,merged){
  const tuft=m.name==='GrassBlade',lawn=tuft||m.name==='HeatherGround',weed=m.name==='MoorWeeds';
- m.envMapIntensity=0; // 夜間環境反射仍留給角色，石材與草地由墓園本身的月光著色。
+ if(!merged)m.envMapIntensity=0; // 夜間環境反射仍留給角色，石材與草地由墓園本身的月光著色。
  if(weed||tuft)m.userData.moves=true;
  if(m.map)m.map.anisotropy=lawn?4:2;
  if(m.name==='GatePiercework')m.map.wrapS=m.map.wrapT=T.ClampToEdgeWrapping;
@@ -264,14 +266,16 @@ function surface(m){
    float baseHeight=worldP.y-hill(worldP.z);
    ${tuft?'gl_FragColor.rgb*=.81+.77*glitter;':''}
    ${(!lawn&&!weed&&m.name!=='Wax')?`
+   ${merged?'if(sTag<.5){':'{'}
    float rim=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
    vec3 wn=inverseTransformDirection(normal,viewMatrix);
    float grazing=smoothstep(-.44,.62,dot(wn,normalize(vec3(-.34,.48,-1.))));
    gl_FragColor.rgb+=rim*grazing*vec3(.177,.104,.218)*(.3+diffuseColor.rgb);
-   gl_FragColor.rgb*=mix(.45,1.,smoothstep(-.12,.78,baseHeight));`:''}
+   gl_FragColor.rgb*=mix(.45,1.,smoothstep(-.12,.78,baseHeight));
+   }`:''}
    float embers=${lawn?'contact.b':'texture2D(MeadowField,.5+worldP.xz/64.).b'};
    gl_FragColor.rgb+=vec3(.53,.16,.034)*embers*exp(-abs(baseHeight-.22)*1.94)*(.49+diffuseColor.rgb);
-   gl_FragColor.rgb*=${lawn?'vec3(.85,1.,1.)':weed?'vec3(.41,.53,.57)':m.name==='Wax'?'vec3(1.)':'vec3(.56,.57,.71)'};
+   gl_FragColor.rgb*=${lawn?'vec3(.85,1.,1.)':weed?'vec3(.41,.53,.57)':m.name==='Wax'?'vec3(1.)':merged?'(sTag<.5?vec3(.56,.57,.71):vec3(1.))':'vec3(.56,.57,.71)'};
    gl_FragColor.rgb=fogToSurface(gl_FragColor.rgb,worldP);
    ${m.name==='HeatherGround'?`float outer=max(abs(worldP.x)*1.32,max(-worldP.z,worldP.z*1.4));
    if(outer>29.)gl_FragColor.rgb=mix(gl_FragColor.rgb,edgeMist(normalize(worldP.xz-cameraPosition.xz)),smoothstep(29.,46.,outer));`:''}
@@ -380,12 +384,18 @@ veilmoor.build=function(scene){
  root.add(sky);
  turf(root,root.getObjectByName('HeatherGround').material);
  candles(root);
- // 階梯、扶手、銅甕和藤蔓分開合批，避免隱藏露台後共用的深度網格仍擋住畫面。
+ // 階梯、扶手、銅甕和藤蔓跟著一起合批，但排在最後：隱藏露台時，影子、深度、色彩都只畫到它們之前。
  terrace.name='VeilmoorTerrace';
  terrace.add(...root.children.filter(o=>o.name.startsWith('Terrace_')));
- S.perf.mergeStatic(root);
- S.perf.mergeStatic(terrace);
  root.add(terrace);
+ // 不透明的石材、鐵件、樹幹、蠟燭一種；鏤空的枯枝、柵欄、鐵花一種。草、草地、天空各自一種
+ const lit={};surface(lit,true);
+ const solid=o=>!/^(HeatherGround|GrassBlade|MoorWeeds)$/.test(o.material.name);
+ S.slotmat.scene(root,[
+  {key:'veilmoor-stone',pick:o=>solid(o)&&!(o.material.alphaTest>0),tag:m=>m.name==='Wax'?1:0,hook:lit.onBeforeCompile},
+  {key:'veilmoor-lace',order:-.5,pick:o=>solid(o)&&o.material.alphaTest>0,hook:lit.onBeforeCompile}
+ ]);
+ showTerrace=S.perf.mergeStatic(root,terrace);
  scene.add(root);
  return root;
 };
@@ -408,7 +418,8 @@ veilmoor.light=function(e,scene,nightMap){
 
 veilmoor.update=function(t){
  // 跟巫師同步進出鏡。古龍落在拉霸機時，低機位會退進階梯下方。
- terrace.visible=!(S.cam.shot.w>.02 && S.cam.position.z<S.CFG.wizard.z+2.6);
+ const near=!(S.cam.shot.w>.02 && S.cam.position.z<S.CFG.wizard.z+2.6);
+ if(showTerrace)showTerrace(near);else terrace.visible=near;
  U.clockWind.value=t;U.clockTime.value=t;U.screenY.value=S.gfx.h;
  U.mistStrength.value=Math.min(2.5,S.gfx.scene.fog.density/fogDensity);
  S.env.torchLights.forEach(({L},i)=>{

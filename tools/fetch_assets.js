@@ -34,9 +34,7 @@ function api(id) {
 const TEXTURES = [
   { id: 'monastery_stone_floor', key: 'floor', size: 1024, maps: ['Diffuse', 'nor_gl', 'arm'] },
   { id: 'stone_brick_wall_001', key: 'wall', size: 1024, maps: ['Diffuse', 'nor_gl', 'arm'] },
-  { id: 'mossy_cobblestone', key: 'cobble', size: 1024, maps: ['Diffuse', 'nor_gl'] },
-  { id: 'forest_leaves_02', key: 'leaves', size: 512, maps: ['Diffuse', 'nor_gl'] },
-  { id: 'roof_slates_02', key: 'roof', size: 512, maps: ['Diffuse', 'nor_gl', 'arm'] },
+  { id: 'roof_slates_02', key: 'roof', size: 512, maps: ['Diffuse'] },
 ];
 
 /* ---------- 模型：場景擺設 ---------- */

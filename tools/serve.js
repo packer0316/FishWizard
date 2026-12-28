@@ -15,7 +15,7 @@ const MIME = {
   '.jpg': 'image/jpeg', '.png': 'image/png', '.mp3': 'audio/mpeg'
 };
 const GAME_FILES = [
-  /^\/assets\/worlds\/(?:Square|Shrine|AstrolabeHall|Moonkeep|Veilmoor)_v1\.glb$/,
+  /^\/assets\/worlds\/(?:Square_v1|AstrolabeHall_v1|Shrine_v2|Moonkeep_v2|Veilmoor_v2)\.glb$/,
   /^\/(?:index\.html|cover\.jpg|css\/[\w-]+\.css)$/,
   /^\/(?:js\/(?:creatures\/)?|lib\/)[\w-]+(?:\.min)?\.js$/,
   /^\/assets\/(?:pack_\w+\.js|audio\/bgm\.mp3|help\/\w+\.jpg)$/,

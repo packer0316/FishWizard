@@ -34,11 +34,11 @@
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, 0, -12);
     geo.setAttribute('uv2', geo.attributes.uv);
+    var arm = texRepeat(T.tex_floor_arm, W * rep, D * rep);   // 粗糙度與環境遮蔽是同一張圖，共用一份
     var mat = new THREE.MeshStandardMaterial({
       map: texRepeat(T.tex_floor_col, W * rep, D * rep),
       normalMap: texRepeat(T.tex_floor_nrm, W * rep, D * rep),
-      roughnessMap: texRepeat(T.tex_floor_arm, W * rep, D * rep),
-      aoMap: texRepeat(T.tex_floor_arm, W * rep, D * rep),
+      roughnessMap: arm, aoMap: arm,
       normalScale: new THREE.Vector2(1.1, 1.1),
       roughness: 1, metalness: 0, envMapIntensity: 1.0
     });
@@ -346,7 +346,8 @@ vec4 tri(sampler2D t){ vec3 w = tw(); vec3 p = vWP * 0.33; return texture2D(t, p
     return m;
   }
 
-  function fortDetail(sh) {
+  function fortDetail(sh, on) {                // on：合併材質時，只有城堡砌體那幾格要加細節（GLSL 條件）
+    on = on || 'true';
     sh.uniforms.uDet = { value: SG.assets.tex.det_rock };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
@@ -357,18 +358,22 @@ vec3 gDet = vec3(0.5);
 vec3 detTri(){ vec3 w = pow(abs(normalize(vWN)), vec3(6.0)); w /= (w.x + w.y + w.z); vec3 p = vWP * 0.42;
   return texture2D(uDet, p.zy).rgb * w.x + texture2D(uDet, p.xz).rgb * w.y + texture2D(uDet, p.xy).rgb * w.z; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-gDet = detTri();
-diffuseColor.rgb *= mix(1.0, gDet.g * 1.99, 0.8) * (0.72 + 0.56 * gDet.r);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (gDet.b - 0.5) * 0.3, 0.3, 1.0);')
+if (${on}) {
+  gDet = detTri();
+  diffuseColor.rgb *= mix(1.0, gDet.g * 1.99, 0.8) * (0.72 + 0.56 * gDet.r);
+}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+if (${on}) roughnessFactor = clamp(roughnessFactor + (gDet.b - 0.5) * 0.3, 0.3, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{
+if (${on}) {
   float H = (gDet.r - 0.5) * 0.05;
   vec3 sp = -vViewPosition; vec3 sx = dFdx(sp), sy = dFdy(sp);
   vec3 R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1);
   vec3 gr = sign(det) * (dFdx(H) * R1 + dFdy(H) * R2);
   normal = normalize(abs(det) * normal - gr);
+${SPEC_AA}
 }
-` + SPEC_AA);
+`);
   }
   function windows(scene) {
     const WALL_FACE = -25.285, GATE_Z = -26.62;
@@ -493,7 +498,11 @@ diffuseColor.rgb *= mix(1.0, gDet.g * 1.99, 0.8) * (0.72 + 0.56 * gDet.r);`)
       var m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: li ? new THREE.Color(0.006, 0.009, 0.016) : new THREE.Color(0.014, 0.021, 0.04), fog: false }));
       m.frustumCulled = false; m.renderOrder = -9; scene.add(m);
     });
-    var floorOut = new THREE.Mesh(new THREE.PlaneGeometry(900, 500), new THREE.MeshStandardMaterial({ color: 0x0a0d10, roughness: 1 }));
+    // 城外的地面：中間挖掉石板那一塊（x ±32、z −42..18），不然被蓋住的半個畫面都白算一次光照
+    var yard = new THREE.Shape([[-450, -250], [450, -250], [450, 250], [-450, 250]].map(function (p) { return new THREE.Vector2(p[0], p[1]); }));
+    yard.holes.push(new THREE.Path([[-32, -168], [-32, -108], [32, -108], [32, -168]].map(function (p) { return new THREE.Vector2(p[0], p[1]); })));
+    var floorOut = new THREE.Mesh(new THREE.ShapeGeometry(yard), new THREE.MeshStandardMaterial({ color: 0x0a0d10, roughness: 1 }));
+    floorOut.name = 'Outskirts';
     floorOut.rotation.x = -Math.PI / 2; floorOut.position.set(0, -0.03, -150); scene.add(floorOut);
   }
 
@@ -702,9 +711,9 @@ void main(){
     env.scene = court;
     ground(court);
     magicCircle(court);
-    SG.buildCastle(court, stone, fortDetail);
     windows(court);
     backdrop(court);
+    SG.buildCastle(court, stone, fortDetail);
     sky(court);
     env.scene = scene;
     if (SG.perf.on) {
@@ -712,6 +721,8 @@ void main(){
       env.floor.renderOrder = 10;
       court.traverse(function (o) { if (o.renderOrder < 0) o.renderOrder = 40 - o.renderOrder; });
     }
+    // 遠景（樹林、山脊、窗洞裡的燈火、塔樓的亮窗、門後的暗處）全部不受光，一次畫完，排在天空之後
+    SG.slotmat.flats(court, court.children.filter(function (o) { return o.isMesh && o.material.isMeshBasicMaterial; }), { name: 'Backdrop', order: 51 });
     SG.perf.mergeStatic(court);
     flames(scene);
     lights(scene);

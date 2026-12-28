@@ -1,4 +1,4 @@
-/* 合併材質：一隻怪物身上的好幾種材質，用同一支著色器一次畫完（顯示卡一次只能用一種材質畫，材質越多、每幀的繪製次數就越多）。
+/* 合併材質：一隻怪物（或一個場景）的好幾種材質，用同一支著色器一次畫完（顯示卡一次只能用一種材質畫，材質越多、每幀的繪製次數就越多）。
  *
  *   原本：臉、手、衣服、鐵鍊…各是一種材質，各畫一次。
  *   合併：每個頂點記住自己屬於第幾格（aSlot），每一格的顏色、粗糙度、金屬感、法線強度、自發光存在 uniform 陣列；
@@ -17,6 +17,14 @@
  *   SG.slotmat.slot(mat, '原材質名')    執行中改某一格：.color(r,g,b)  .emissive(r,g,b)（已乘上強度）  .glow(k)（原本的自發光 × k）  .rough(v)  .metal(v)；沒有這一格回傳 null
  *   SG.slotmat.pair(geoA, geoB, bone)   SDF 怪物：兩塊幾何併成一塊，aK = 0 / 1，配合 cmat.make 的 second 選項；bone = geoB 不蒙皮時掛在第幾根骨頭
  *   SG.slotmat.over(inst, o)            SDF 怪物：第二塊（aK = 1）是半透明的薄片（妖精的翅膀、魔法書的燙金），用自己的公式算，跟身體一次畫完
+ *
+ *   場景（不蒙皮、不會動的東西），都要在 perf.mergeStatic 之前呼叫：
+ *   SG.slotmat.scene(root, [設定…])     同一類的受光材質合成一種。設定：pick(網格) 要不要合、tag(材質) 給 hook 用的編號（著色器裡是 sTag，頂點是 vTag）、
+ *                                       hook + key 共用的 onBeforeCompile 與程式名稱；環境反射強度、要不要接收影子每一格各自記住。
+ *                                       moves = 會隨風動（不進共用的影子與深度）；glass = 半透明材質的名稱：跟著共用貼圖，但另外畫一次；
+ *                                       order = 繪製順序。鏤空的樹葉不在共用的深度裡，要排在建築前面（-0.5）先畫，被葉子擋住的牆面才不會白算光照
+ *   SG.slotmat.tint(網格們, 材質)       只差顏色的：顏色寫進頂點，共用同一個材質
+ *   SG.slotmat.flats(parent, 網格們, o)  不受光的（MeshBasicMaterial，實例化、加色、鏤空都可以）合成一個網格。o.opaque = 全部不透明；o.code = { 材質名: 改 diffuseColor 的 GLSL }
  * 預設開啟；網址加 ?merge=0 關掉對照（模型一樣，只是每種材質各畫一次）。 */
 (function () {
   'use strict';
@@ -34,7 +42,8 @@
     gl.texStorage3D(TA, Math.floor(Math.log2(Math.max(W, H))) + 1, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, W, H, texs.length);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    texs.forEach((t, i) => gl.texSubImage3D(TA, 0, 0, 0, i, W, H, 1, gl.RGBA, gl.UNSIGNED_BYTE, t.image));
+    texs.forEach((t, i) => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, !!t.flipY); gl.texSubImage3D(TA, 0, 0, 0, i, W, H, 1, gl.RGBA, gl.UNSIGNED_BYTE, t.image); });
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.generateMipmap(TA);
     gl.texParameteri(TA, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(TA, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.texParameteri(TA, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(TA, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -49,7 +58,7 @@
   /* 一池貼圖（色彩格式相同）→ 貼圖單元。回傳 { units: [貼圖], code: [每張圖的編號 = 單元 × 64 + 層] } */
   function pack(texs, srgb) {
     const by = new Map(), units = [], code = [];
-    texs.forEach((t, i) => { const k = t.image.width + 'x' + t.image.height + (t.wrapS === T.RepeatWrapping && t.wrapT === T.RepeatWrapping ? '' : '|' + i); by.has(k) ? by.get(k).push(i) : by.set(k, [i]); });
+    texs.forEach((t, i) => { const k = t.image.width + 'x' + t.image.height + 'a' + t.anisotropy + (t.wrapS === T.RepeatWrapping && t.wrapT === T.RepeatWrapping ? '' : '|' + i); by.has(k) ? by.get(k).push(i) : by.set(k, [i]); });
     by.forEach(function (ids) {
       ids.forEach((i, l) => { code[i] = units.length * 64 + l; });
       units.push(ids.length > 1 ? stack(ids.map(i => texs[i]), srgb) : texs[ids[0]]);
@@ -61,7 +70,7 @@
   S.unify = function (root, cfg, cast) {
     cfg = cfg || {};
     const meshes = [], mats = [], skip = cfg.skip || [], unlit = cfg.unlit || [], fade = cfg.fade || [], blend = cfg.blend || [];
-    root.traverse(m => { if (m.isMesh && !Array.isArray(m.material) && (!m.material.transparent || blend.indexOf(m.material.name) >= 0) && skip.indexOf(m.material.name) < 0) meshes.push(m); });
+    root.traverse(m => { if (m.isMesh && !Array.isArray(m.material) && (cfg.pick ? cfg.pick(m) : (!m.material.transparent || blend.indexOf(m.material.name) >= 0) && skip.indexOf(m.material.name) < 0)) meshes.push(m); });
     const thin = m => blend.indexOf(m.material.name) >= 0;
     meshes.filter(thin).forEach(m => { meshes.push(meshes.splice(meshes.indexOf(m), 1)[0]); m.parent.add(m); });      // 排到最後，合併後的三角形才會畫在身體上面
     if (blend.length) { const seq = []; root.traverse(m => { if (meshes.indexOf(m) >= 0) seq.push(thin(m)); }); if (seq.lastIndexOf(false) > seq.indexOf(true)) throw Error('slotmat：半透明的部位沒有排在最後'); }
@@ -69,10 +78,12 @@
     if (mats.length < 2) return null;
     unlit.concat(fade, blend, skip).forEach(n => { if (!mats.some(m => m.name === n) && skip.indexOf(n) < 0) throw Error('slotmat：沒有這種材質 ' + n); });
     const N = mats.length, key = 'slot' + (++serial), set = S.sets[key] = { key: key, names: mats.map(m => m.name), n: N, masked: false, fade: fade.length > 0, blend: blend.length > 0, cull: cfg.double === 'cull' && mats.some(m => m.side !== T.DoubleSide),
+      vc: !cfg.pick || meshes.some(m => m.material.vertexColors && m.geometry.attributes.color),
       tan: meshes.some(m => m.geometry.attributes.tangent && m.material.normalMap) };   // 有的模型附切線、有的沒有：法線貼圖的算法不同，兩種都要跟原本一樣
     set.col = new Float32Array(N * 4);                        // 顏色 rgb、粗糙度
     set.pbr = new Float32Array(N * 4);                        // 金屬、法線強度、環境遮蔽強度、鏤空門檻
-    set.emi = new Float32Array(N * 4);                        // 自發光 rgb、旗標（1 不受光、2 不投影、4 法線貼圖的 y 反向、8 只有單面、16 熄掉就消失、32 半透明）
+    set.emi = new Float32Array(N * 4);                        // 自發光 rgb、旗標（1 不受光、2 不投影、4 法線貼圖的 y 反向、8 只有單面、16 熄掉就消失、32 半透明、64 不接收影子）
+    set.ext = cfg.pick ? new Float32Array(N * 4) : null;      // 場景才有：環境反射強度、編號
     set.lay = new Float32Array(N * 4).fill(-1);               // 顏色、法線、粗糙金屬、自發光各用哪一張（單元 × 64 + 層）；-1 = 沒有
     const srgb = [], linear = [];
     function layer(L, t) {
@@ -90,12 +101,14 @@
       set.col.set([c.r, c.g, c.b, m.roughness === undefined ? 1 : m.roughness], k);
       set.pbr.set([m.metalness || 0, nor ? m.normalScale.x : 0, orm && m.aoMap ? m.aoMapIntensity : 0, m.alphaTest || 0], k);
       const e = m.emissive, ei = e ? m.emissiveIntensity : 0;
-      set.emi.set([e ? e.r * ei : 0, e ? e.g * ei : 0, e ? e.b * ei : 0, (flat ? 1 : 0) + ((cast && !cast(m)) || blend.indexOf(m.name) >= 0 ? 2 : 0) + (blend.indexOf(m.name) >= 0 ? 32 : 0) + (flipY ? 4 : 0) + (m.side !== T.DoubleSide ? 8 : 0) + (fade.indexOf(m.name) >= 0 ? 16 : 0)], k);
+      set.emi.set([e ? e.r * ei : 0, e ? e.g * ei : 0, e ? e.b * ei : 0, (flat ? 1 : 0) + ((cast && !cast(m)) || blend.indexOf(m.name) >= 0 ? 2 : 0) + (blend.indexOf(m.name) >= 0 ? 32 : 0) + (flipY ? 4 : 0) + (m.side !== T.DoubleSide ? 8 : 0) + (fade.indexOf(m.name) >= 0 ? 16 : 0) + (cfg.pick && !meshes.find(o => o.material === m).receiveShadow ? 64 : 0)], k);
+      if (set.ext) set.ext.set([m.envMapIntensity, cfg.tag ? cfg.tag(m) : 0], k);
       set.lay.set([layer(srgb, m.map), layer(linear, nor), layer(linear, orm), layer(srgb, m.emissiveMap)], k);
       // 只有環境遮蔽、沒有粗糙金屬圖（或反過來）的情形：目前的模型沒有，遇到就擋下來，不要默默畫錯
       if (orm && !m.roughnessMap) throw Error('slotmat：只有環境遮蔽圖 ' + m.name);
       if (m.alphaTest > 0) set.masked = true;
     });
+    set.recv = !!cfg.pick && meshes.some(m => m.receiveShadow) && meshes.some(m => !m.receiveShadow);
     set.has = { map: false, normal: false, orm: false, emissive: false };
     const S1 = pack(srgb, true), L1 = pack(linear, false);
     for (let i = 0; i < N; i++) ['map', 'normal', 'orm', 'emissive'].forEach(function (kind, j) {
@@ -107,12 +120,12 @@
     set.pool = { S: S1.units, L: L1.units };
     if (S1.units.length + L1.units.length > UNITS) throw Error('slotmat：貼圖單元 ' + (S1.units.length + L1.units.length) + ' 個，超過 ' + UNITS + ' 個（手機會畫不出來）');
 
-    const mat = new T.MeshStandardMaterial({ roughness: 1, metalness: 1, vertexColors: true, side: cfg.double ? T.DoubleSide : T.FrontSide });
+    const mat = new T.MeshStandardMaterial({ roughness: 1, metalness: 1, vertexColors: set.vc, side: cfg.double ? T.DoubleSide : T.FrontSide });
     mat.name = 'Merged'; mat.userData.slotKey = key; mat.userData.slotMasked = set.masked; mat.userData.slotBlend = set.blend;
     meshes.forEach(function (m) {
       const i = mats.indexOf(m.material), two = !cfg.double && m.material.side === T.DoubleSide;
       m.userData.noCast = !!(cast && !cast(m.material)) || thin(m);
-      m.geometry = slotGeo(m.geometry, i, two, m.material.vertexColors, set.tan, !!m.material.normalMap);
+      m.geometry = slotGeo(m.geometry, i, two, m.material.vertexColors, set.tan, !!m.material.normalMap, set.vc);
       m.material = mat;
     });
     return mat;
@@ -124,10 +137,10 @@
     return out;
   }
   /* 頂點加上 aSlot（格號 × 4，有切線 + 2，複製出來的背面再 + 1）；沒有頂點色的補白色、沒有貼圖座標的補 0；two = 複製一份反過來的三角形 */
-  function slotGeo(g, i, two, vc, tan, nor) {
+  function slotGeo(g, i, two, vc, tan, nor, tint) {
     const at = g.attributes, n = at.position.count, k = two ? 2 : 1, out = new T.BufferGeometry();
-    const src = { position: floats(at.position, n, 3), normal: floats(at.normal, n, 3), uv: at.uv ? floats(at.uv, n, 2) : new Float32Array(n * 2),
-      color: at.color && vc ? floats(at.color, n, 3) : new Float32Array(n * 3).fill(1) };
+    const src = { position: floats(at.position, n, 3), normal: floats(at.normal, n, 3), uv: at.uv ? floats(at.uv, n, 2) : new Float32Array(n * 2) };
+    if (tint) src.color = at.color && vc ? floats(at.color, n, 3) : new Float32Array(n * 3).fill(1);
     if (at.color && vc && at.color.itemSize === 4) for (let v = 0; v < n; v++) if (at.color.getW(v) < 0.999) throw Error('slotmat：頂點色有透明度');
     const own = tan && nor && !!at.tangent;
     if (tan) {
@@ -169,12 +182,12 @@
         `\nvec4 tex${p}(float code) {\n  int c = int(code + 0.5), u = c >> 6;\n` + U.map((t, i) => i < U.length - 1 ? `  if (u == ${i}) return ${one(t, i)};\n` : `  return ${one(t, i)};\n`).join('') + '}';
     }).join('\n');
   }
-  const kindKey = set => ['S', 'L'].map(p => set.pool[p].map(t => t.isDataArrayTexture ? 'a' : 't').join('')).join('_') + Object.keys(set.has).map(k => set.has[k] ? 1 : 0).join('') + set.n + (set.masked ? 'm' : '') + (set.tan ? 'T' : '') + (set.cull ? 'c' : '') + (set.fade ? 'f' : '') + (set.blend ? 'b' : '');
+  const kindKey = set => ['S', 'L'].map(p => set.pool[p].map(t => t.isDataArrayTexture ? 'a' : 't').join('')).join('_') + Object.keys(set.has).map(k => set.has[k] ? 1 : 0).join('') + set.n + (set.masked ? 'm' : '') + (set.tan ? 'T' : '') + (set.cull ? 'c' : '') + (set.fade ? 'f' : '') + (set.blend ? 'b' : '') + (set.ext ? 'e' : '') + (set.vc ? '' : 'n') + (set.recv ? 'r' : '');
   function common(set) {
     return `
 varying vec2 vSUv;
 varying float vSlot;
-uniform vec4 uSlotCol[${set.n}], uSlotPbr[${set.n}], uSlotEmi[${set.n}], uSlotLay[${set.n}];`;
+uniform vec4 uSlotCol[${set.n}], uSlotPbr[${set.n}], uSlotEmi[${set.n}], uSlotLay[${set.n}]${set.ext ? `, uSlotExt[${set.n}]` : ''};`;
   }
 
   // slots.double = 'cull'：單面的部位丟掉看不到的那一面。放在 main 的第一行，後面的光照都不用算
@@ -186,6 +199,7 @@ if (${face} && (int(uSlotEmi[int(vSlot + 0.5) >> 2].w + 0.5) & 8) != 0) discard;
     if (!set) return mat;
     // 每隻各有一份參數（眼睛、燈火的亮度會各自變），貼圖共用
     const u = { uSlotCol: { value: set.col.slice() }, uSlotPbr: { value: set.pbr.slice() }, uSlotEmi: { value: set.emi.slice() }, uSlotLay: { value: set.lay } };
+    if (set.ext) u.uSlotExt = { value: set.ext };
     ['S', 'L'].forEach(p => set.pool[p].forEach((t, i) => { u['t' + p + i] = { value: t }; }));
     Object.defineProperty(mat, 'slotU', { value: u, configurable: true });
     mat.uniforms = u;                                         // perf.warm 從這裡找到要先上傳的貼圖
@@ -199,8 +213,8 @@ if (${face} && (int(uSlotEmi[int(vSlot + 0.5) >> 2].w + 0.5) & 8) != 0) discard;
       if (base) base.call(mat, sh, r);
       Object.assign(sh.uniforms, u);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aSlot;\nvarying vec2 vSUv;\nvarying float vSlot;' + (set.tan ? '\nattribute vec4 aTan;\nvarying vec3 vSTan, vSBit;' : ''))
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSUv = uv; vSlot = aSlot;');
+        .replace('#include <common>', '#include <common>\nattribute float aSlot;\nvarying vec2 vSUv;\nvarying float vSlot;' + (set.ext ? `\nuniform vec4 uSlotExt[${set.n}];` : '') + (set.tan ? '\nattribute vec4 aTan;\nvarying vec3 vSTan, vSBit;' : ''))
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSUv = uv; vSlot = aSlot;' + (set.ext ? '\nfloat vTag = uSlotExt[int(aSlot + 0.5) >> 2].y;' : ''));
       // 接收影子的取樣點會沿法線推開一點。雙面材質的背面是用正面的法線推，複製出來的背面也要一樣
       const bias = 'inverseTransformDirection( transformedNormal, viewMatrix )', shadow = T.ShaderChunk.shadowmap_vertex;
       if (shadow.indexOf(bias) < 0) throw Error('slotmat：找不到影子的法線偏移');
@@ -223,7 +237,7 @@ if (${face} && (int(uSlotEmi[int(vSlot + 0.5) >> 2].w + 0.5) & 8) != 0) discard;
         .replace('#include <common>', `#include <common>${common(set)}
 ${decl(set, ['S', 'L'])}
 ${set.tan ? 'varying vec3 vSTan, vSBit;' : ''}
-vec4 sC, sP, sE, sL; vec3 sBase, sORM = vec3(1.0); float sFace = 1.0; int sFlag = 0, sCode = 0;
+vec4 sC, sP, sE, sL; vec3 sBase, sORM = vec3(1.0); float sFace = 1.0; int sFlag = 0, sCode = 0;${set.ext ? ' float sEnv = 1.0, sTag = 0.0;' : ''}
 vec3 slotNormal(vec3 eye, vec3 N, vec3 mapN, float face) {      // 同 three.js 的 perturbNormal2Arb
   vec3 q0 = dFdx(eye), q1 = dFdy(eye);
   vec2 st0 = dFdx(vSUv), st1 = dFdy(vSUv);
@@ -236,10 +250,10 @@ vec3 slotNormal(vec3 eye, vec3 N, vec3 mapN, float face) {      // 同 three.js 
 {
   sCode = int(vSlot + 0.5); int i = sCode >> 2;
   sFace = (sCode & 1) == 1 ? -1.0 : 1.0;
-  sC = uSlotCol[i]; sP = uSlotPbr[i]; sE = uSlotEmi[i]; sL = uSlotLay[i]; sFlag = int(sE.w + 0.5);${set.fade ? '\n  if ((sFlag & 16) != 0 && sE.r + sE.g + sE.b < 0.002) discard;' : ''}
+  sC = uSlotCol[i]; sP = uSlotPbr[i]; sE = uSlotEmi[i]; sL = uSlotLay[i]; sFlag = int(sE.w + 0.5);${set.ext ? ' sEnv = uSlotExt[i].x; sTag = uSlotExt[i].y;' : ''}${set.fade ? '\n  if ((sFlag & 16) != 0 && sE.r + sE.g + sE.b < 0.002) discard;' : ''}
   diffuseColor.rgb *= sC.rgb;
   ${set.has.map ? 'if (sL.x >= 0.0) diffuseColor *= texS(sL.x);' : ''}
-  sBase = diffuseColor.rgb * vColor;                          // 調色、石化之前的顏色，給不受光的部位用
+  sBase = diffuseColor.rgb${set.vc ? ' * vColor' : ''};                          // 調色、石化之前的顏色，給不受光的部位用
   ${set.has.orm ? 'if (sL.z >= 0.0) sORM = texL(sL.z).rgb;' : ''}
 }`)
         .replace('#include <alphatest_fragment>', (set.masked ? 'if (diffuseColor.a < sP.w) discard;' : '') + (set.blend ? 'if ((sFlag & 32) != 0 && diffuseColor.a < 0.06) discard;' : ''))   // 幾乎全透明的點不要寫深度，後面的毛才看得到
@@ -268,6 +282,8 @@ if (sP.z > 0.0) {
 }`)
         .replace(afterHit ? hitLine : '#include <output_fragment>', s => afterHit ? s + unlitCode : unlitCode + s);
       if (set.blend) sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor = (sFlag & 32) != 0 ? vec4(gl_FragColor.rgb * diffuseColor.a, diffuseColor.a) : vec4(gl_FragColor.rgb, 1.0);');
+      if (set.ext) sh.fragmentShader = sh.fragmentShader.replace('#include <envmap_physical_pars_fragment>', T.ShaderChunk.envmap_physical_pars_fragment.replace(/envMapIntensity/g, 'sEnv'));
+      if (set.recv) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin.replace(/\breceiveShadow\b/g, '(receiveShadow && (sFlag & 64) == 0)'));
       cull(set, sh, '!gl_FrontFacing');
     };
     return mat;
@@ -309,6 +325,118 @@ if (sP.z > 0.0) {
       rough: function (v) { c[k + 3] = v; },
       metal: function (v) { p[k] = v; }
     };
+  };
+
+  /* ---------- 場景 ---------- */
+  /* 同一類的受光材質合成一種。合完的網格仍然各自獨立，接著由 perf.mergeStatic 接成一個 */
+  S.scene = function (root, list) {
+    if (!S.on) return;
+    list.forEach(function (cfg) {
+      const meshes = [], casts = new Map();
+      root.traverse(m => { if (m.isMesh && !Array.isArray(m.material) && m.material.isMeshStandardMaterial && (!m.material.transparent || m.material.name === cfg.glass) && m.visible && cfg.pick(m)) { meshes.push(m); m.userData.side = m.material.side; casts.set(m.material, casts.get(m.material) || m.castShadow); } });
+      const first = meshes[0] && meshes[0].material, panes = meshes.filter(m => m.material.transparent), pane = panes[0] && panes[0].material, mat = S.unify(root, Object.assign({}, cfg, { pick: m => meshes.indexOf(m) >= 0, double: cfg.double !== false }), m => casts.get(m));
+      if (!mat) return;
+      const set = S.sets[mat.userData.slotKey];
+      mat.name = cfg.key; mat.userData.moves = !!cfg.moves; mat.alphaToCoverage = first.alphaToCoverage;
+      if (cfg.hook) mat.onBeforeCompile = cfg.hook;
+      mat.customProgramCacheKey = () => 'scene-' + cfg.key;
+      if (pane) {
+        const clear = mat.clone();
+        clear.transparent = true; clear.opacity = pane.opacity; clear.depthWrite = pane.depthWrite; clear.userData.onePass = true;
+        clear.name = pane.name; clear.onBeforeCompile = mat.onBeforeCompile; clear.customProgramCacheKey = mat.customProgramCacheKey;
+        S.bind(clear);
+        panes.forEach(m => { m.material = clear; });
+      }
+      S.bind(mat);
+      const recv = meshes.some(m => m.receiveShadow);
+      let depth = null;
+      if (set.masked) {                                       // 有鏤空：影子由它自己投，照貼圖挖洞
+        depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
+        depth.customProgramCacheKey = () => 'scene-depth';
+        S.bindDepth(depth, mat);
+      }
+      meshes.forEach(function (m) {
+        m.receiveShadow = recv;
+        if (cfg.order) m.renderOrder = cfg.order;
+        if (depth && panes.indexOf(m) < 0) { m.castShadow = Array.from(casts.values()).some(Boolean); m.customDepthMaterial = depth; }
+      });
+    });
+  };
+
+  S.tint = function (meshes, mat) {
+    if (!S.on) return;
+    mat.vertexColors = true;
+    const recv = meshes.some(m => m.receiveShadow);
+    meshes.forEach(function (m) {
+      const g = m.geometry, n = g.attributes.position.count, out = new T.BufferGeometry(), c = new Float32Array(n * 3), k = m.material.color;
+      for (const name in g.attributes) out.setAttribute(name, g.attributes[name]);
+      for (let i = 0; i < n; i++) k.toArray(c, i * 3);
+      out.setAttribute('color', new T.BufferAttribute(c, 3));
+      out.setIndex(g.index); out.userData = g.userData;
+      m.geometry = out; m.material = mat; m.receiveShadow = recv;
+    });
+  };
+
+  /* 不受光的東西合成一個網格。每一種材質的顏色直接接到原本的 material.color，所以閃爍、變色照舊改原本的材質就好。
+   * 預設用預乘 alpha 混合：不透明的蓋掉後面，加色的疊上去，同一次繪製裡照順序畫（不透明的先）。
+   * o.order = 繪製順序。材質沒有標成 transparent，所以會跟不透明的東西排在一起；要排在天空後面，加色的邊緣才不會蓋出黑邊 */
+  S.flats = function (parent, meshes, o) {
+    if (!S.on) return null;
+    o = o || {};
+    const add = m => m.material.blending === T.AdditiveBlending;
+    meshes = meshes.filter(m => !add(m)).concat(meshes.filter(add));
+    parent.updateMatrixWorld(true);
+    const inv = parent.matrixWorld.clone().invert(), mats = [], maps = [], pos = [], uv = [], col = [], slot = [], idx = [];
+    const M = new T.Matrix4(), I = new T.Matrix4(), V = new T.Vector3(), C = new T.Color();
+    meshes.forEach(function (m) {
+      const at = m.geometry.attributes, n = at.position.count, ix = m.geometry.index;
+      let k = mats.indexOf(m.material);
+      if (k < 0) k = mats.push(m.material) - 1;
+      for (let c = 0; c < (m.isInstancedMesh ? m.count : 1); c++) {
+        M.multiplyMatrices(inv, m.matrixWorld);
+        C.setRGB(1, 1, 1);
+        if (m.isInstancedMesh) { m.getMatrixAt(c, I); M.multiply(I); if (m.instanceColor) m.getColorAt(c, C); }
+        const base = slot.length;
+        for (let v = 0; v < n; v++) {
+          V.fromBufferAttribute(at.position, v).applyMatrix4(M);
+          pos.push(V.x, V.y, V.z); uv.push(at.uv ? at.uv.getX(v) : 0, at.uv ? at.uv.getY(v) : 0); col.push(C.r, C.g, C.b); slot.push(k);
+        }
+        for (let v = 0; v < (ix ? ix.count : n); v++) idx.push(base + (ix ? ix.getX(v) : v));
+      }
+      m.removeFromParent();
+    });
+    const N = mats.length, par = new Float32Array(N * 4), tinted = col.some(x => x !== 1);
+    mats.forEach(function (m, i) {
+      let t = -1;
+      if (m.map) { t = maps.indexOf(m.map); if (t < 0) t = maps.push(m.map) - 1; }
+      par.set([m.alphaTest || 0, m.fog === false ? 0 : 1, m.blending === T.AdditiveBlending ? 1 : 0, t], i * 4);
+    });
+    const g = new T.BufferGeometry();
+    [['position', pos, 3], ['uv', uv, 2], ['aFlat', slot, 1]].concat(tinted ? [['color', col, 3]] : []).forEach(q => g.setAttribute(q[0], new T.Float32BufferAttribute(q[1], q[2])));
+    g.setIndex(idx);
+    const mat = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: tinted }), u = { uFlatCol: { value: mats.map(m => m.color) }, uFlatPar: { value: par } };
+    maps.forEach((t, i) => { u['uFlat' + i] = { value: t }; });
+    mat.name = o.name || 'Flats'; mat.uniforms = u;           // perf.warm 從 uniforms 找到要先上傳的貼圖
+    if (!o.opaque) {
+      mat.blending = T.CustomBlending; mat.blendEquation = T.AddEquation; mat.blendSrc = T.OneFactor; mat.blendDst = T.OneMinusSrcAlphaFactor;
+    }
+    mat.customProgramCacheKey = () => 'flats-' + mat.name;
+    mat.onBeforeCompile = function (sh) {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFlat;\nvarying vec3 vFlat, vFlatPos;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlat = vec3(uv, aFlat); vFlatPos = (modelMatrix * vec4(position, 1.0)).xyz;');
+      const code = Object.keys(o.code || {}).map(name => mats.map((m, i) => m.name === name ? `if (fk == ${i}) {\n${o.code[name]}\n}` : '').join('')).join('\n');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying vec3 vFlat, vFlatPos;\nuniform vec3 uFlatCol[${N}];\nuniform vec4 uFlatPar[${N}];\n${maps.map((t, i) => `uniform sampler2D uFlat${i};`).join('\n')}`)
+        .replace('#include <map_fragment>', `int fk = int(vFlat.z + 0.5);\nvec4 fp = uFlatPar[fk];\nint fm = int(fp.w + 0.5);\ndiffuseColor.rgb = uFlatCol[fk];\nif (fp.w > -0.5) {\n${maps.map((t, i) => `  if (fm == ${i}) diffuseColor *= texture2D(uFlat${i}, vFlat.xy);`).join('\n')}\n}\n${code}`)
+        .replace('#include <alphatest_fragment>', 'if (diffuseColor.a < fp.x) discard;')
+        .replace('#include <fog_fragment>', T.ShaderChunk.fog_fragment.replace('fogFactor )', 'fogFactor * fp.y )'))
+        .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + (o.opaque ? '' : 'gl_FragColor = fp.z > 0.5 ? vec4(gl_FragColor.rgb * diffuseColor.a, 0.0) : vec4(gl_FragColor.rgb, 1.0);'));
+    };
+    const mesh = new T.Mesh(g, mat);
+    mesh.name = mat.name; mesh.frustumCulled = false; mesh.renderOrder = o.order || 0;
+    parent.add(mesh);
+    return mesh;
   };
 
   /* ---------- SDF 怪物：兩塊幾何併成一塊 ---------- */

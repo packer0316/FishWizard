@@ -3,9 +3,11 @@
  *   SG.perf.hook(renderer)       半透明雙面材質不再每幀重算著色器資訊；陰影專用網格只在畫陰影時出現；怪物由近到遠畫
  *   SG.perf.mergeRig(root, o)    角色 GLB：同一種材質的網格合成一個（配件掛在節點上的也一起），影子另外合成一個。
  *                                在複製實例之前對原始模型做一次，節點名稱、動畫、掛點都不變。o.cast(mat) = 這種材質要不要投影；
- *                                o.slots = 不同的材質也合成一種，一次畫完（設定見 slotmat.js）
+ *                                o.slots = 不同的材質也合成一種，一次畫完（設定見 slotmat.js）；o.self = 影子由合成後的網格自己投，不另外做一個
  *   SG.perf.finishRig(g, depth)  實例做好之後呼叫：接上陰影材質
- *   SG.perf.mergeStatic(root)    不會動的場景：同一種材質合成一個網格、影子合成一個，矩陣凍結不再每幀重算；先畫深度再算光照
+ *   SG.perf.mergeStatic(root, 群組) 不會動的場景：同一種材質合成一個網格、影子合成一個，矩陣凍結不再每幀重算；先畫深度再算光照。
+ *                                群組 = 有時要藏起來的部分（可省略）：一起合併但排在最後，回傳 show(要不要顯示)
+ *   SG.perf.shadowOf(mesh)       另外做一個只投影子的網格（本尊不投影、或合併到別的網格裡時用）
  *   SG.perf.render(fn)           包住每一幀的繪製：這一幀已經算過矩陣的怪物、隱藏的怪物不再重算
  *   await SG.perf.programs(進度)  載入時把所有著色器一起編譯
  *   await SG.perf.warm(進度)      載入時把所有貼圖、模型分批送進顯示卡並畫過一次，再釋放記憶體裡的原圖
@@ -27,7 +29,8 @@
 
   /* ---------- 繪製器 ----------
    * three.js 畫「半透明＋雙面」時會先畫背面、再畫正面，每次都把材質標成要更新，於是每幀都重算一長串著色器參數。
-   * 這裡改成背面、正面各用一份固定的替身材質（數值全部沿用本尊），畫出來一模一樣；加色混合跟先後順序無關，合成一次畫完 */
+   * 這裡改成背面、正面各用一份固定的替身材質（數值全部沿用本尊），畫出來一模一樣；加色混合跟先後順序無關，合成一次畫完。
+   * 正反面不會疊在一起的（永遠面向鏡頭的粒子、窗光）也一次畫完：材質設 userData.onePass */
   const shadowMats = [T.FrontSide, T.DoubleSide].map(function (side) {
     const m = new T.MeshBasicMaterial({ side: side });
     m.name = 'ShadowOnly'; m.visible = false;
@@ -59,7 +62,7 @@
       const side = mat.side;
       mat.version--;                                          // 還原 three.js 剛剛加上去的那一次
       let p = pair.get(mat);
-      if (!p) pair.set(mat, p = mat.blending === T.AdditiveBlending ? [null, stand(mat, T.DoubleSide)] : [stand(mat, T.FrontSide), stand(mat, T.BackSide)]);
+      if (!p) pair.set(mat, p = mat.blending === T.AdditiveBlending || mat.userData.onePass ? [null, stand(mat, T.DoubleSide)] : [stand(mat, T.FrontSide), stand(mat, T.BackSide)]);
       const m = p[side];                                      // BackSide = 1 先來，FrontSide = 0 後到
       if (!m) return;
       m.version = mat.version;
@@ -237,7 +240,7 @@
     const solid = parts.filter(p => plain(p.mat) && p.cast), slotted = p => !!p.mat.userData.slotKey && plain(p.mat);
     const bySide = group(solid, p => p.mat.side === T.DoubleSide ? 1 : 0).filter(g => g.length > 1 || g.some(slotted));
     const baked = new Set([].concat.apply([], bySide));
-    parts.forEach(p => { if (slotted(p)) baked.add(p); });          // 合併材質：影子一律另外畫，不投影的部位（眼睛、燈火）才不會把它拆成兩次
+    if (!o || !o.self) parts.forEach(p => { if (slotted(p)) baked.add(p); });          // 合併材質：影子一律另外畫，不投影的部位（眼睛、燈火）才不會把它拆成兩次
     group(parts, p => p.mat.uuid + '|' + attrs(p.geo) + '|' + baked.has(p)).forEach(g => {
       const m = add(join(g, attrs(g[0].geo).concat('skinIndex', 'skinWeight')), g[0].mat);
       if (baked.has(g[0])) m.userData.shadowBaked = true;
@@ -263,23 +266,27 @@
   };
 
   /* ---------- 靜態場景 ---------- */
-  perf.mergeStatic = function (root) {
-    if (!on) return;
+  perf.shadowOf = function (mesh) {
+    if (!on) return null;
+    const g = new T.BufferGeometry(), side = mesh.material.side === T.DoubleSide ? 1 : 0;
+    g.setAttribute('position', mesh.geometry.attributes.position); g.setIndex(mesh.geometry.index);
+    const m = new T.Mesh(g, shadowMats[side]);
+    m.name = 'StaticShadow'; m.castShadow = true; m.customDepthMaterial = staticDepth[side];
+    m.position.copy(mesh.position); m.quaternion.copy(mesh.quaternion); m.scale.copy(mesh.scale);
+    mesh.parent.add(m); mesh.castShadow = false;
+    return m;
+  };
+
+  perf.mergeStatic = function (root, tail) {
+    if (!on) return null;
     root.updateMatrixWorld(true);
-    // 普通遊戲視角只畫前段索引。切換鏡頭或改變投影後立即恢復整段。
-    function limitHomeView(mesh, parts) {
-      if (!parts.some(p => p.home)) return;
+    // 普通遊戲視角只畫前段索引。切換鏡頭或改變投影後立即恢復整段。near = 每個三角形在普通視角看不看得到
+    const homeOf = parts => [].concat.apply([], parts.map(p => p.home || new Array((p.geo.index || p.geo.attributes.position).count / 3).fill(1)));
+    function limitHomeView(mesh, near) {
       const geo = mesh.geometry, src = geo.index.array;
       const first = [], rest = [];
-      let i = 0;
-      for (const p of parts) {
-        const n = p.geo.index ? p.geo.index.count : p.geo.attributes.position.count;
-        for (let j = 0; j < n; j += 3, i += 3) {
-          const batch = !p.home || p.home[j / 3] ? first : rest;
-          batch.push(src[i], src[i+1], src[i+2]);
-        }
-      }
-      if (!rest.length || i !== src.length) return;
+      for (let i = 0; i < src.length; i += 3) (near[i / 3] ? first : rest).push(src[i], src[i+1], src[i+2]);
+      if (!rest.length || near.length * 3 !== src.length) return;
       src.set(first); src.set(rest, first.length);
       const n = first.length;
       mesh.onBeforeRender = function (renderer, scene, camera) {
@@ -293,63 +300,71 @@
     const inv = root.matrixWorld.clone().invert(), list = [];
     root.traverse(m => {
       if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.visible || Array.isArray(m.material) || m.children.length) return;
-      if (!(m.material.isMeshStandardMaterial || m.material.isMeshBasicMaterial) || m.material.transparent) return;
+      if (!(m.material.isMeshStandardMaterial || m.material.isMeshBasicMaterial) || (m.material.transparent && !m.material.userData.onePass) || m.material.colorWrite === false || shadowMats.indexOf(m.material) >= 0) return;
       list.push({ mesh: m, geo: m.geometry, mat: m.material, matrix: inv.clone().multiply(m.matrixWorld) });
     });
-    // 影子：不管什麼材質都只需要位置，雙面、單面各合成一個
+    // 有時要藏起來的部分排在最後：藏的時候少畫後面那一段就好
+    const ends = [], under = m => { for (; m; m = m.parent) if (m === tail) return true; return false; };
+    list.forEach(p => { p.tail = !!tail && under(p.mesh); });
+    list.sort((a, b) => a.tail - b.tail);
+    const mark = (mesh, at, total) => { if (at < total) ends.push([mesh, at]); };
+    /* 影子與深度：不管什麼材質都只需要位置，全部合成一個。
+     * 單面、雙面混在一起時用單面畫，雙面的把三角形複製一份反過來，結果跟分開畫一樣。
+     * 合併過的材質（slotmat）整個當雙面，原本是單面還是雙面記在 userData.side */
+    const twoSided = p => (p.mesh.userData.side === undefined ? p.mat.side : p.mesh.userData.side) === T.DoubleSide;
     const still = p => plain(p.mat) && p.mesh.castShadow && !p.mesh.customDepthMaterial && !p.mat.userData.moves;
-    group(list.filter(still), p => p.mat.side === T.DoubleSide ? 1 : 0).forEach(g => {
-      if (g.length < 2) return;
+    const solid = list.filter(still);
+    if (solid.length > 1) {
       // 古堡每面四位元遮罩，1 代表色彩與深度，2 代表月光投影，4 代表常用視角。
-      // 空遮罩的場景維持共用同一份幾何，舊 GLB 也可直接載入。
-      const full = join(g, ['position']);
-      let shadow = full;
-      if (g.some(p => p.geo.userData.moonkeepPasses)) {
-        const index = full.index.array, lit = [], cast = [];
-        let off = 0;
-        for (const p of g) {
-          const src = p.geo, mask = src.userData.moonkeepPasses;
-          const n = src.index ? src.index.count : src.attributes.position.count;
-          const bits = mask && src.index ? atob(mask) : '';
-          const local = [];
-          if (bits) p.home = [];
-          for (let j = 0; j < n; j += 3) {
-            const face = j / 3, k = off + j;
-            const flags = bits.length === Math.ceil(n / 6) ? (bits.charCodeAt(face >> 1) >> (4 * (face & 1))) & 15 : 7;
-            if (flags & 2) cast.push(index[k], index[k+1], index[k+2]);
-            if (flags & 1) {
-              lit.push(index[k], index[k+1], index[k+2]);
-              if (bits) p.home.push(flags & 4);
-              if (bits) local.push(src.index.getX(j), src.index.getX(j+1), src.index.getX(j+2));
-            }
+      const mixed = solid.some(p => !twoSided(p)), side = mixed ? 0 : 1;
+      const full = join(solid, ['position']), index = full.index.array, lit = [], cast = [], near = [];
+      const put = (to, k, two) => { to.push(index[k], index[k+1], index[k+2]); if (two) to.push(index[k], index[k+2], index[k+1]); };
+      let off = 0, castAt = -1, litAt = -1;
+      for (const p of solid) {
+        if (p.tail && castAt < 0) { castAt = cast.length; litAt = lit.length; }
+        const src = p.geo, mask = src.userData.moonkeepPasses, two = mixed && twoSided(p);
+        const n = src.index ? src.index.count : src.attributes.position.count;
+        const bits = mask && src.index ? atob(mask) : '', local = [];
+        if (bits) p.home = [];
+        for (let j = 0; j < n; j += 3) {
+          const face = j / 3, k = off + j;
+          const flags = bits.length === Math.ceil(n / 6) ? (bits.charCodeAt(face >> 1) >> (4 * (face & 1))) & 15 : 7;
+          if (flags & 2) put(cast, k, two);
+          if (flags & 1) {
+            put(lit, k, two);
+            near.push(flags & 4); if (two) near.push(flags & 4);
+            if (bits) p.home.push(flags & 4);
+            if (bits) local.push(src.index.getX(j), src.index.getX(j+1), src.index.getX(j+2));
           }
-          if (bits && local.length !== n) {
-            const geo = new T.BufferGeometry();
-            for (const name in src.attributes) geo.setAttribute(name, src.attributes[name]);
-            geo.setIndex(local);
-            p.mesh.geometry = p.geo = geo;
-          }
-          off += n;
         }
-        shadow = new T.BufferGeometry();
-        shadow.setAttribute('position', full.attributes.position);
-        shadow.setIndex(cast);
-        full.setIndex(lit);
+        if (bits && local.length !== n) {
+          const geo = new T.BufferGeometry();
+          for (const name in src.attributes) geo.setAttribute(name, src.attributes[name]);
+          geo.setIndex(local);
+          p.mesh.geometry = p.geo = geo;
+        }
+        off += n;
       }
-      const m = new T.Mesh(shadow, shadowMats[g[0].mat.side === T.DoubleSide ? 1 : 0]);
-      m.name = 'StaticShadow'; m.castShadow = true; m.customDepthMaterial = staticDepth[g[0].mat.side === T.DoubleSide ? 1 : 0];
-      g.forEach(p => { p.mesh.castShadow = false; });
+      const shadow = new T.BufferGeometry();
+      shadow.setAttribute('position', full.attributes.position);
+      shadow.setIndex(cast);
+      full.setIndex(lit);
+      const m = new T.Mesh(shadow, shadowMats[side]);
+      m.name = 'StaticShadow'; m.castShadow = true; m.customDepthMaterial = staticDepth[side];
+      solid.forEach(p => { p.mesh.castShadow = false; });
       root.add(m);
-      const d = new T.Mesh(full, depthMats[g[0].mat.side === T.DoubleSide ? 1 : 0]);
+      const d = new T.Mesh(full, depthMats[side]);
       d.name = 'StaticDepth'; d.renderOrder = -1;             // 在怪物（-2）之後、場景（0）之前
-      if (!SG.gfx.mobile) { limitHomeView(d, g); root.add(d); }                        // 手機的顯示卡本來就會先找出誰在最前面，多畫這一遍只是浪費
-    });
+      if (castAt >= 0) { mark(m, castAt, cast.length); mark(d, litAt, lit.length); }
+      if (!SG.gfx.mobile) { limitHomeView(d, near); root.add(d); }                        // 手機的顯示卡本來就會先找出誰在最前面，多畫這一遍只是浪費
+    }
     group(list, p => [p.mat.uuid, attrs(p.geo), p.mesh.castShadow, p.mesh.receiveShadow, p.mesh.renderOrder, p.mesh.layers.mask, p.mesh.frustumCulled].join('|')).forEach(g => {
-      if (g.length < 2) return;
-      const f = g[0].mesh, m = new T.Mesh(join(g, attrs(f.geometry)), f.material);
-      limitHomeView(m, g);
+      if (g.length < 2) { if (g[0].tail) ends.push([g[0].mesh, 0]); return; }
+      const f = g[0].mesh, m = new T.Mesh(join(g, attrs(f.geometry)), f.material), size = L => L.reduce((n, p) => n + (p.geo.index || p.geo.attributes.position).count, 0);
+      mark(m, size(g.filter(p => !p.tail)), size(g));
+      limitHomeView(m, homeOf(g));
       m.name = f.name; m.castShadow = f.castShadow; m.receiveShadow = f.receiveShadow;
-      m.renderOrder = f.renderOrder; m.layers.mask = f.layers.mask; m.frustumCulled = f.frustumCulled;
+      m.renderOrder = f.renderOrder; m.layers.mask = f.layers.mask; m.frustumCulled = f.frustumCulled; m.customDepthMaterial = f.customDepthMaterial;
       g.forEach(p => p.mesh.removeFromParent());
       root.add(m);
     });
@@ -358,6 +373,12 @@
     root.updateMatrixWorld(true);
     root.traverse(o => { o.matrixAutoUpdate = false; });
     root.matrixWorldAutoUpdate = false;
+    let shown = true;
+    return function (show) {
+      if (show === shown) return;
+      shown = show;
+      ends.forEach(e => { if (e[1]) e[0].geometry.setDrawRange(0, show ? Infinity : e[1]); else e[0].visible = show; });
+    };
   };
 
   /* ---------- 每一幀 ---------- */
