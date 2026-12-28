@@ -7,11 +7,11 @@
 
   function build() {
     const glb = SG.assets.models.snowling;
-    if (!glb) throw Error('缺少 assets/models/snowling/Snowling_v1.glb');
+    if (!glb) throw Error('缺少 assets/models/snowling/Snowling_v2.glb');
     def.model = glb.scene;
     def.clips = names.map(name => {
       const clip = T.AnimationClip.findByName(glb.animations, name);
-      if (!clip || !clip.duration) throw Error('Snowling_v1.glb 缺少動作 ' + name);
+      if (!clip || !clip.duration) throw Error('Snowling_v2.glb 缺少動作 ' + name);
       return clip;
     });
     // 受擊只疊加上半身，避免把正在承重的腳抽回待機位置。
@@ -29,7 +29,7 @@
       return a.setEffectiveWeight(0);
     });
     inst.rig.traverse(o => {
-      if (o.isMesh && o.material.transparent) {
+      if (o.isMesh && o.material.transparent && !o.material.userData.slotBlend) {
         o.castShadow = false;
         o.material.depthWrite = false;
       }
@@ -107,6 +107,7 @@
   }
 
   const def = kit.define('snowling', {
+    slots: { blend: ['Ivory • guard hairs'] },      // 身體、指尖、眼睛亮點、毛邊合成一種材質，一次畫完（slotmat.js）
     height: scale, stride, mass: .85, margin: .85, meander: .11, dieDur: 40 / 30,
     hit: [['Chest', .221, [0, -.04, 0]], ['Head', .196, [0, .142, .014]], ['Pelvis', .172, [0, -.076, 0]]],
     anchors: { head: ['Head', [0, .143, .16]] },

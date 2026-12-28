@@ -17,7 +17,7 @@
   var TIER = fx.TIER = [[0.55, 0.85, 1.7], [0.35, 1.5, 1.15], [1.35, 0.55, 1.9], [2.1, 1.4, 0.45]];
   var ARC = fx.ARC = [1.15, 0.5, 2.5], ARCW = [2.3, 2.0, 2.8];     // 擴散彈：電光紫、接近白的亮核
   // 形狀代號
-  var GLOW = 0, SPARK = 1, RING = 2, STAR = 3, SMOKE = 4, FLAME = 5, WAVE = 6;
+  var GLOW = 0, SPARK = 1, RING = 2, STAR = 3, SMOKE = 4, FLAME = 5, WAVE = 6, HALO = 7;
   fx.S = { GLOW: GLOW, SPARK: SPARK, RING: RING, STAR: STAR, SMOKE: SMOKE, FLAME: FLAME, WAVE: WAVE };
 
   /* ====================================================================
@@ -116,6 +116,9 @@ void main(){
     float n = texture2D(tNoise, q * 0.5 + vec2(vS.y * 0.31, vS.y * 0.17 - uTime * 0.35)).r * 0.6 + texture2D(tNoise, q * 1.3 + vec2(-vS.y * 0.2, -uTime * 0.6)).g * 0.4;
     float body = smoothstep(1.0, 0.1, r) * smoothstep(0.3, 0.78, n + (1.0 - r) * 0.55);
     a = body * (0.55 + 1.2 * smoothstep(0.6, 0.0, r));
+  } else if (sh > 6.5){                            // 怪物身上的光暈：由內往外的漸層，中間兩個轉折點各隻不同（kit.halo），整數 = 半徑 ×100、小數 = 亮度
+    vec2 k1 = vec2(floor(vS.y) * 0.01, fract(vS.y)), k2 = vec2(floor(vS.z) * 0.01, fract(vS.z));
+    a = r < k1.x ? mix(1.0, k1.y, r / k1.x) : r < k2.x ? mix(k1.y, k2.y, (r - k1.x) / (k2.x - k1.x)) : k2.y * max(1.0 - (r - k2.x) / (1.0 - k2.x), 0.0);
   } else {                                         // 衝擊波：外緣銳利、往內拖著一圈漸淡的波紋
     float edge = smoothstep(1.0, 0.965, r) * smoothstep(0.86, 0.965, r);
     float n = texture2D(tNoise, vec2(atan(q.y, q.x) * 0.32, r * 0.5 + vS.y)).r;
@@ -138,6 +141,31 @@ void main(){
     c[i] = r; c[i + 1] = g; c[i + 2] = b; c[i + 3] = alpha || 0;
     v[i] = vx || 0; v[i + 1] = vy || 0; v[i + 2] = vz || 0; v[i + 3] = stretch || 0;
     s[i] = shape || 0; s[i + 1] = rot || 0; s[i + 2] = flat ? 1 : 0; s[i + 3] = k || 0;
+  }
+
+  /* 怪物身上的光暈（燈火、眼睛、妖精的微光；kit.halo）：跟粒子一起畫，不必每個光暈各畫一次 */
+  var HX = new THREE.Vector3(), HY = new THREE.Vector3();
+  function halos(cam) {
+    var G = SG.game, right = VA, up = VB, e;
+    if (!G || !G.monsters) return;
+    for (var i = 0; i < G.monsters.length; i++) {
+      var m = G.monsters[i], L = m.active && m.inst && m.inst.halos;
+      if (!L || !m.inst.group.visible) continue;
+      for (var j = 0; j < L.length; j++) {
+        var h = L[j], c = h.material.color, k = h.material.opacity;
+        if (!h.visible || k <= 0 || wN >= MAX + 255) continue;
+        h.updateWorldMatrix(true, false); e = h.matrixWorld.elements;
+        var sx = HX.setFromMatrixColumn(h.matrixWorld, 0).length(), sy = HY.setFromMatrixColumn(h.matrixWorld, 1).length(), a = h.material.rotation;
+        // 橢圓的光暈：借用粒子「沿速度拉長」的算法，速度取鏡頭平面上轉了 a 的方向
+        right.setFromMatrixColumn(cam.matrixWorld, 0).multiplyScalar(Math.cos(a)).addScaledVector(up.setFromMatrixColumn(cam.matrixWorld, 1), Math.sin(a));
+        draw(e[12], e[13], e[14], sy, c.r * k, c.g * k, c.b * k, 0, HALO, h.fall[0], right.x, right.y, right.z, sx - sy, 0, h.fall[1]);
+      }
+    }
+  }
+
+  /* 送進顯示卡：只送這一幀用到的前 n 筆，沒有就不送（整塊送的話，場上沒幾顆粒子也要每幀搬 460 KB） */
+  function send(n) {
+    for (var i = 1; i < arguments.length && n > 0; i++) { var a = arguments[i]; a.updateRange.count = Math.min(n * a.itemSize, a.array.length); a.needsUpdate = true; }
   }
 
   function stepParticles(dt) {
@@ -627,7 +655,7 @@ void main(){
       DM.updateMatrix(); coinMesh.setMatrixAt(n++, DM.matrix);
     }
     coinMesh.count = n;
-    coinMesh.instanceMatrix.needsUpdate = true;
+    send(n, coinMesh.instanceMatrix);
   }
 
   /* ====================================================================
@@ -712,7 +740,7 @@ float spNoise(vec3 x) {
       DS.updateMatrix(); spillMesh.setMatrixAt(n++, DS.matrix);
     }
     spillMesh.count = n;
-    spillMesh.instanceMatrix.needsUpdate = true;
+    send(n, spillMesh.instanceMatrix);
   }
 
   /* ====================================================================
@@ -1273,6 +1301,7 @@ float spNoise(vec3 x) {
       draw(b.x, b.y, b.z, s * 0.9, 2.5 + c[0], 2.5 + c[1], 2.5 + c[2], 0, GLOW);
       draw(b.x, b.y, b.z, s * 1.9, 1.2 + c[0], 1.2 + c[1], 1.2 + c[2], 0, STAR, t * 6 + i);
     }
+    halos(cam);
     // 粒子
     for (var n = 0; n < count; n++) {
       var q = n * ST, k = P[q + 6] / P[q + 7];
@@ -1283,10 +1312,10 @@ float spNoise(vec3 x) {
       else draw(P[q], P[q + 1], P[q + 2], size, P[q + 10] * fade, P[q + 11] * fade, P[q + 12] * fade, 0, P[q + 14], P[q + 17], P[q + 3], P[q + 4], P[q + 5], P[q + 19], P[q + 20], k);
     }
     geo.instanceCount = wN;
-    aP.needsUpdate = aC.needsUpdate = aV.needsUpdate = aS.needsUpdate = true;
+    send(wN, aP, aC, aV, aS);
     // 電漿球、閃電與尾跡
     oGeo.instanceCount = oN; oMesh.visible = oN > 0;
-    if (oN) oA.needsUpdate = oB.needsUpdate = oC.needsUpdate = true;
+    send(oN, oA, oB, oC);
     buildArcs();
     rGeo.setDrawRange(0, ri); rMesh.visible = ri > 0;
     if (ri) {
@@ -1307,7 +1336,7 @@ float spNoise(vec3 x) {
       nb++;
     }
     bGeo.instanceCount = nb;
-    bA.needsUpdate = bB.needsUpdate = bC.needsUpdate = bK.needsUpdate = bE.needsUpdate = true;
+    send(nb, bA, bB, bC, bK, bE);
     buildCoins(cam);
     buildSpill();
     if (SG.blood) SG.blood.build();

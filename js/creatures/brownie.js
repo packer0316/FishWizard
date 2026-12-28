@@ -1,4 +1,4 @@
-/* 布朗尼家精 V1。頭與鬍鬚、含脖子的身體、麻布罩衫和燈籠各自獨立。
+/* 布朗尼家精 V2。頭與鬍鬚、含脖子的身體、麻布罩衫和燈籠各自獨立。
  * 以遊戲的行走距離、舉燈和死亡進度取樣。提環、衣襬和鬍鬚的擺動已經烘在動畫裡。 */
 (function () {
   'use strict';
@@ -8,11 +8,11 @@
 
   function build() {
     const glb = SG.assets.models.brownie;
-    if (!glb) throw Error('缺少 assets/models/brownie/Brownie_v1.glb');
+    if (!glb) throw Error('缺少 assets/models/brownie/Brownie_v2.glb');
     def.model = glb.scene;
     def.clips = names.map(name => {
       const clip = T.AnimationClip.findByName(glb.animations, name);
-      if (!clip || !clip.duration) throw Error('Brownie_v1.glb 缺少動作 ' + name);
+      if (!clip || !clip.duration) throw Error('Brownie_v2.glb 缺少動作 ' + name);
       return clip;
     });
     // 行走中張望、受擊時保留原步態。提燈側整條手臂一起動，握點不脫離手掌。
@@ -36,12 +36,11 @@
       ctx.fillRect(0, 0, 64, 64);
       haloTexture = new T.CanvasTexture(c);
     }
-    const halo = inst.halo = new T.Sprite(new T.SpriteMaterial({
+    const halo = inst.halo = kit.halo(inst, inst.bones.Lamp, new T.SpriteMaterial({
       map: haloTexture, color: new T.Color(2.55, 1.04, .25), blending: T.AdditiveBlending,
       transparent: true, depthWrite: false, fog: false
-    }));
+    }), [.14, .55, .44, .13]);
     halo.position.set(0, -.19, 0);
-    inst.bones.Lamp.add(halo);
 
     // 以火焰骨骼的世界位置補暖光。只照亮自己的網格，多隻同場也不用增加場景的點光源。
     const u = inst.mats[0].userData.u;
@@ -51,8 +50,8 @@
     for (const mat of inst.mats) {
       if (mat.name === 'LanternPane') inst.glass = mat;
       if (mat.name === 'LanternFlame') inst.flame = mat;
-      const pbr = mat.onBeforeCompile;
-      mat.customProgramCacheKey = () => 'brownie-lantern-' + mat.type;
+      const pbr = mat.onBeforeCompile, key = mat.customProgramCacheKey();   // 合併材質的格數、貼圖組合都在這串裡，不能蓋掉
+      mat.customProgramCacheKey = () => 'brownie-lantern-' + key;
       mat.onBeforeCompile = sh => {
         pbr(sh);
         sh.fragmentShader = 'uniform mat4 uFlameWorld; uniform float uFire, uScale;\n' +
@@ -65,7 +64,9 @@
             #include <output_fragment>`);
       };
     }
-    inst.fireK = inst.flame.emissiveIntensity;
+    // 全身合成一種材質時沒有單獨的火焰材質，亮度改寫在它那一格
+    if (inst.flame) inst.fireK = inst.flame.emissiveIntensity;
+    else inst.flameSlot = SG.slotmat.slot(inst.mats.find(mat => mat !== inst.glass), 'LanternFlame');
     inst.rig.traverse(o => {
       if (o.material === inst.glass || o.material === inst.flame) o.castShadow = false;
     });
@@ -120,13 +121,14 @@
     const flicker = .88 + .09 * Math.sin(m.t * 12.7 + m.seed * 17) + .055 * Math.sin(m.t * 29.1);
     const fire = flicker * (1 - smooth(.15, .60, m.dieK));
     u.uFire.value = fire;
-    inst.flame.emissiveIntensity = inst.fireK * fire;
-    inst.glass.emissiveIntensity = fire;
+    if (inst.flameSlot) inst.flameSlot.glow(fire); else inst.flame.emissiveIntensity = inst.fireK * fire;
+    if (inst.glass) inst.glass.emissiveIntensity = fire;          // V2 模型拿掉了燈罩玻璃
     inst.halo.material.opacity = fire * (1 - u.uStone.value) * (1 - m.diss);
     inst.halo.scale.setScalar(.31 + .063 * flicker);
   }
 
   const def = kit.define('brownie', {
+    slots: { double: 'cull' },    // 全身合成一種材質，一次畫完（slotmat.js）
     casts: mat => mat.name !== 'LanternPane' && mat.name !== 'LanternFlame',
     height: .97, stride: .58, mass: .85, margin: 1.4, dieDur: 1.6,
     actEvery: [7, 14], actDur: 2.2,

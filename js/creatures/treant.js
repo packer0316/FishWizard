@@ -83,14 +83,16 @@
     function material(src) {
       if (materials.has(src)) return materials.get(src);
       const mat=src.clone(); // 保留 GLB 的色彩、法線、粗糙度、金屬度、AO 與發光貼圖。
-      const role=luminous[src.name];
-      if (role) {
-        fx[role]=mat;
-        fx[role+'Power']=src.emissiveIntensity;
-      }
+      const role=luminous[src.name], power=src.emissiveIntensity;
+      if (role) fx[role]={glow:k=>{ mat.emissiveIntensity=power*k; }};
       mat.customProgramCacheKey=()=>'tree-pbr';
       mat.onBeforeCompile=sh=>{ SG.cmat.importedPBR(sh,u); mask(sh,u,false); };
       mat.userData.u=u;
+      SG.slotmat.bind(mat);
+      for (const name of Object.keys(luminous)) { // 全身合成一種材質時，發光部位是其中一格，亮度改那一格。
+        const slot=SG.slotmat.slot(mat,name);
+        if (slot) fx[luminous[name]]=slot;
+      }
       materials.set(src,mat);
       return mat;
     }
@@ -248,15 +250,15 @@
     if(dryad) {
       // 眼、口各自呼吸。發力時光線移至右掌，吸收階段以輕微脈動維持張力。
       const charge=wind*.52+strike+.48*absorb;
-      fx.eye.emissiveIntensity=fx.eyePower*alive*(pulse+.82*charge);
-      fx.smile.emissiveIntensity=fx.smilePower*alive*(1+.05*Math.sin(t*2.3-.38)+.58*charge);
+      fx.eye.glow(alive*(pulse+.82*charge));
+      fx.smile.glow(alive*(1+.05*Math.sin(t*2.3-.38)+.58*charge));
       inst.u.uGlowPower.value=alive*charge*1.28;
       return;
     }
     const heart=alive*(pulse+.72*wind+.52*strike+1.15*absorb);
     const eyes=alive*(.97+.04*Math.sin(t*1.74)+1.34*wind+.28*strike+.36*absorb);
-    fx.heart.emissiveIntensity=fx.heartPower*heart;
-    fx.eye.emissiveIntensity=fx.eyePower*eyes;
+    fx.heart.glow(heart);
+    fx.eye.glow(eyes);
     inst.u.uGlowPower.value=heart;
   }
   function animate(inst,m,dt=0){pose(inst,m,dt);if(!dryad)sockets(inst,m.data);light(inst,m);}
@@ -291,7 +293,11 @@
         if(!def.model.getObjectByName(name))throw Error(type+' 缺少節點 '+name);
       }
     },
-    spawn(){SG.perf.mergeRig(def.model,{cast:mat=>!mat.transparent && !(dryad && luminous[mat.name])});return instance(def.model);},
+    spawn(){
+      // 全身的材質合成一種，一次畫完（slotmat.js）。古樹人幾乎都是雙面，整隻當雙面畫；樹精只有眼、口是雙面。
+      SG.perf.mergeRig(def.model,{cast:mat=>!mat.transparent && !(dryad && luminous[mat.name]), slots:dryad?{}:{double:true}});
+      return instance(def.model);
+    },
     init(m) {
       const inst=m.inst;
       m.data.hitAt=-Infinity;

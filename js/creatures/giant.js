@@ -14,6 +14,7 @@
  * 走路：先決定兩隻腳踩在哪裡（腳跟先著地 → 整個腳掌踩平、釘在原地 → 腳跟抬起、最後腳趾離地），再由髖與踝的位置反解膝蓋。
  *
  * 棍棒是不蒙皮的配件，掛在右手腕骨上；握把的軸線就是右手手指環繞的軸線。
+ * 合併材質開啟時（slotmat.js），棍棒換算成身體的靜止座標、整根綁在右手腕骨上，併進身體一次畫完。
  * 每一幀由手腕的位置反解手腕的角度，讓棍頭貼著地面拖行；手舉得夠高時棍棒就自然垂下、離地。 */
 (function () {
   'use strict';
@@ -545,11 +546,20 @@
       // 棍棒掛在右手腕骨上的位置與方向：模型的 x → 手背、-y → 棍頭、z → 指根
       var mb = new THREE.Matrix4().makeBasis(new THREE.Vector3().fromArray(GO), new THREE.Vector3().fromArray(mul(GA, -1)), new THREE.Vector3().fromArray(GD));
       def.grip = { pos: sub(GRIP, WR), quat: new THREE.Quaternion().setFromRotationMatrix(mb) };
+      if (SG.slotmat.on) {
+        var place = new THREE.Matrix4().compose(new THREE.Vector3().fromArray(GRIP), def.grip.quat, new THREE.Vector3(1, 1, 1)), wood = def.club.geometry.clone().applyMatrix4(place);
+        wood.deleteAttribute('skinIndex'); wood.deleteAttribute('skinWeight');       // 棍棒自己的骨頭編號（0）在身體的骨架裡是腳底的 root，丟掉才會改綁手腕
+        M.geometry = SG.slotmat.pair(M.geometry, wood, M.boneIdx.haR);
+        def.grip.rest = place.clone().invert();                                      // 樹皮的紋理、溶解的雜訊照樣用棍棒自己的座標（cmat.js 的 second.rest）
+      }
     },
 
     spawn: function () {
-      var inst = kit.instance(def.model, { detA: 'skin', detB: 'leather', scaleA: 3.2, scaleB: 1.6, bumpA: 0.006, bumpB: 0.006, rim: [0.10, 0.12, 0.2, 3.0] });
-      var club = kit.prop(def.club, { detA: 'bark', scaleA: 1.4, bumpA: 0.012, rim: [0.08, 0.1, 0.16, 3.0] });
+      var skin = { detA: 'skin', detB: 'leather', scaleA: 3.2, scaleB: 1.6, bumpA: 0.006, bumpB: 0.006, rim: [0.10, 0.12, 0.2, 3.0] };
+      var bark = { detA: 'bark', scaleA: 1.4, bumpA: 0.012, rim: [0.08, 0.1, 0.16, 3.0] };
+      if (SG.slotmat.on) { bark.rest = def.grip.rest; skin.second = bark; return kit.instance(def.model, skin); }     // 棍棒已經併進身體
+      var inst = kit.instance(def.model, skin);
+      var club = kit.prop(def.club, bark);
       kit.attach(inst, 'haR', club, def.grip.pos);
       club.quaternion.copy(def.grip.quat);
       inst.club = club;

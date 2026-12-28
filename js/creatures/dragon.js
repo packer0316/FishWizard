@@ -641,14 +641,18 @@
       geos.forEach(function (g) { g.dispose(); });
       st.verts = M.geometry.attributes.position.count; st.tris = M.geometry.index.count / 3; st.sheetTris = sheetTris; st.totalTris = st.tris + sheetTris;
       M.stats = st;
+      // 翼膜與身體併成一塊，一次畫完。翼膜（aK = 0）排在前面、身體（aK = 1）在後面：分開畫的時候就是這個順序，兩者剛好一樣深的像素是身體蓋過翼膜
+      if (SG.slotmat.on) { M.geometry = SG.slotmat.pair(M.sheets[0].geometry, M.geometry); M.sheets = []; }
       lap('merge');
       def.model = M;
       def.wing = GW;
     },
 
     spawn: function () {
-      var memb = SG.cmat.make({ detA: 'leather', scaleA: 1.1, bumpA: 0.005, env: 0.45, rim: [0.015, 0.01, 0.008, 4.0] });
-      var inst = kit.instance(def.model, { detA: 'scales', detB: 'rock', scaleA: 1.9, scaleB: 1.6, bumpA: 0.007, bumpB: 0.01, rim: [0.1, 0.12, 0.2, 3.0] }, [memb]);
+      var memb = { detA: 'leather', scaleA: 1.1, bumpA: 0.005, env: 0.45, rim: [0.015, 0.01, 0.008, 4.0] };
+      var body = { detA: 'scales', detB: 'rock', scaleA: 1.9, scaleB: 1.6, bumpA: 0.007, bumpB: 0.01, rim: [0.1, 0.12, 0.2, 3.0] };
+      if (SG.slotmat.on) memb.second = body;
+      var inst = SG.slotmat.on ? kit.instance(def.model, memb) : kit.instance(def.model, body, [SG.cmat.make(memb)]);
       inst.bones.wgL.rotation.order = 'ZXY';       // 翼根：先在翼面內掃動，再繞身體長軸翻起
       inst.bones.wgR.rotation.order = 'ZXY';
       inst.glow = glowHook(inst.mesh.material);
@@ -682,7 +686,7 @@
       var f = sh.fragmentShader, a = 'uniform float uStone;', b = 'totalEmissiveRadiance += vColor.rgb * vM.z';
       if (f.indexOf(a) < 0 || f.indexOf(b) < 0) return;
       sh.uniforms.uGlow = u.uGlow;
-      sh.fragmentShader = f.replace(a, a + '\nuniform float uGlow;').replace(b, b + ' * (vM.z < 2.5 ? uGlow : 1.0)');
+      sh.fragmentShader = f.replace(a, a + '\nuniform float uGlow;').replace(b, b + (SG.slotmat.on ? ' * (vM.z < 2.5 && vK > 0.5 ? uGlow : 1.0)' : ' * (vM.z < 2.5 ? uGlow : 1.0)'));   // vK = 0 是翼膜：邊緣也有一點自發光，但不跟著餘燼變亮
     };
     mat.customProgramCacheKey = function () { return 'cm|dragon'; };
     return u.uGlow;

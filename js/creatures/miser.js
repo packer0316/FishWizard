@@ -1,4 +1,4 @@
-/* 鐵鍊守財奴 V11。GLB 由 preload.js 讀取，assets.js 解析。場上與處刑台共用同一套骨架。 */
+/* 鐵鍊守財奴 V12。GLB 由 preload.js 讀取，assets.js 解析。場上與處刑台共用同一套骨架。 */
 (function () {
   'use strict';
   var SG = window.SG, kit = SG.kit, T = THREE, TAU = Math.PI * 2;
@@ -66,6 +66,7 @@
         mat.userData.u = u;
         mat.customProgramCacheKey = function () { return 'miser11-pbr'; };
         mat.onBeforeCompile = function (sh) { SG.cmat.importedPBR(sh, u); ash(sh, u, false); };
+        SG.slotmat.bind(mat);
         materials.set(src, mat);
       }
       return materials.get(src);
@@ -159,21 +160,21 @@
     },
     build: function () {
       var glb = SG.assets.models.miser;
-      if (!glb) throw new Error('缺少 assets/models/miser/Miser_v11.glb');
+      if (!glb) throw new Error('缺少 assets/models/miser/Miser_v12.glb');
       def.model = glb.scene;
       def.actions = [null];
       clips.forEach(function (label, i) {
         var name = String(i + 1).padStart(2, '0') + '_' + label;
         var clip = T.AnimationClip.findByName(glb.animations, name);
-        if (!clip) throw new Error('Miser_v11.glb 缺少動作 ' + name);
+        if (!clip) throw new Error('Miser_v12.glb 缺少動作 ' + name);
         def.actions.push(clip);
       });
       Object.keys(def.anchors).forEach(function (key) {
         var name = def.anchors[key][0];
-        if (!def.model.getObjectByName(name)) throw new Error('Miser_v11.glb 缺少節點 ' + name);
+        if (!def.model.getObjectByName(name)) throw new Error('Miser_v12.glb 缺少節點 ' + name);
       });
     },
-    spawn: function () { SG.perf.mergeRig(def.model); return skinInstance(def.model.clone(true)); },
+    spawn: function () { SG.perf.mergeRig(def.model, { slots: {} }); return skinInstance(def.model.clone(true)); },
     init: function (m) {
       var inst = m.inst;
       inst.mixer.stopAllAction(); inst.current = inst.blend = null;

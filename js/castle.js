@@ -58,6 +58,8 @@
       } else if (name==='Lantern_01_glass') {
         m.transmission=0;m.transparent=true;m.opacity=.25;m.depthWrite=false;
         o.castShadow=false;
+      } else if (name==='Lantern_01_brass') {
+        m.transmission=0;      // 模型檔把黃銅標成會透光。場景裡只要有一個透光材質，three.js 就把整個場景多畫一遍（1080p 每幀多約 7 ms）
       }
     });
     court.add(root);

@@ -1,4 +1,4 @@
-/* 月夜狼人 V1。GLB 含身體、獨立六節尾巴與所有毛皮貼圖。
+/* 月夜狼人 V2。GLB 含身體、獨立六節尾巴與所有毛皮貼圖。
  * 巡場依實際位移踏步。月下狂獵由 shows.js 指定路徑、騰空高度、揮爪側和命中時間。 */
 (function () {
   'use strict';
@@ -20,11 +20,11 @@
 
   function build() {
     const glb = SG.assets.models.werewolf;
-    if (!glb) throw Error('缺少 assets/models/werewolf/Werewolf_v1.glb');
+    if (!glb) throw Error('缺少 assets/models/werewolf/Werewolf_v2.glb');
     def.model = glb.scene;
     def.clips = Object.fromEntries(glb.animations.map(c => [c.name, c]));
     for (const name of names) {
-      if (!(def.clips[name] && def.clips[name].duration > 0)) throw Error('Werewolf_v1.glb 缺少動作 ' + name);
+      if (!(def.clips[name] && def.clips[name].duration > 0)) throw Error('Werewolf_v2.glb 缺少動作 ' + name);
     }
     def.clips['03_Scent'] = overlay(def.clips['03_Scent'], /^(Neck|Head|Jaw|Ear_)/);
     def.clips['09_Hit'] = overlay(def.clips['09_Hit'], /^(Spine|Chest|Neck|Head|Jaw|Ear_|Shoulder_|UpperArm_|Forearm_|Hand_|Fingers_|Tail)/);
@@ -155,6 +155,7 @@
   }
 
   const def = kit.define('werewolf', {
+    slots: {},                    // 全身的材質合成一種，一次畫完（slotmat.js）
     height: 2.4, stride: 1.75, mass: 1.4, margin: 2.0, faceCam: .4, dieDur: 2.0,
     clawReach: 1.5 * scale, clawHeight: 1.53 * scale,
     actEvery: [7, 12], actDur: 2.6, actHit: .35,

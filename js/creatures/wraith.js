@@ -1,11 +1,11 @@
-/* 黑袍幽魂 V2。從 Wraith_v2.glb 讀取角色、PBR 材質與九段骨架動畫。
+/* 黑袍幽魂 V3。從 Wraith_v3.glb 讀取角色、PBR 材質與九段骨架動畫。
  * 遊戲負責世界位置、命中、獎勵、停格、鎖鏈和爆炸。此處只更新骨架、材質與局部發光。 */
 (function () {
   'use strict';
   const SG = window.SG, T = THREE, smooth = SG.smooth;
   const clipNames = ['01_Hover', '02_Glide', '03_Scream', '04_Hit', '05_SoulCast',
     '06_Reel', '07_Collapse', '08_Caught', '09_Burst'];
-  const luminous = { SoulEyes: 'eye', Lamp_FlameCore: 'core', Lamp_FlameVeil: 'flame' };
+  const luminous = { SoulEyes: 'eye', Lamp_FlameCore: 'core' };
 
   // 同一份綁定姿勢座標與遮罩供皮膚、服裝、金屬和陰影使用。彎身後仍黏在原表面上。
   const maskHeader = `
@@ -56,7 +56,7 @@
   }
 
   let glowTexture;
-  function halo(parent, color) {
+  function halo(inst, parent, color) {
     if (!glowTexture) {
       const c = document.createElement('canvas'); c.width = c.height = 64;
       const g = c.getContext('2d'), r = g.createRadialGradient(32,32,0,32,32,32);
@@ -64,15 +64,15 @@
       g.fillStyle = r; g.fillRect(0,0,64,64);
       glowTexture = new T.CanvasTexture(c);
     }
-    const sprite = new T.Sprite(new T.SpriteMaterial({map:glowTexture, color,
-      blending:T.AdditiveBlending, transparent:true, depthWrite:false}));
-    sprite.frustumCulled = false; parent.add(sprite);
+    const sprite = SG.kit.halo(inst, parent, new T.SpriteMaterial({map:glowTexture, color,
+      blending:T.AdditiveBlending, transparent:true, depthWrite:false}), [.35,.3,.65,.07]);
+    sprite.frustumCulled = false;
     return sprite;
   }
   function instance(model) {
     const group = new T.Group(), rig = model.clone(true);
     group.add(rig);
-    const bones = Object.create(null), materials = new Map(), skins = [], fx = {};
+    const bones = Object.create(null), materials = new Map(), skins = [], fx = {}, halos = {};
     const u = {
       uScale:{value:1}, uTime:{value:0},
       uHit:{value:new T.Vector4(1,.85,.6,0)}, uDiss:{value:new T.Vector4(1,.7,.3,0)},
@@ -95,6 +95,9 @@
         mat = src.clone();
         mat.customProgramCacheKey = ()=>'wraith-v2-pbr';
         mat.onBeforeCompile = sh=>{ SG.cmat.importedPBR(sh,u); mask(sh,u,false); };
+        SG.slotmat.bind(mat);
+        // 全身合成一種材質時，眼睛與火芯是其中兩格；外焰與燈罩玻璃在 V3 模型裡拿掉了
+        if (mat.slotU) for (const name of Object.keys(luminous)) fx[luminous[name]]={color:new T.Color(),slot:SG.slotmat.slot(mat,name)};
       }
       mat.userData.u=u;
       materials.set(src,mat);
@@ -142,15 +145,15 @@
     }
     // 分別對準兩眼。光暈只往外移少許，避免正面被兜帽內襯切出暗痕。
     fx.eyeSprites=[-1,1].map(side=>{
-      const spot=halo(bones.eyes,new T.Color(.155,.41,.61));
+      const spot=halo(halos,bones.eyes,new T.Color(.155,.41,.61));
       spot.position.set(.046*side,0,.029);
       spot.material.rotation=side*.24;
       return spot;
     });
-    fx.flameSprite=halo(bones.lantern,new T.Color(.14,.48,.73));
+    fx.flameSprite=halo(halos,bones.lantern,new T.Color(.14,.48,.73));
     // 最終世界矩陣已包含攝影機和其他表演施加的高藤、懸空等約束。
     for (const mesh of skins) mesh.onBeforeRender=()=>u.uLanternPos.value.setFromMatrixPosition(bones.lantern.matrixWorld);
-    return {group,rig,bones,fx,u,mesh:skins[0],skeleton:skins[0].skeleton,mats:[...materials.values()],
+    return {halos:halos.halos,group,rig,bones,fx,u,mesh:skins[0],skeleton:skins[0].skeleton,mats:[...materials.values()],
       mixer:new T.AnimationMixer(rig),actions:[],current:null,blend:null};
   }
 
@@ -232,7 +235,7 @@
     const flick=.85+.1*Math.sin(t*13.1)*Math.sin(t*7.3+1)+.05*Math.sin(t*23.7);
     fx.eye.color.setRGB(1.6,3.65,5.25).multiplyScalar(alive*(1+1.6*scream)*(.9+.1*Math.sin(t*2.3)));
     fx.core.color.setRGB(2.4,4.8,5.4).multiplyScalar(alive*flick*(1+3*charge));
-    fx.flame.color.setRGB(.44,1.98,2.97).multiplyScalar(alive*flick*(1+2.2*charge));
+    for (const part of [fx.eye,fx.core]) if (part.slot) part.slot.emissive(part.color.r,part.color.g,part.color.b);
     for (const spot of fx.eyeSprites) {
       spot.scale.set(.115*(1+.24*scream),.065*(1+.16*scream),1);
       spot.material.opacity=alive*(.93+1.05*scream);
@@ -250,7 +253,7 @@
     anchors:{eyes:['eyes',[0,0,0]],lantern:['lantern',[0,0,0]],chest:['chest',[0,-.05,.15]]},
     build() {
       const glb=SG.assets.models.wraith;
-      if (!glb) throw Error('缺少 assets/models/wraith/Wraith_v2.glb');
+      if (!glb) throw Error('缺少 assets/models/wraith/Wraith_v3.glb');
       def.model=glb.scene;
       def.actions=[null];
       for (const name of clipNames) {
@@ -262,7 +265,7 @@
         if (!def.model.getObjectByName(name)) throw Error('Wraith 缺少節點 '+name);
       }
     },
-    spawn(){SG.perf.mergeRig(def.model,{cast:mat=>!luminous[mat.name]&&!mat.transparent});return instance(def.model);},
+    spawn(){SG.perf.mergeRig(def.model,{cast:mat=>!luminous[mat.name]&&!mat.transparent,slots:{fade:['SoulEyes','Lamp_FlameCore']}});return instance(def.model);},
     init(m){
       const inst=m.inst;
       inst.mixer.stopAllAction();

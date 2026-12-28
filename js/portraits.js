@@ -193,6 +193,7 @@
       fill.color.setRGB(0.55, 0.70, 1.0); fill.intensity = 3.0;
       fill.target.position.set(tx, ty, tz); fill.position.set(tx + bx * 30, ty + by * 30, tz + bz * 30);
 
+      var spots = (m.inst.halos || []).map(function (h) { var s = new THREE.Sprite(h.material); if (h === m.inst.halo && v.hideHalo) s.visible = false; h.add(s); return s; });   // 光暈平常跟粒子一起畫（kit.halo），頭像的小場景裡沒有粒子
       // 去背頭像只拍燈芯和被照亮的手，避免加色光暈在圖示邊緣形成色塊。
       grp.traverse(function (o) { if (!v.hideHalo || o !== m.inst.halo) o.layers.enable(1); });
       qMat.uniforms.uExposure.value = v.exp || 1.3;
@@ -203,6 +204,7 @@
       g2.putImageData(img, 0, 0);
       P.url[def.key] = cv.toDataURL('image/png');
       grp.traverse(function (o) { o.layers.disable(1); });
+      spots.forEach(function (s) { s.removeFromParent(); });
       if (m.act) { m.act = 0; m.actT = 0; }
       kit.stone(m.inst, 0);
       G.release(m);

@@ -67,6 +67,7 @@ uniform float uVignette;
 uniform float uGamma;           // 中間調：> 1 提亮暗部與中間調，白色不動（1 = 不調）
 uniform vec2 uRes;
 uniform float uFxaa;             // 1 = 場景沒有多重取樣，改在這裡做 FXAA
+uniform float uSharp;            // 銳利化的強度（0 = 不做）：手機的畫面要放大到螢幕的解析度，會變軟
 varying vec2 vUv;
 vec3 aces(vec3 x){
   // ACES 電影色調（Narkowicz 近似 + 輸入矩陣，讓高光往白色收、暗部保留冷色）
@@ -97,9 +98,10 @@ void main(){
   if (uFxaa > 0.5){
     // FXAA：找出亮度變化的方向，沿著邊緣取樣混合，把鋸齒抹平
     vec2 px = 1.0 / uRes;
-    float lNW = luma(look(vUv + vec2(-0.5, -0.5) * px)), lNE = luma(look(vUv + vec2(0.5, -0.5) * px));
-    float lSW = luma(look(vUv + vec2(-0.5, 0.5) * px)), lSE = luma(look(vUv + vec2(0.5, 0.5) * px));
-    float lM = luma(c);
+    vec3 cNW = look(vUv + vec2(-0.5, -0.5) * px), cNE = look(vUv + vec2(0.5, -0.5) * px);
+    vec3 cSW = look(vUv + vec2(-0.5, 0.5) * px), cSE = look(vUv + vec2(0.5, 0.5) * px);
+    vec3 cM = c;
+    float lNW = luma(cNW), lNE = luma(cNE), lSW = luma(cSW), lSE = luma(cSE), lM = luma(c);
     float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
     if (lMax - lMin > max(0.03, lMax * 0.10)){
       vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
@@ -109,6 +111,11 @@ void main(){
       vec3 B = A * 0.5 + 0.25 * (look(vUv - dir * 0.5) + look(vUv + dir * 0.5));
       float lB = luma(B);
       c = (lB < lMin || lB > lMax) ? A : B;
+    }
+    // 銳利化：把跟四周的差距拉大一點，但不超過四周原本最亮與最暗的範圍，所以不會多出亮點或白邊
+    if (uSharp > 0.0) {
+      vec3 lo = min(cM, min(min(cNW, cNE), min(cSW, cSE))), hi = max(cM, max(max(cNW, cNE), max(cSW, cSE)));
+      c = clamp(c + (c - 0.25 * (cNW + cNE + cSW + cSE)) * uSharp, lo, hi);
     }
   }
   c = pow(c, vec3(1.0 / uGamma));
@@ -192,7 +199,7 @@ void main() {
       uniforms: {
         tScene: { value: null }, tBloom: { value: null }, tNoise: { value: null },
         uExposure: { value: 1.65 }, uBloom: { value: 0.11 }, uGrade: { value: new THREE.Vector4(1, 1, 1, 0) },
-        uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uTime: { value: 0 }, uVignette: { value: 0.15 }, uGamma: { value: 0.99 }, uRes: { value: new THREE.Vector2(1280, 720) }, uFxaa: { value: 0 }
+        uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uTime: { value: 0 }, uVignette: { value: 0.15 }, uGamma: { value: 0.99 }, uRes: { value: new THREE.Vector2(1280, 720) }, uFxaa: { value: 0 }, uSharp: { value: +(SG.qs.get('sharp') || (gfx.mobile ? SG.CFG.mobileSharp : 0)) }
       } });
     gfx.bloomThreshold = 1.15; gfx.bloomKnee = 0.6;
     gfx.levels = [];

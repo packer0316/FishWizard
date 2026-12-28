@@ -109,6 +109,26 @@
     '    + vec3(1.0, 0.9, 0.7) * uHitW * 0.8 * a;',
     '  gl_FragColor = vec4(col * uFade, a * uFade);',
     '}'].join('\n');
+  /* 翅膀併進身體後會寫深度，後面的光暈（跟粒子一起畫）就被擋掉了 → 在翅膀上把那份光補回來：沿視線找到光暈平面上的那一點，取同一張漸層。身體擋住的部分不補 */
+  var W_GLOW = [
+    '{',
+    '  float s = uHalo.z / -vViewPosition.z;',
+    '  if (s > 1.0) {',
+    '    vec2 q = -vViewPosition.xy * s - uHalo.xy; float r = length(q) / uHalo.w;',
+    '    float g = r < 0.12 ? mix(1.0, 0.6, r / 0.12) : r < 0.35 ? mix(0.6, 0.16, (r - 0.12) / 0.23) : 0.16 * max(1.0 - (r - 0.35) / 0.65, 0.0);',
+    '    gl_FragColor.rgb += uHaloC * g * smoothstep(0.07, 0.11, length(q - uSpine * dot(q, uSpine)) / uHalo.w);',
+    '  }',
+    '}'].join('\n');
+  var HV = new THREE.Vector3();
+  function haloBehindWings(inst, u) {                                       // 每次畫之前更新光暈在鏡頭空間的位置
+    inst.mesh.onBeforeRender = function (r, scene, cam) {
+      var h = inst.halo, e = h.matrixWorld, k = h.visible ? h.material.opacity : 0;
+      HV.setFromMatrixPosition(e).applyMatrix4(cam.matrixWorldInverse);
+      u.uHalo.value.set(HV.x, HV.y, HV.z, HV.setFromMatrixColumn(e, 0).length() / 2);
+      u.uHaloC.value.setRGB(h.material.color.r * k, h.material.color.g * k, h.material.color.b * k);
+      HV.setFromMatrixColumn(e, 1).transformDirection(cam.matrixWorldInverse); u.uSpine.value.set(HV.x, HV.y);
+    };
+  }
   function wingMaterial() {
     var m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.15, metalness: 0, fog: false, envMapIntensity: 1.3 });
     m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation;
@@ -414,21 +434,23 @@
       def.stats.tris = def.stats.body + def.stats.head + def.stats.detail + def.stats.leaves + def.stats.wings;
       M.geometry = merge([M.geometry, H.geometry, D.geometry].concat(leaves));
       M.sheets = [{ geometry: merge(wings), material: null }];
+      if (SG.slotmat.on) { M.geometry = SG.slotmat.pair(M.geometry, M.sheets[0].geometry); M.sheets = []; }   // 翅膀併進身體，一次畫完
       def.model = M;
       tm.all = performance.now() - T0;
       def.stats.ms = Object.keys(tm).map(function (k) { return k + ':' + Math.round(tm[k]); }).join(' ');
     },
 
     spawn: function () {
-      var wm = wingMaterial();
+      var one = SG.slotmat.on, wm = one ? null : wingMaterial(), w = one ? { uFade: { value: 1 }, uHitW: { value: 0 }, uHalo: { value: new THREE.Vector4(0, 0, -1, 1) }, uHaloC: { value: new THREE.Color(0, 0, 0) }, uSpine: { value: new THREE.Vector2(0, 1) } } : wm.userData.w;
       var inst = kit.instance(def.model, { detA: 'skin', detB: 'bark', scaleA: 40, scaleB: 45, bumpA: 0.0004, bumpB: 0.0008, rim: [0.16, 0.22, 0.2, 2.6] }, [wm]);
+      if (one) SG.slotmat.over(inst, { key: 'fairy', uniforms: w, head: 'uniform vec4 uHalo; uniform vec3 uHaloC; uniform vec2 uSpine;\n' + W_HEAD, color: W_COLOR, rough: 'mix(0.12, 0.55, gVein)', metal: '0.0', env: 1.3, out: 'if (uFade < 0.01) discard;\n' + W_OUT + '\n' + W_GLOW });
       inst.glow = glowable(inst.mats[0]);
-      inst.wing = wm.userData.w;
+      inst.wing = w;
       // 身上的柔光（加色的光暈，會呼吸、會閃爍熄滅）
-      var halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: getHalo(), color: new THREE.Color(0.55, 0.85, 0.28), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+      var halo = kit.halo(inst, inst.bones.chest, new THREE.SpriteMaterial({ map: getHalo(), color: new THREE.Color(0.55, 0.85, 0.28), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }), [0.12, 0.6, 0.35, 0.16]);
       halo.position.set(0, 0.008, 0.012);
-      inst.bones.chest.add(halo);
       inst.halo = halo;
+      if (one) haloBehindWings(inst, w);
       return inst;
     },
 

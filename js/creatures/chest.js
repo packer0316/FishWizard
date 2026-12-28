@@ -7,6 +7,7 @@
  * 做法：
  *   箱子  寶箱模型的五個零件合併成兩個不蒙皮的網格，分別掛在 body、lid 兩根骨頭上（lid 的關節就是箱蓋的鉸鏈）。
  *         材質沿用模型原本的貼圖，另外接上怪物材質那一套參數（受擊閃光、溶解、狀態調色），所以死亡、被表演定住時跟其他怪物一樣。
+ *         合併開著時（slotmat.js 的 SG.slotmat.on）木箱直接併進肉的蒙皮網格，同一支著色器分兩條路，整隻只畫一次（見 boxSkin、boxed）。
  *   肉    雕塑（SDF）。箱身裡的（口腔、下排牙、舌頭、眼睛、腿）與箱蓋裡的（上顎、上排牙）分成兩個模型雕 ——
  *         靜止姿勢是闔上的，雕在一起的話上下兩排牙會融成一片；雕完再合併成一個蒙皮網格。
  *   腿    髖 la → 膝 lb → 踝 lf 三個關節。先決定腳掌踩在哪裡（著地時釘在地上、跟身體前進的速度剛好抵銷），
@@ -244,11 +245,14 @@
     '  }',
     '}',
     '#include <output_fragment>'].join('\n');
+  var G_TINT = 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uTint.rgb, uTint.a);\n' +
+    'if (uStone > 0.0) { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.93) * (lum * 0.75 + 0.07), uStone); }';
+  var G_RIM = [0.10, 0.12, 0.2, 3.0];
   function woodMat(src) {
     var m = src.clone();
     var u = m.userData.u = {
       uHit: { value: new THREE.Vector4(1.0, 0.85, 0.6, 0) }, uDiss: { value: new THREE.Vector4(1.0, 0.7, 0.3, 0) }, uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
-      uRim: { value: new THREE.Vector4(0.10, 0.12, 0.2, 3.0) }, uStone: { value: 0 }, uTime: { value: 0 }, uScale: { value: 1 },
+      uRim: { value: new THREE.Vector4().fromArray(G_RIM) }, uStone: { value: 0 }, uTime: { value: 0 }, uScale: { value: 1 },
       uTatter: { value: new THREE.Vector4(0, 0, 0, 1) }, uWave: { value: new THREE.Vector4(0, 0, 0, 0) }
     };
     m.customProgramCacheKey = function () { return 'chest|wood'; };
@@ -261,13 +265,88 @@
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform sampler2D uNoiseT;\nuniform vec4 uHit;\nuniform vec4 uDiss;\nuniform vec4 uTint;\nuniform vec4 uRim;\nuniform float uStone;')
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + G_DISCARD)
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uTint.rgb, uTint.a);\n' +
-          'if (uStone > 0.0) { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.93) * (lum * 0.75 + 0.07), uStone); }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + G_TINT)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.88, uStone);')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - uStone;')
         .replace('#include <output_fragment>', G_OUT);
     };
     return m;
+  }
+
+  /* ---------- 合併（SG.slotmat.on）：木箱併進肉的網格，畫面一次、影子一次 ----------
+   * 木箱用不到雕塑的頂點欄位，借來放自己的資料，不必多加欄位：
+   *   aM.xy = 貼圖座標；color = 相對於所掛骨頭的座標（溶解的雜訊照這個取，跟分開畫的時候同一處先消失）；aD.w = 2 正面、3 背面（肉的這一格是環境遮蔽，最大 1）
+   * 木箱原本是雙面、肉是單面：把木箱的三角形複製一份反過來。法線不跟著反，在著色器裡才反 —— 陰影的取樣點是照頂點法線往外推的，反了位置就不一樣 */
+  function boxSkin(M, g, bone) {
+    var b = M.boneIdx[bone], o = M.bones[b].pos, a = g.attributes, n = a.position.count, I = g.index, c = I.count, i, j, k;
+    var pos = new Float32Array(n * 6), nor = new Float32Array(n * 6), loc = new Float32Array(n * 6), aM = new Float32Array(n * 8), aD = new Float32Array(n * 8);
+    var si = new Uint16Array(n * 8), sw = new Float32Array(n * 8), idx = new Uint32Array(c * 2);
+    for (i = 0; i < n * 2; i++) {
+      j = i % n;
+      for (k = 0; k < 3; k++) {
+        loc[i * 3 + k] = a.position.array[j * 3 + k];
+        pos[i * 3 + k] = loc[i * 3 + k] + o[k];
+        nor[i * 3 + k] = a.normal.array[j * 3 + k];
+      }
+      aM[i * 4] = a.uv.array[j * 2]; aM[i * 4 + 1] = a.uv.array[j * 2 + 1];
+      aD[i * 4 + 3] = i < n ? 2 : 3;
+      si[i * 4] = b; sw[i * 4] = 1;
+    }
+    // 每個三角形的正、反面排在一起：模型有幾片面疊在同一個位置，誰蓋過誰看的是先後順序，要跟原本一樣
+    for (i = 0; i < c; i += 3) for (k = 0; k < 3; k++) { idx[i * 2 + k] = I.getX(i + k); idx[i * 2 + 3 + k] = n + I.getX(i + 2 - k); }
+    var out = new THREE.BufferGeometry();
+    [['position', pos, 3], ['normal', nor, 3], ['color', loc, 3], ['aM', aM, 4], ['aD', aD, 4], ['skinIndex', si, 4], ['skinWeight', sw, 4]].forEach(function (q) { out.setAttribute(q[0], new THREE.BufferAttribute(q[1], q[2])); });
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    return out;
+  }
+  function swap(src, a, b) { if (src.indexOf(a) < 0) throw new Error('chest 著色器找不到 ' + a); return src.replace(a, function () { return b; }); }
+  /* 肉的材質（cmat.make）加上木箱那條路。要在 cmat 換掉各個片段之前先包一層：木箱走自己的公式（同 woodMat），else 裡留給 cmat 換成肉的 */
+  function boxed(inst, src) {
+    var mat = inst.mesh.material, u = mat.userData.u, base = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+    u.uBoxMap = { value: src.map }; u.uBoxNor = { value: src.normalMap }; u.uBoxOrm = { value: src.roughnessMap };
+    u.uBoxK = { value: new THREE.Vector4(src.normalScale.x, src.normalScale.y, src.roughness, src.metalness) };
+    u.uBoxRim = { value: new THREE.Vector4().fromArray(G_RIM) };
+    mat.customProgramCacheKey = function () { return key + '|chest'; };
+    mat.onBeforeCompile = function (sh, r) {
+      sh.vertexShader = swap(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nif (aD.w > 1.5) vRest = color;');
+      var f = sh.fragmentShader;
+      f = swap(f, '#include <common>', '#include <common>\n#define BOX (vD.w > 1.5)\nuniform sampler2D uBoxMap, uBoxNor, uBoxOrm;\nuniform vec4 uBoxK, uBoxRim;');
+      f = swap(f, '#include <clipping_planes_fragment>', 'if (BOX) {\n' + G_DISCARD + '\n} else {\n#include <clipping_planes_fragment>\n}');
+      f = swap(f, '#include <color_fragment>', 'if (BOX) {\ndiffuseColor *= texture2D(uBoxMap, vM.xy);\n' + G_TINT + '\n} else {\n#include <color_fragment>\n}');
+      f = swap(f, '#include <metalnessmap_fragment>', [
+        '#include <metalnessmap_fragment>',
+        'if (BOX) {',
+        '  vec4 t = texture2D(uBoxOrm, vM.xy);',
+        '  roughnessFactor = mix(uBoxK.z * t.g, 0.88, uStone);',
+        '  metalnessFactor = uBoxK.w * t.b * (1.0 - uStone);',
+        '}'].join('\n'));
+      f = swap(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vD.w > 2.5) geometryNormal = normal = -normal;');
+      f = swap(f, '#include <normal_fragment_maps>', [
+        'if (BOX) {',                                            // 同 three.js 的 perturbNormal2Arb
+        '  vec3 mapN = texture2D(uBoxNor, vM.xy).xyz * 2.0 - 1.0;',
+        '  mapN.xy *= uBoxK.xy;',
+        '  vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);',
+        '  vec2 st0 = dFdx(vM.xy), st1 = dFdy(vM.xy);',
+        '  vec3 q1perp = cross(q1, normal), q0perp = cross(normal, q0);',
+        '  vec3 T = q1perp * st0.x + q0perp * st1.x, B = q1perp * st0.y + q0perp * st1.y;',
+        '  float det = max(dot(T, T), dot(B, B)), k = det == 0.0 ? 0.0 : (vD.w > 2.5 ? -1.0 : 1.0) * inversesqrt(det);',
+        '  normal = normalize(T * (mapN.x * k) + B * (mapN.y * k) + normal * mapN.z);',
+        '} else {', '#include <normal_fragment_maps>', '}'].join('\n'));
+      ['emissivemap_fragment', 'aomap_fragment'].forEach(function (n) { f = swap(f, '#include <' + n + '>', 'if (!BOX) {\n#include <' + n + '>\n}'); });       // 木箱沒有自發光、角色光、環境遮蔽
+      f = swap(f, '#include <output_fragment>', 'if (!BOX) {\n#include <output_fragment>\n} else {\n' + G_OUT.replace(/uRim/g, 'uBoxRim') + '\n}');
+      sh.fragmentShader = f;
+      base.call(mat, sh, r);
+    };
+    // 影子：木箱的溶解一樣照自己的座標；補腳底影子的那一段只給肉用（高度當成 9 公尺 = 不補），木箱原本就沒有
+    var d = inst.mesh.customDepthMaterial, dBase = d.onBeforeCompile, dKey = d.customProgramCacheKey();
+    d.customProgramCacheKey = function () { return dKey + '|chest'; };
+    d.onBeforeCompile = function (sh, r) {
+      dBase.call(d, sh, r);
+      var v = swap(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 color;');
+      v = swap(v, 'vRest = position;', 'vRest = aD.w > 1.5 ? color : position;');
+      sh.vertexShader = swap(v, 'vGroundY = (modelMatrix * vec4(transformed, 1.0)).y;', 'vGroundY = aD.w > 1.5 ? 9.0 : (modelMatrix * vec4(transformed, 1.0)).y;');
+    };
+    return inst;
   }
 
   /* ---------- 腿：腳掌踩定，反推髖與膝 ----------
@@ -364,10 +443,12 @@
       });
       def.box = { body: mergeParts(groups.body), lid: mergeParts(groups.lid) };
       A.stats.box = (def.box.body.index.count + def.box.lid.index.count) / 3;
+      if (SG.slotmat.on) A.geometry = merge([A.geometry, boxSkin(A, def.box.body, 'body'), boxSkin(A, def.box.lid, 'lid')]);
     },
 
     spawn: function () {
       var inst = kit.instance(def.model, { detA: 'skin', detB: 'leather', scaleA: 8, scaleB: 5, bumpA: 0.0016, bumpB: 0.004, rim: [0.10, 0.07, 0.07, 3.0], footShadow: true });
+      if (SG.slotmat.on) return boxed(inst, def.wood);
       var wood = woodMat(def.wood), depth = SG.cmat.depth(wood);
       ['body', 'lid'].forEach(function (b) {
         var mesh = new THREE.Mesh(def.box[b], wood);

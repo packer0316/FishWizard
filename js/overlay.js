@@ -11,7 +11,15 @@
   var PR = [0, 0, 0, 0];
   var fieldA = 0, fieldLast = null, fieldT = 0;
 
-  ov.init = function (canvas) { cv = canvas; g = cv.getContext('2d'); };
+  /* 這一層蓋滿整個畫面，只要動過（包括清空）瀏覽器就要重新合成一次。大部分時候上面什麼都沒有，所以記下有沒有畫過東西，沒畫就不清 */
+  var inked = true;
+  ov.init = function (canvas) {
+    cv = canvas; g = cv.getContext('2d');
+    ['drawImage', 'fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText'].forEach(function (k) {
+      var f = g[k];
+      g[k] = function () { inked = true; return f.apply(g, arguments); };
+    });
+  };
 
   /* 贏分飄字 */
   ov.popup = function (x, y, win, scale, color) {
@@ -172,7 +180,7 @@
     if (!cv) return;
     fit();
     g.setTransform(K, 0, 0, K, 0, 0);
-    g.clearRect(0, 0, 1280, 720);
+    if (inked) { g.clearRect(0, 0, 1280, 720); inked = false; }
     var G = SG.game, i;
     if (G && !G.showcase) {
       if (G.lockTarget && G.lockTarget.active && G.lockTarget.state === 0) reticle(G.lockTarget, dt);

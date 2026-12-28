@@ -191,6 +191,27 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
   /* o = { detA, detB（細節貼圖名稱：bark/burlap/linen/leather/rock/skin/scales/feather/flat）,
    *       scaleA, scaleB（每公尺重複幾次）, bumpA, bumpB（凹凸高度，公尺）, rim: [r,g,b,次方],
    *       wave: [y0, y1, 幅度, 頻率], tatter: [y0, y1, 門檻, 尺度], side: THREE.DoubleSide, key（程式快取用） } */
+  /* o.second = { detA, detB, scaleA, scaleB, bumpA, bumpB, rim, env }：第二組細節，頂點 aK = 1 的地方改用這一組。
+   * 兩種表面（例如龍的鱗片與翼膜）用 SG.slotmat.pair 併成一塊幾何，一次畫完。
+   * second.rest（Matrix4，選填）：身體的靜止座標 → 第二塊自己原本的座標。硬的配件（例如巨人的棍棒）併進身體時頂點換了座標，
+   * 細節貼圖與溶解的雜訊仍然要照它原本的座標投影，紋理才不會跑位；陰影材質（depthMat）也會跟著用 */
+  var REST2 = '\nif (aK > 0.5) { vRest = (uRest2 * vec4(position, 1.0)).xyz; vRestN = mat3(uRest2) * normal; }';
+  function pairMat(sh, o, u) {
+    var fs = sh.fragmentShader, n = 0, swap = function (a, b) { if (fs.indexOf(a) < 0) throw Error('cmat second：找不到 ' + a); fs = fs.split(a).join(b); n++; };
+    swap('triS(uDetA, vRest * uDetS.x, w)', '(vK > 0.5 ? triS(uDetA2, vRest * uDetS2.x, w) : triS(uDetA, vRest * uDetS.x, w))');
+    swap('triS(uDetB, vRest * uDetS.y, w)', '(vK > 0.5 ? triS(uDetB2, vRest * uDetS2.y, w) : triS(uDetB, vRest * uDetS.y, w))');
+    swap('* uDetS.z +', '* (vK > 0.5 ? uDetS2.z : uDetS.z) +');
+    swap('* uDetS.w;', '* (vK > 0.5 ? uDetS2.w : uDetS.w);');
+    swap('uRim.w)', '(vK > 0.5 ? uRim2.w : uRim.w))');
+    swap('uRim.rgb', '(vK > 0.5 ? uRim2.rgb : uRim.rgb)');
+    swap('#include <common>', '#include <common>\nvarying float vK;\nuniform sampler2D uDetA2, uDetB2;\nuniform vec4 uDetS2, uRim2;\nuniform float uEnv2;');
+    swap('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/envMapIntensity/g, '(vK > 0.5 ? uEnv2 : envMapIntensity)'));
+    sh.fragmentShader = fs;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aK;\nvarying float vK;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = aK;');
+    if (u.uRest2) sh.vertexShader = sh.vertexShader.replace('attribute float aK;', 'attribute float aK;\nuniform mat4 uRest2;').replace('vRest = position; vRestN = normal;', '$&' + REST2);
+  }
+
   function make(o) {
     o = o || {};
     var T = SG.assets.tex;
@@ -210,10 +231,17 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
       uScale: { value: 1 },
       uCharK: { value: o.charLight === false ? 0 : o.charLight !== undefined ? o.charLight : 1 }
     };
+    if (o.second) {
+      var s2 = o.second;
+      u.uDetA2 = { value: T['det_' + (s2.detA || 'flat')] }; u.uDetB2 = { value: T['det_' + (s2.detB || 'flat')] };
+      u.uDetS2 = { value: new THREE.Vector4(s2.scaleA || 2, s2.scaleB || 2, s2.bumpA !== undefined ? s2.bumpA : 0.01, s2.bumpB !== undefined ? s2.bumpB : 0.01) };
+      u.uRim2 = { value: new THREE.Vector4().fromArray(s2.rim || [0.10, 0.14, 0.26, 3.0]) }; u.uEnv2 = { value: s2.env !== undefined ? s2.env : 1 };
+      if (s2.rest) u.uRest2 = { value: s2.rest };
+    }
     m.userData.footShadow = !!o.footShadow;
     if (o.wave) m.defines = Object.assign(m.defines || {}, { WAVE: '' });
     if (o.tatter) m.defines = Object.assign(m.defines || {}, { TATTER: '' });
-    var key = 'cm|' + (o.wave ? 'w' : '') + (o.tatter ? 't' : '') + (o.side === THREE.DoubleSide ? 'd' : '');
+    var key = 'cm|' + (o.wave ? 'w' : '') + (o.tatter ? 't' : '') + (o.side === THREE.DoubleSide ? 'd' : '') + (o.second ? '2' : '') + (u.uRest2 ? 'r' : '');
     m.customProgramCacheKey = function () { return key; };
     m.onBeforeCompile = function (sh) {
       var su = sharedUniforms();
@@ -233,6 +261,7 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
         .replace('#include <emissivemap_fragment>', F_EMIS)
         .replace('#include <aomap_fragment>', F_AO)
         .replace('#include <output_fragment>', F_OUT);
+      if (o.second) pairMat(sh, o, u);
     };
     return m;
   }
@@ -250,7 +279,7 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
     var d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     if (mat.defines && mat.defines.WAVE !== undefined) d.defines = { WAVE: '' };
     if (mat.defines && mat.defines.TATTER !== undefined) d.defines = Object.assign(d.defines || {}, { TATTER: '' });
-    var foot = !!mat.userData.footShadow, key = 'cmd|' + (mat.defines ? Object.keys(mat.defines).join('') : '') + (foot ? '|foot' : '');
+    var foot = !!mat.userData.footShadow, key = 'cmd|' + (mat.defines ? Object.keys(mat.defines).join('') : '') + (foot ? '|foot' : '') + (u.uRest2 ? '|rest' : '');
     d.customProgramCacheKey = function () { return key; };
     d.onBeforeCompile = function (sh) {
       sh.uniforms.uDiss = u.uDiss; sh.uniforms.uTatter = u.uTatter; sh.uniforms.uWave = u.uWave; sh.uniforms.uTime = u.uTime;
@@ -261,6 +290,10 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform sampler2D uNoiseT;\nuniform vec4 uDiss;\nuniform vec4 uTatter;\n')
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + F_DISCARD);
+      if (u.uRest2) {
+        sh.uniforms.uRest2 = u.uRest2;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aK;\nuniform mat4 uRest2;').replace('vRest = position;', '$&' + REST2.replace(/ vRestN[^;]*;/, ''));
+      }
       if (foot) {
         sh.uniforms.uFootPull = { value: footPull() };
         sh.vertexShader = sh.vertexShader

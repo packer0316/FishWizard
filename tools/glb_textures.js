@@ -4,7 +4,7 @@
  *   node tools/glb_textures.js pack [GLB 名稱 ...]            包回去，存到 tools/raw/glb_textures/_packed/（不動 assets）
  *   node tools/glb_textures.js pack --apply [GLB 名稱 ...]    包好、檢查通過後直接蓋掉 assets 裡的 GLB
  *
- * 名稱例如 Miser_v11；不給 = 全部。
+ * 名稱例如 Miser_v12；不給 = 全部。
  * 對應靠檔名開頭的編號（00_、01_…），所以編號不能改；副檔名可以換（png / jpg / webp），刪掉的圖 = 沿用原圖。
  * 已經解開過的資料夾不會重解（怕蓋掉壓好的圖），要重來加 --force。 */
 'use strict';

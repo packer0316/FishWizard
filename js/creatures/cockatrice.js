@@ -1,18 +1,20 @@
-/* 雞蛇 V1。地面位移由 game.js 控制，啼叫與石化凝視分開取樣。
+/* 雞蛇 V2。地面位移由 game.js 控制，啼叫與石化凝視分開取樣。
  * 場上的目標數量、石化波、光束與結算仍由 shows.js 決定。 */
 (function () {
   'use strict';
   const SG = window.SG, T = window.THREE, kit = SG.kit, smooth = SG.smooth;
-  const tau = Math.PI * 2, point = new T.Vector3(), jade = new T.Color(.08, 1, .51);
+  const tau = Math.PI * 2, point = new T.Vector3(), jade = new T.Color(.08, 1, .51), glow = new T.Color();
   const names = ['01_Idle', '02_Walk', '03_Look', '04_Crow', '05_Hit', '06_Gaze', '07_Fall_L', '08_Fall_R'];
 
   function build() {
     const glb = SG.assets.models.cockatrice;
-    if (!glb) throw Error('缺少 assets/models/cockatrice/Cockatrice_v1.glb');
+    if (!glb) throw Error('缺少 assets/models/cockatrice/Cockatrice_v2.glb');
     def.model = glb.scene;
+    // 材質合併之後就讀不到眼睛原本的琥珀色，先在原始模型上記下來。
+    def.model.traverse(o => { if (o.isMesh && o.material.name === 'Basilisk_Amber') def.amber = o.material.emissive.clone(); });
     def.clips = names.map(name => {
       const clip = T.AnimationClip.findByName(glb.animations, name);
-      if (!clip || !clip.duration) throw Error('Cockatrice_v1.glb 缺少動作 ' + name);
+      if (!clip || !clip.duration) throw Error('Cockatrice_v2.glb 缺少動作 ' + name);
       return clip;
     });
     // 以待機首格為基準，側頭和受擊時腳爪仍然沿著步態交替落地。
@@ -35,7 +37,7 @@
     inst.neck = [inst.bones.neck2, inst.bones.neck3, inst.bones.head].map(bone =>
       ({ bone, pose: bone.quaternion.clone() }));
     inst.iris = inst.mats.find(mat => mat.name === 'Basilisk_Amber');
-    inst.amber = inst.iris.emissive.clone();
+    inst.eyeSlot = inst.iris ? null : SG.slotmat.slot(inst.mats[0], 'Basilisk_Amber');   // 全身合成一種材質時，眼睛是其中一格
     inst.mats[0].userData.u.uCharK.value = 1.24;
     return inst;
   }
@@ -51,8 +53,11 @@
     let power = 0;
     if (gaze) power = delta < 0 ? Math.pow(t, 2.4) : .58 * Math.exp(-2.1 * delta) + .42 * Math.exp(-8 * delta);
     else if (m.act) power = .65 * Math.exp(-delta * delta / .043);
-    inst.iris.emissive.copy(inst.amber).lerp(jade, gaze ? Math.min(1, 1.8 * power) : 0);
-    inst.iris.emissiveIntensity = (1 + 7 * power) * (1 - smooth(0, .36, m.dieK));
+    glow.copy(def.amber).lerp(jade, gaze ? Math.min(1, 1.8 * power) : 0);
+    const k = (1 + 7 * power) * (1 - smooth(0, .36, m.dieK));
+    if (inst.eyeSlot) { inst.eyeSlot.emissive(glow.r * k, glow.g * k, glow.b * k); return; }
+    inst.iris.emissive.copy(glow);
+    inst.iris.emissiveIntensity = k;
   }
 
   // 03 的高峰是朝正前方鏡頭露出側眼。從兩側進場時，改用面向玩家的那隻眼。
@@ -117,6 +122,7 @@
   }
 
   const def = kit.define('cockatrice', {
+    slots: {},                    // 全身的材質合成一種，一次畫完（slotmat.js）
     height: 1.6, stride: 1.5, faceCam: .4, mass: 1.6, margin: 3, dieDur: 1.9,
     actEvery: [6, 10], actDur: 2.4, actHit: .4,
     hit: [

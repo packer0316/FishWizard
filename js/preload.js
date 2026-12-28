@@ -59,17 +59,17 @@
     { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v1.glb', size: 1157800, loaded: 0 },
     { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v1.glb', size: 802568, loaded: 0 },
     { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v1.glb', size: 3014728, loaded: 0 },
-    { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v11.glb', size: 10071048, loaded: 0 },
-    { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v2.glb', size: 4463060, loaded: 0 },
-    { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v2.glb', size: 2368776, loaded: 0 },
-    { key: 'dryad', name: '樹精', path: 'assets/models/dryad/Treant_v3.glb', size: 4562644, loaded: 0 },
-    { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v2.glb', size: 1246276, loaded: 0 },
-    { key: 'werewolf', name: '月夜狼人', path: 'assets/models/werewolf/Werewolf_v1.glb', size: 1409976, loaded: 0 },
-    { key: 'snowling', name: '小雪怪', path: 'assets/models/snowling/Snowling_v1.glb', size: 705736, loaded: 0 },
-    { key: 'pumpkin', name: '南瓜小怪', path: 'assets/models/pumpkin/Pumpkin_v2.glb', size: 460380, loaded: 0 },
+    { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v12.glb', size: 6937764, loaded: 0 },
+    { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v3.glb', size: 3583724, loaded: 0 },
+    { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v3.glb', size: 2183632, loaded: 0 },
+    { key: 'dryad', name: '樹精', path: 'assets/models/dryad/Treant_v4.glb', size: 3309864, loaded: 0 },
+    { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v3.glb', size: 1161416, loaded: 0 },
+    { key: 'werewolf', name: '月夜狼人', path: 'assets/models/werewolf/Werewolf_v2.glb', size: 1211816, loaded: 0 },
+    { key: 'snowling', name: '小雪怪', path: 'assets/models/snowling/Snowling_v2.glb', size: 693756, loaded: 0 },
+    { key: 'pumpkin', name: '南瓜小怪', path: 'assets/models/pumpkin/Pumpkin_v3.glb', size: 513268, loaded: 0 },
     { key: 'wizard', name: '玩家巫師', path: 'assets/models/wizard/PlayerWizard_v5.glb', size: 2592992, loaded: 0 },
-    { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v1.glb', size: 1859332, loaded: 0 },
-    { key: 'cockatrice', name: '雞蛇', path: 'assets/models/cockatrice/Cockatrice_v1.glb', size: 1753508, loaded: 0 }
+    { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v2.glb', size: 1621852, loaded: 0 },
+    { key: 'cockatrice', name: '雞蛇', path: 'assets/models/cockatrice/Cockatrice_v2.glb', size: 1267888, loaded: 0 }
   ];
   var total = 0, got = [];
   models.forEach(function (model) { total += model.size; });

@@ -7,7 +7,7 @@
 
   function build() {
     const glb = SG.assets.models.pumpkin;
-    if (!glb) throw Error('缺少 Pumpkin_v2.glb');
+    if (!glb) throw Error('缺少 Pumpkin_v3.glb');
     def.model = glb.scene;
     def.clips = names.map(name => {
       const clip = T.AnimationClip.findByName(glb.animations, name);
@@ -22,6 +22,8 @@
     }
     def.centerY = glb.scene.getObjectByName('Roll').position.y;
     def.dieDur = def.clips[BURST].duration;
+    // 燈火的原始顏色與亮度。合併後模型上就找不到這種材質了，先記下來。
+    def.model.traverse(o => { if (o.isMesh && o.material.emissiveMap) def.lantern = o.material; });
     buildBurst();
     // 被擊中時在原本的滾動角度上回彈。
     def.clips[HIT] = T.AnimationUtils.makeClipAdditive(def.clips[HIT].clone(), 0, def.clips[HIT]);
@@ -34,10 +36,18 @@
       a.paused = a.clampWhenFinished = true;
       return a.setEffectiveWeight(0);
     });
-    inst.lantern = inst.mats.find(mat => mat.emissiveMap);
-    inst.originalColor = inst.lantern.color.clone();
-    inst.intensity = inst.lantern.emissiveIntensity;
+    inst.lantern = lantern(inst.mats);
     return inst;
+  }
+
+  // 燈火每幀改顏色與亮度。材質合併時改自己那一格的參數，沒合併時直接改材質。
+  function lantern(mats) {
+    const { name, emissiveIntensity } = def.lantern;
+    const slot = SG.slotmat.slot(mats[0], name), mat = mats.find(m => m.name === name);
+    return {
+      color: c => { if (slot) slot.color(c.r, c.g, c.b); else mat.color.copy(c); },
+      glow: k => { if (slot) slot.glow(k); else mat.emissiveIntensity = emissiveIntensity * k; }
+    };
   }
 
   function init(m) {
@@ -58,8 +68,8 @@
       bone.quaternion.identity();
       bone.scale.copy(p.scale);
     }
-    m.inst.lantern.color.copy(m.inst.originalColor);
-    m.inst.lantern.emissiveIntensity = m.inst.intensity;
+    m.inst.lantern.color(def.lantern.color);
+    m.inst.lantern.glow(1);
   }
 
   function arc(a, t) {
@@ -123,7 +133,7 @@
     });
   }
 
-  const axis = new T.Vector3(0, 1, 0), pumpkinFlesh = new T.Color(.61, .146, .007);
+  const axis = new T.Vector3(0, 1, 0), pumpkinFlesh = new T.Color(.61, .146, .007), tint = new T.Color();
   const shift = new T.Vector3(), orientation = new T.Quaternion();
 
   function breakApart(m) {
@@ -171,8 +181,8 @@
       bone.scale.fromArray(p.size.evaluate(sec));
     }
     m.diss = SG.smooth(.95, def.dieDur, sec);
-    inst.lantern.color.copy(inst.originalColor).lerp(pumpkinFlesh, SG.smooth(.085, .54, sec));
-    inst.lantern.emissiveIntensity = inst.intensity * (1 + 1.55 * SG.smooth(0, .055, sec) - 2.52 * SG.smooth(.065, .39, sec));
+    inst.lantern.color(tint.copy(def.lantern.color).lerp(pumpkinFlesh, SG.smooth(.085, .54, sec)));
+    inst.lantern.glow(1 + 1.55 * SG.smooth(0, .055, sec) - 2.52 * SG.smooth(.065, .39, sec));
   }
 
 
@@ -205,10 +215,11 @@
     if (ht >= 0 && ht < 1) sample(actions[HIT], ht, 1);
     inst.mixer.update(0);
     const flicker = 1 + .045 * Math.sin(13 * m.t + m.seed * 7) + .024 * Math.sin(25 * m.t);
-    inst.lantern.emissiveIntensity = inst.intensity * flicker;
+    inst.lantern.glow(flicker);
   }
 
   const def = kit.define('pumpkin', {
+    slots: {},                    // 外殼、燈火、瓜肉合成一種材質，一次畫完（slotmat.js）
     height: 1, stride: 3.23, margin: .8, mass: .78, meander: 0, faceCam: 0,
     hit: [['Roll', .474]], anchors: { head: ['Roll', [0, .1, .34]] },
     build, spawn, init, advance, animate,

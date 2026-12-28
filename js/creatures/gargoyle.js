@@ -1,4 +1,4 @@
-/* 石像鬼 V2。由 GLB 提供骨架、動作與石材貼圖，遊戲控制飛行節拍、追視及落地。 */
+/* 石像鬼 V3。由 GLB 提供骨架、動作與石材貼圖，遊戲控制飛行節拍、追視及落地。 */
 (function () {
   'use strict';
   const SG = window.SG, T = window.THREE, tau = Math.PI * 2;
@@ -91,14 +91,15 @@
   }
 
   const def = SG.kit.define('gargoyle', {
+    slots: { double: true },      // 石材、嘴內、尖牙、眼睛合成一種材質，一次畫完（slotmat.js）；四種原本就都是雙面
     height: 1.4, stride: 2.0, mass: 1.3, margin: 2.2, faceCam: .6, dieDur: 1.5,
     build() {
       const glb = SG.assets.models.gargoyle;
-      if (!glb) throw Error('缺少 assets/models/gargoyle/Gargoyle_v2.glb');
+      if (!glb) throw Error('缺少 assets/models/gargoyle/Gargoyle_v3.glb');
       def.model = glb.scene;
       def.clips = Object.fromEntries(glb.animations.map(c => [c.name, c]));
       for (const name of names) {
-        if (!def.clips[name] || !(def.clips[name].duration > 0)) throw Error('Gargoyle_v2.glb 缺少動作 ' + name);
+        if (!def.clips[name] || !(def.clips[name].duration > 0)) throw Error('Gargoyle_v3.glb 缺少動作 ' + name);
       }
     },
     spawn, animate,

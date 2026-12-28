@@ -166,12 +166,21 @@
       parts.push(sg);
       M.sheets = [{ geometry: merge(parts), material: null }];
       M.stats.extraTris = M.sheets[0].geometry.index.count / 3;
+      if (SG.slotmat.on) {                                             // 翅膀與細部併進身體，一次畫完。身體沒有飛羽：aFth 全是 0，橫斑不會畫上去
+        M.geometry.setAttribute('aFth', new THREE.BufferAttribute(new Float32Array(M.geometry.attributes.position.count * 4), 4));
+        M.geometry = SG.slotmat.pair(M.geometry, M.sheets[0].geometry); M.sheets = [];
+      }
       def.model = M;
     },
 
     spawn: function () {
-      var rim = [0.11, 0.11, 0.14, 2.6];
-      var inst = kit.instance(def.model, { detA: 'feather', detB: 'flat', scaleA: 9, bumpA: 0.0016, rim: rim }, [featherMat(rim)]);
+      var rim = [0.11, 0.11, 0.14, 2.6], body = { detA: 'feather', detB: 'flat', scaleA: 9, bumpA: 0.0016, rim: rim };
+      var fth = { detA: 'feather', detB: 'linen', scaleA: 7, scaleB: 30, bumpA: 0.0012, bumpB: 0.0006, rim: rim };
+      if (!SG.slotmat.on) return kit.instance(def.model, body, [featherMat(SG.cmat.make(fth))]);
+      /* 併成一種：身體與羽毛的細節 A 是同一張圖、輪廓光相同，身體又沒有用到細節 B，差別只有尺度與凹凸高度。
+       * 所以貼圖用羽毛那一組，尺度照 aK 挑就好；不用 cmat 的 second（那要多接兩張貼圖，兩組還可能都取樣，每個像素的貼圖讀取多一倍） */
+      var inst = kit.instance(def.model, Object.assign({}, fth, { scaleA: body.scaleA, bumpA: body.bumpA }));
+      featherMat(inst.mats[0], new THREE.Vector4(fth.scaleA, fth.scaleB, fth.bumpA, fth.bumpB));
       return inst;
     },
 
@@ -415,8 +424,8 @@
     '  diffuseColor.rgb *= k;',
     '}'
   ].join('\n');
-  function featherMat(rim) {
-    var m = SG.cmat.make({ detA: 'feather', detB: 'linen', scaleA: 7, scaleB: 30, bumpA: 0.0012, bumpB: 0.0006, rim: rim });
+  /* detS2：併成一種材質時，羽毛那一塊（aK = 1）的細節尺度與凹凸高度，格式同 cmat.js 的 uDetS；不給 = 只有羽毛的材質 */
+  function featherMat(m, detS2) {
     var ob = m.onBeforeCompile;
     m.onBeforeCompile = function (sh) {
       ob(sh);
@@ -424,8 +433,15 @@
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFth = aFth;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vFth;')
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + FTH);
+      if (!detS2) return;
+      sh.uniforms.uDetS2 = { value: detS2 };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aK;\nvarying float vK;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = aK;');
+      if (sh.fragmentShader.indexOf('uDetS.') < 0) throw Error('owl：cmat 的著色器找不到 uDetS');
+      sh.fragmentShader = sh.fragmentShader.split('uDetS.').join('(vK > 0.5 ? uDetS2 : uDetS).')
+        .replace('#include <common>', '#include <common>\nvarying float vK;\nuniform vec4 uDetS2;');
     };
-    m.customProgramCacheKey = function () { return 'cm|owlfeather'; };
+    m.customProgramCacheKey = function () { return 'cm|owlfeather' + (detS2 ? '2' : ''); };
     return m;
   }
 })();

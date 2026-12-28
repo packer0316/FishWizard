@@ -120,6 +120,11 @@
     return new THREE.CanvasTexture(c);
   }
   var AURA = new THREE.Color(0.55, 0.28, 0.07);
+  function halo(inst) {
+    var au = kit.halo(inst, inst.bones.coverR, new THREE.SpriteMaterial({ map: TEX.glow, color: AURA.clone(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }), [0.25, 0.4, 0.6, 0.08]);
+    au.scale.set(0.26, 0.26, 1); au.position.set(0.106, 0.018, 0);
+    return au.material;
+  }
 
   /* 貼花幾何：兩片四邊形，分別蒙皮到左右封面（貼在封面頂面上方一點點） */
   function decalGeo(bi) {
@@ -233,11 +238,26 @@
       M.stats = { verts: M.geometry.attributes.position.count, tris: M.geometry.index.count / 3 + 4, body: M.stats.tris, clasp: C.stats.tris };
       def.model = M;
       def.decal = decalGeo(M.boneIdx);
+      if (SG.slotmat.on) {                                             // 燙金紋章併進書本，一次畫完。貼圖座標借放在 aM（材質參數，紋章用不到）
+        var dg = def.decal, uv = dg.attributes.uv, n = uv.count, aM = new Float32Array(n * 4), fill = function (v, s) { return new THREE.BufferAttribute(new Float32Array(n * s).fill(v), s); };
+        for (var q = 0; q < n; q++) { aM[q * 4] = uv.getX(q); aM[q * 4 + 1] = uv.getY(q); }
+        dg.setAttribute('aM', new THREE.BufferAttribute(aM, 4)); dg.setAttribute('aD', fill(1, 4)); dg.setAttribute('color', fill(1, 3));
+        M.geometry = SG.slotmat.pair(M.geometry, dg);
+      }
     },
 
     spawn: function () {
       var inst = kit.instance(def.model, { detA: 'leather', detB: 'linen', scaleA: 10, scaleB: 14, bumpA: 0.0024, bumpB: 0.0006, rim: [0.09, 0.06, 0.05, 3.0] });
       if (!TEX) TEX = { map: makeTex(false), emis: makeTex(true), glow: glowTex() };
+      if (SG.slotmat.on) {
+        var foil = inst.foil = { uFoilMap: { value: TEX.map }, uFoilEmi: { value: TEX.emis }, uFoil: { value: new THREE.Vector2(3, 1) } };      // 自發光強度、不透明度
+        SG.slotmat.over(inst, { key: 'book', uniforms: foil, head: 'uniform sampler2D uFoilMap, uFoilEmi;\nuniform vec2 uFoil;', lift: 0.006, rough: '0.36', metal: '0.85',
+          color: 'diffuseColor = texture2D(uFoilMap, vM.xy);\ndiffuseColor.a *= uFoil.y;\nif (diffuseColor.a < 0.01) discard;\ntotalEmissiveRadiance = vec3(1.0, 0.58, 0.2) * uFoil.x * texture2D(uFoilEmi, vM.xy).rgb;',
+          out: 'gl_FragColor = vec4(outgoingLight * diffuseColor.a, diffuseColor.a);' });
+        inst.decal = null;
+        inst.aura = halo(inst);
+        return inst;
+      }
       var dm = new THREE.MeshStandardMaterial({ map: TEX.map, emissiveMap: TEX.emis, emissive: new THREE.Color(1.0, 0.58, 0.2), emissiveIntensity: 3,
         metalness: 0.85, roughness: 0.36, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       var dec = new THREE.SkinnedMesh(def.decal, dm);
@@ -245,10 +265,7 @@
       dec.bind(inst.skeleton, new THREE.Matrix4());
       dec.frustumCulled = false;
       inst.decal = dm;
-      var am = new THREE.SpriteMaterial({ map: TEX.glow, color: AURA.clone(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
-      var au = new THREE.Sprite(am); au.scale.set(0.26, 0.26, 1); au.position.set(0.106, 0.018, 0);
-      inst.bones.coverR.add(au);
-      inst.aura = am;
+      inst.aura = halo(inst);
       return inst;
     },
 
@@ -292,9 +309,10 @@
       }
       // 紋章的琥珀光：緩慢呼吸；被擊中時亮一下；死亡時淡出
       var dm = inst.decal, fade = 1 - (m.diss || 0);
-      dm.opacity = fade;
+      if (dm) dm.opacity = fade; else inst.foil.uFoil.value.y = fade;
       var pulse = 0.8 + 0.2 * Math.sin(t * 2.2 + sd);
-      dm.emissiveIntensity = (3 * pulse + 3 * (m.hitT || 0)) * fade;
+      var ei = (3 * pulse + 3 * (m.hitT || 0)) * fade;
+      if (dm) dm.emissiveIntensity = ei; else inst.foil.uFoil.value.x = ei;
       inst.aura.color.copy(AURA).multiplyScalar(pulse * fade * (1 - dS * 0.6));
     }
   });

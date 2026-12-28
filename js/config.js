@@ -26,7 +26,8 @@
       scoreK: 10,                      // 排行榜積分 = 贏得的金幣 × scoreK（platform.js）
       renderW: 1920,                   // 預設渲染解析度（寬，16:9 → FHD 1920×1080）：畫面框較小時先用 FHD 算好再縮小顯示；螢幕更大就用原生解析度
       renderMinW: 1280,                // 效能不足自動降畫質時的下限（HD 1280×720）
-      mobileW: 1280, mobileMinW: 854,  // 手機、平板的渲染解析度與下限：螢幕小，HD 就夠清楚；畫面框比 HD 還小時用畫面框的大小
+      mobileW: 1600, mobileMinW: 960,  // 手機、平板的渲染解析度與下限（畫面框更小時用畫面框的大小）。手機螢幕的點很密，1280 放大上去看得出糊
+      mobileSharp: 1.0,                // 手機的銳利化強度（0 = 不做；網址加 ?sharp=0 可以對照）
       warp: 'hole',                    // 換場的轉場：'hole' 黑洞（js/warp.js）、'rift' 裂縫（js/rift.js）。開發面板可以臨時換；網址 ?warp=rift 可以蓋過它
       devTools: true,                  // 右上角的「開發」鈕（devpanel.js：出獎模式、召喚怪物）。要對玩家隱藏就改成 false（網址加 ?dev=1 仍可叫出來）
       forceWin: true,                  // 出獎模式開遊戲時的預設值（每一發都擊殺，積分照常算）。網址 ?win=0 / ?win=1 可以蓋過它

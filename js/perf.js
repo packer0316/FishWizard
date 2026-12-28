@@ -2,13 +2,14 @@
  *   SG.perf.shaders()            點光源照不到的像素不算那盞燈（gfx.init 在編譯任何著色器之前呼叫）
  *   SG.perf.hook(renderer)       半透明雙面材質不再每幀重算著色器資訊；陰影專用網格只在畫陰影時出現；怪物由近到遠畫
  *   SG.perf.mergeRig(root, o)    角色 GLB：同一種材質的網格合成一個（配件掛在節點上的也一起），影子另外合成一個。
- *                                在複製實例之前對原始模型做一次，節點名稱、動畫、掛點都不變。o.cast(mat) = 這種材質要不要投影
+ *                                在複製實例之前對原始模型做一次，節點名稱、動畫、掛點都不變。o.cast(mat) = 這種材質要不要投影；
+ *                                o.slots = 不同的材質也合成一種，一次畫完（設定見 slotmat.js）
  *   SG.perf.finishRig(g, depth)  實例做好之後呼叫：接上陰影材質
  *   SG.perf.mergeStatic(root)    不會動的場景：同一種材質合成一個網格、影子合成一個，矩陣凍結不再每幀重算；先畫深度再算光照
  *   SG.perf.render(fn)           包住每一幀的繪製：這一幀已經算過矩陣的怪物、隱藏的怪物不再重算
  *   await SG.perf.programs(進度)  載入時把所有著色器一起編譯
  *   await SG.perf.warm(進度)      載入時把所有貼圖、模型分批送進顯示卡並畫過一次，再釋放記憶體裡的原圖
- *   骨架：每副骨架三張貼圖輪流用，而且在開始畫之前一次送完（手機的顯示卡很怕畫到一半改貼圖）
+ *   骨架：全場的骨架排進同一張貼圖，開始畫之前一次送完，三張輪流用（手機的顯示卡很怕改貼圖，一幀只改一次）
  * 網址加 ?perf=0 全部關掉（比較用）。 */
 (function () {
   'use strict';
@@ -64,8 +65,15 @@
       m.version = mat.version;
       draw.call(R, camera, scene, geometry, m, object, group);
     };
-    // three.js 預設先照材質排、再照遠近排。擠在一起的怪物改成由近到遠畫，被前面擋住的就不用算光照
-    R.setOpaqueSort(function (a, b) {
+    /* three.js 預設先照材質排、再照遠近排。擠在一起的怪物改成由近到遠畫，被前面擋住的就不用算光照。
+     * 手機不用：它的顯示卡會自己先找出誰在最前面。照遠近排反而一直換著色器，每換一次就要重送全部的燈光參數，
+     * 所以手機改成同一支著色器、同一張貼圖的排在一起 */
+    const prog = m => { const p = R.properties.get(m).currentProgram; return p ? p.id : 0; };
+    R.setOpaqueSort(SG.gfx.mobile ? function (a, b) {
+      return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.material === b.material ? 0 :
+        prog(a.material) - prog(b.material) || (a.material.map ? a.material.map.id : 0) - (b.material.map ? b.material.map.id : 0) || a.material.id - b.material.id) ||
+        a.z - b.z || a.id - b.id;
+    } : function (a, b) {
       return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.renderOrder === FRONT ? a.z - b.z : 0) ||
         a.material.id - b.material.id || a.z - b.z || a.id - b.id;
     });
@@ -78,28 +86,49 @@
   };
 
   /* ---------- 骨架 ----------
-   * 骨架的姿勢存在貼圖裡，每幀都要重送。three.js 是畫到哪隻、送到哪隻，而且永遠改同一張：
-   * iPhone 的 Safari 遇到「要改的貼圖上一幀還沒畫完」時會停下來等，整個畫面跟著卡。
-   * 這裡改成三張輪流（改的一定是兩幀以前用過的），並且在開始畫之前一次送完 */
+   * 骨架的姿勢存在貼圖裡，每幀都要重送。three.js 是一副骨架一張貼圖、畫到哪隻送到哪隻，全場就是每幀改四、五十張：
+   * iPhone 的 Safari 每改一張都要另外排一次工作，遇到「要改的貼圖上一幀還沒畫完」還會停下來等，整個畫面跟著卡。
+   * 這裡把這一幀要畫的骨架全部排進同一張貼圖（一列放 64 根骨頭，每副骨架從新的一列開始；全部的怪物加起來約 110 列），開始畫之前一次送完；
+   * 三張輪流用，改的一定是兩幀以前用過的。每副骨架從第幾列開始，借用原本的 boneTextureSize 傳給著色器 */
   function bones(R) {
-    const P = T.Skeleton.prototype, update = P.update, compute = P.computeBoneTexture, dirty = new Set();
+    const C = T.ShaderChunk, src = C.skinning_pars_vertex, a = src.indexOf('float j = i * 4.0;'), b = src.indexOf('return bone;');
+    if (!R.capabilities.isWebGL2 || a < 0 || b < 0) return function () {};
+    C.skinning_pars_vertex = src.slice(0, a) + [
+      'int j = int( i + 0.5 ) * 4;',
+      'ivec2 p = ivec2( j & 255, boneTextureSize + ( j >> 8 ) );',
+      'return mat4( texelFetch( boneTexture, p, 0 ), texelFetch( boneTexture, p + ivec2( 1, 0 ), 0 ), texelFetch( boneTexture, p + ivec2( 2, 0 ), 0 ), texelFetch( boneTexture, p + ivec2( 3, 0 ), 0 ) );'
+    ].join('\n') + src.slice(b + 'return bone;'.length);
+
+    const W = 256, H = 512, LINE = W * 4, data = new Float32Array(LINE * H), gl = R.getContext(), dirty = new Set();
+    const ring = [0, 1, 2].map(function () { const t = new T.DataTexture(data, W, H, T.RGBAFormat, T.FloatType); t.needsUpdate = true; return t; });
+    let turn = 0, row = 0, frame = -1;
+    const P = T.Skeleton.prototype, update = P.update;
     P.update = function () {
-      const ring = this.boneRing;
-      if (ring) this.boneTexture = ring[this.boneTurn = (this.boneTurn + 1) % ring.length];
+      const t = this.boneTexture;
+      this.boneTexture = null;                                // 不讓 three.js 把整張標成要重送
       update.call(this);
+      this.boneTexture = t;
       dirty.add(this);
-    };
-    P.computeBoneTexture = function () {
-      compute.call(this);
-      const t = this.boneTexture, size = this.boneTextureSize;
-      this.boneRing = [t]; this.boneTurn = 0;
-      while (this.boneRing.length < 3) this.boneRing.push(new T.DataTexture(this.boneMatrices, size, size, t.format, t.type));
-      return this;
     };
     return function () {
       if (!dirty.size || R.collect) return;
-      dirty.forEach(s => { if (!s.boneTexture) s.computeBoneTexture(); R.initTexture(s.boneTexture); });
+      if (frame !== R.info.render.frame) { frame = R.info.render.frame; turn = (turn + 1) % 3; row = 0; }   // 同一幀畫好幾次：接在後面，前面的還要用
+      let need = 0;
+      dirty.forEach(s => { need += Math.ceil(s.bones.length / 64); });
+      if (row + need > H) { turn = (turn + 1) % 3; row = 0; }
+      const t = ring[turn], from = row;
+      dirty.forEach(function (s) {
+        data.set(s.boneMatrices, row * LINE);
+        s.boneTexture = t; s.boneTextureSize = row;
+        row += Math.ceil(s.bones.length / 64);
+      });
       dirty.clear();
+      R.initTexture(t);                                       // 第一次：建立貼圖；之後沒有變更，不會再送
+      R.state.activeTexture(gl.TEXTURE0);
+      R.state.bindTexture(gl.TEXTURE_2D, R.properties.get(t).__webglTexture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, from, W, row - from, gl.RGBA, gl.FLOAT, data, from * LINE);
+      R.state.unbindTexture();
     };
   }
 
@@ -160,7 +189,7 @@
     out.setIndex(new T.BufferAttribute(index, 1));
     return out;
   }
-  const plain = m => !m.transparent && !(m.alphaTest > 0) && !m.alphaMap;
+  const plain = m => !m.transparent && !(m.alphaTest > 0) && !m.alphaMap && !m.userData.slotMasked;
   const attrs = g => Object.keys(g.attributes).filter(k => k !== 'skinIndex' && k !== 'skinWeight').sort();
   function group(list, key) {
     const M = new Map();
@@ -172,6 +201,7 @@
     if (!on || root.userData.merged) return;
     root.userData.merged = true;
     const cast = (o && o.cast) || (() => true), parts = [], joints = [], inverses = [], seen = new Map(), names = new Set(), meshes = [];
+    if (o && o.slots && SG.slotmat && SG.slotmat.on) SG.slotmat.unify(root, o.slots, o.cast);
     root.updateMatrixWorld(true);
     root.traverse(m => { if (m.isMesh) meshes.push(m); });
     if (meshes.some(m => Array.isArray(m.material) || Object.keys(m.geometry.morphAttributes || {}).length)) return;
@@ -181,7 +211,7 @@
       return seen.get(key);
     }
     meshes.forEach(m => {
-      const part = { geo: m.geometry, mat: m.material };
+      const part = { geo: m.geometry, mat: m.material, cast: m.userData.noCast !== undefined ? !m.userData.noCast : cast(m.material) };
       if (m.isSkinnedMesh) {
         part.skin = m.skeleton.bones.map((b, i) => joint(b, m.skeleton.boneInverses[i].clone().multiply(m.bindMatrix)));
         m.removeFromParent();
@@ -204,8 +234,10 @@
       root.add(m); m.bind(skeleton, eye);
       return m;
     }
-    const solid = parts.filter(p => plain(p.mat) && cast(p.mat)), bySide = group(solid, p => p.mat.side === T.DoubleSide ? 1 : 0).filter(g => g.length > 1);
+    const solid = parts.filter(p => plain(p.mat) && p.cast), slotted = p => !!p.mat.userData.slotKey && plain(p.mat);
+    const bySide = group(solid, p => p.mat.side === T.DoubleSide ? 1 : 0).filter(g => g.length > 1 || g.some(slotted));
     const baked = new Set([].concat.apply([], bySide));
+    parts.forEach(p => { if (slotted(p)) baked.add(p); });          // 合併材質：影子一律另外畫，不投影的部位（眼睛、燈火）才不會把它拆成兩次
     group(parts, p => p.mat.uuid + '|' + attrs(p.geo) + '|' + baked.has(p)).forEach(g => {
       const m = add(join(g, attrs(g[0].geo).concat('skinIndex', 'skinWeight')), g[0].mat);
       if (baked.has(g[0])) m.userData.shadowBaked = true;

@@ -31,6 +31,16 @@
     return inst;
   };
 
+  /* 怪物身上的光暈。合併開著（slotmat.js）= 只記位置、大小、顏色，由 fx.js 跟粒子一起畫，不另外多畫一次；沒開 = 照舊用 Sprite。
+   * 兩種的用法一樣：.position、.scale、.material.color / opacity / rotation。fall = [半徑, 亮度, 半徑, 亮度]：漸層中間的兩個轉折點，跟 mat.map 那張圖一樣（中心 = 1、邊緣 = 0） */
+  kit.halo = function (inst, bone, mat, fall) {
+    if (!SG.slotmat.on) { var s = new THREE.Sprite(mat); bone.add(s); return s; }
+    var o = new THREE.Object3D();
+    o.material = mat; o.fall = [Math.round(fall[0] * 100) + fall[1], Math.round(fall[2] * 100) + fall[3]];
+    bone.add(o); (inst.halos = inst.halos || []).push(o);
+    return o;
+  };
+
   // 消融與陰影共用遊戲雜訊、綁定姿勢座標。動畫期間消融邊緣留在同一處表面。
   function dissolve(sh, u, depth) {
     sh.uniforms.uDiss = u.uDiss;
@@ -55,7 +65,7 @@
   // 每個實例重綁自己的骨架與材質狀態，模型的網格和貼圖可以共用。
   kit.glbInstance = function (def) {
     const T = window.THREE;
-    SG.perf.mergeRig(def.model, { cast: def.casts });          // 只有第一隻會真的合併
+    SG.perf.mergeRig(def.model, { cast: def.casts, slots: def.slots });          // 只有第一隻會真的合併
     const group = new T.Group(), rig = def.model.clone(true);
     group.add(rig);
     const bones = Object.create(null), skins = [], materials = new Map();
@@ -73,6 +83,7 @@
         if (mat.isMeshStandardMaterial) SG.cmat.importedPBR(sh, u);
         dissolve(sh, u, false);
       };
+      SG.slotmat.bind(mat);
       materials.set(src, mat);
       return mat;
     }
@@ -88,8 +99,10 @@
       o.frustumCulled = false;
       o.receiveShadow = o.castShadow = true;
       o.customDepthMaterial = depth;
+      if (o.material.userData && o.material.userData.slotBlend) o.renderOrder = SG.slotmat.ORDER;
     });
     if (!skins.length) throw Error(def.key + ' GLB 缺少蒙皮網格');
+    for (const mat of materials.values()) SG.slotmat.bindDepth(depth, mat);
     SG.perf.finishRig(rig, depth);
     const skeletons = new Map();
     for (const mesh of skins) {

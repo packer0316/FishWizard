@@ -151,8 +151,8 @@
   /* 畫質階梯（效能不足時自動往下走）。基準解析度 = 原生與 CFG.renderW（FHD）取大的：
    *   0 = 基準 + 四倍多重取樣；1 = 基準 + FXAA；2、3、4 = FXAA + 基準的 0.85、0.75、2/3（FHD 起跳時是 1632、1440、1280 寬）
    * 不論哪一階都不低於 CFG.renderMinW（HD）；只有 ?scale= 可以蓋過這些規則。
-   * 手機從第 1 階起跳，基準是 CFG.mobileW（畫面框更小就用畫面框），下限是 CFG.mobileMinW */
-  var RES_K = [1, 1, 0.85, 0.75, 2 / 3];
+   * 手機從第 1 階起跳，基準是 CFG.mobileW（畫面框更小就用畫面框），下限是 CFG.mobileMinW：1600 → 1280 → 960 */
+  var RES_K = [1, 1, 0.85, 0.75, 2 / 3], PHONE_K = [1, 1, 0.8, 0.6];
   var level = 0, minLevel = 0, LEVELS = fixedScale ? 1 : RES_K.length - 1, msaaOk = qs.get('msaa') !== '0';
   if (!msaaOk) level = minLevel = 1;
   if (qs.get('level')) level = SG.clamp(parseInt(qs.get('level'), 10) || 0, 0, LEVELS);   // 開發用：固定畫質階梯
@@ -162,7 +162,7 @@
     var C = SG.CFG, phone = SG.gfx.mobile, native = cssScale * (phone ? window.devicePixelRatio || 1 : dprCap);
     var base = phone ? Math.min(C.mobileW / SG.W, native) : Math.max(C.renderW / SG.W, native);
     var low = phone ? Math.min(C.mobileMinW / SG.W, base) : C.renderMinW / SG.W;
-    var px = fixedScale || Math.max(low, base * RES_K[level]), samples = level === 0 && msaaOk ? 4 : 0;
+    var px = fixedScale || Math.max(low, base * (phone ? PHONE_K : RES_K)[level]), samples = level === 0 && msaaOk ? 4 : 0;
     var w = Math.max(480, Math.round(SG.W * px)), h = Math.round(w * SG.H / SG.W);
     if (SG.gfx.w !== w || SG.gfx.h !== h || SG.gfx.samples !== samples) SG.gfx.resize(w, h, samples);
   }
@@ -233,6 +233,7 @@
     await SG.assets.load(function (p) { setLoad(0.6 + p * 0.06); });
     SG.gfx.init(canvas);
     if (SG.gfx.lowGpu) { minLevel = 1; if (!qs.get('level')) level = Math.max(level, 1); }   // 內顯、手機：從 FXAA 起跳，不嘗試多重取樣
+    if (SG.gfx.mobile && !fixedScale) { LEVELS = PHONE_K.length - 1; level = Math.min(level, LEVELS); }
     layout();
     setLoad(0.67, '點亮城堡的燈火…');
     await wait(10);
@@ -306,12 +307,53 @@
   }
 
   SG.step = step;                           // 開發用：SG.paused = true 之後可以手動推進模擬
-  var last = 0, resDirty = false, acc = 0, frames = 0, slow = 0, calm = 0, needCalm = 6, quiet = 0, runT = 0, frameNo = 0, busy = 0;
+  var last = 0, resDirty = false, acc = 0, frames = 0, slow = 0, calm = 0, needCalm = 6, quiet = 0, runT = 0, frameNo = 0, busy = 0, worst = 0;
+
+  /* 手機掉幀時先弄清楚原因，再決定要不要降解析度（只看 FPS 就一路降到底，常常是畫面糊了、速度卻沒變）：
+   *   1. 停畫 6 幀，看瀏覽器多久叫我們一次。不用畫圖也只有 30 FPS = 系統鎖的（過熱、低耗電、內嵌的網頁還沒被點過），降解析度沒有用
+   *   2. 沒有鎖：降一階，量 2 秒，至少快一成才留著；不然換回清楚的那一階
+   * 沒用的話過 1 分鐘才再試，之後 2、4、最多 5 分鐘。順了 10 秒就升回一階；升上去又掉幀，下次要等的時間加倍，不會一直換來換去 */
+  var probe = null, trial = null, hold = 0, holdNext = 60, slowSum = 0, upWait = 20, sinceUp = 0, capped = false;
+  function phoneQuality(fps) {
+    if (trial) {
+      if (++trial.n > 1) trial.sum += fps;                    // 剛換解析度的那半秒不算
+      if (trial.n < 5) return;
+      if (trial.sum / 4 < trial.fps * 1.1) { level = trial.level; resDirty = true; giveUp(); }
+      trial = null; slow = 0; calm = 0;
+      return;
+    }
+    if (hold > 0) { hold -= acc; slow = 0; return; }
+    if (fps < 52) {
+      calm = 0; slowSum = slow ? slowSum + fps : fps; slow++;
+      if (slow >= 4 && level < LEVELS) {
+        if (sinceUp) { level++; resDirty = true; sinceUp = 0; }   // 剛剛才升上來就掉幀：直接退回去，不用再試
+        else probe = { n: 0, t: 0, fps: slowSum / slow };
+        slow = 0;
+      }
+    } else {
+      slow = 0; capped = false;
+      if (sinceUp && ++sinceUp > 60) { sinceUp = 0; upWait = 20; }   // 升上來撐過 30 秒：站穩了
+      if (fps > 58 && ++calm >= upWait && level > minLevel) { level--; resDirty = true; calm = 0; sinceUp = 1; upWait = Math.min(600, upWait * 2); }
+    }
+  }
+  function giveUp() { hold = holdNext; holdNext = Math.min(300, holdNext * 2); }
+  function probing(raw) {                                     // 回傳 true = 這一幀不畫（畫面停在上一幀）
+    if (!probe) return false;
+    if (SG.warp.on) { probe = null; return false; }            // 換場中不停畫面
+    if (++probe.n > 3) probe.t += raw;                        // 前幾幀還在等之前送出去的畫完，不算
+    if (probe.n < 6) return true;
+    capped = probe.t / 3 > 0.026;
+    if (capped) giveUp();
+    else { trial = { fps: probe.fps, level: level, n: 0, sum: 0 }; level++; resDirty = true; }
+    probe = null;
+    return false;
+  }
   function frame(now) {
     if (!last) last = now;                    // 從第一幀才開始計時：載入的那十幾秒不能算進「開場幾秒」裡
     var raw = (now - last) / 1000;
     last = now;
     var t0 = performance.now();
+    var skip = probing(raw);
     if (resDirty) { resDirty = false; applyResolution(); }   // 換解析度會清空畫布，一定要在畫之前換，不然會閃一幀黑
     var dt = raw > 0.05 ? 0.05 : raw < 0.001 ? 0.001 : raw;
     if (!SG.paused) step(dt);
@@ -319,11 +361,13 @@
     // 效能吃緊時（畫質階梯 1 以下）陰影貼圖隔一幀才重畫一次：帶骨架的怪物要畫兩遍（陰影 + 畫面），這是頂點運算的大宗
     var msh = SG.env.moon && SG.env.moon.shadow;
     if (msh) { msh.autoUpdate = level === 0; if (level > 0) msh.needsUpdate = (frameNo & 1) === 0; }
-    frameNo++;
-    SG.gfx.renderer.info.reset();
-    SG.gfx.render(SG.cam, time);
+    if (!skip) {
+      frameNo++;
+      SG.gfx.renderer.info.reset();
+      SG.gfx.render(SG.cam, time);
+    }
     if (SG.overlay) SG.overlay.draw(dt);
-    if (raw < 0.5) busy += performance.now() - t0;
+    if (raw < 0.5 && !skip) { busy += performance.now() - t0; if (raw > worst) worst = raw; }
 
     var g = SG.game;
     if (g) {
@@ -357,20 +401,23 @@
       if (B.t >= B.end + 0.5) { bigEl.className = ''; big = null; }
     }
 
-    if (raw < 0.5) { acc += raw; frames++; }  // 切到別的分頁再回來的那一大段不算
+    if (raw < 0.5 && !skip) { acc += raw; frames++; }  // 切到別的分頁再回來的那一大段不算
     if (acc >= 0.5) {
       var fps = frames / acc, info = SG.gfx.renderer.info.render;
-      fpsEl.textContent = Math.round(fps) + ' FPS · ' + info.calls + ' draws · ' + (info.triangles / 1000).toFixed(0) + 'k tris · ' + SG.gfx.w + '×' + SG.gfx.h + ' · ' + (busy / frames).toFixed(0) + ' ms';   // 最後一項 = 程式每幀花的時間：很短卻掉幀，就是顯示卡來不及
+      fpsEl.textContent = Math.round(fps) + ' FPS · ' + info.calls + ' draws · ' + (info.triangles / 1000).toFixed(0) + 'k tris · ' + SG.gfx.w + '×' + SG.gfx.h + ' · ' + (busy / frames).toFixed(0) + ' ms' +   // 程式每幀花的時間：很短卻掉幀，就是顯示卡來不及
+        (SG.gfx.mobile ? ' · 最慢 ' + (worst * 1000).toFixed(0) + ' ms' + (capped ? ' · 系統鎖 30' : '') : '');
       // 動態解析度：連續 2 秒低於 52 FPS 才降一級；連續一段時間高於 58 FPS 就升回來。
       // 每降一次，下次要順更久才升（3 → 6 → 最多 10 秒，避免來回跳）；30 秒沒再降級，等待時間就減半，慢慢回到 3 秒（不會玩久了卡在低解析度）。
       // 開場前幾秒不算（著色器編譯、第一次出現的怪物都會卡一下，那不是效能不足）
       runT += acc;
       if (runT > 5 && !qs.get('level') && !SG.warp.on) {              // 換場那幾秒比較重，不能算成效能不足
-        if (fps < 52) { calm = 0; if (++slow >= 4 && level < LEVELS) { level++; needCalm = Math.min(20, needCalm * 2); quiet = 0; resDirty = true; slow = 0; } }
+        if (SG.gfx.mobile) phoneQuality(fps);
+        else if (fps < 52) { calm = 0; if (++slow >= 4 && level < LEVELS) { level++; needCalm = Math.min(20, needCalm * 2); quiet = 0; resDirty = true; slow = 0; } }
         else { slow = 0; if (fps > 58 && ++calm >= needCalm && level > minLevel) { level--; resDirty = true; calm = 0; } }
         if ((quiet += acc) >= 30 && needCalm > 6) { needCalm = Math.max(6, needCalm >> 1); quiet = 0; }
       }
-      acc = 0; frames = 0; busy = 0;
+      else if (trial) { level = trial.level; resDirty = true; trial = null; }      // 試到一半換場：前後不能比，回到原來那一階
+      acc = 0; frames = 0; busy = 0; worst = 0;
     }
     requestAnimationFrame(frame);
   }
