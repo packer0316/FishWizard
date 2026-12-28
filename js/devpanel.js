@@ -2,7 +2,11 @@
  *   出獎模式   開關。開 = 每一發光彈打到誰就擊殺誰（game.js 的 G.forceWin），用來看擊殺與特殊表演。
  *              開著的時候「開發」鈕會亮橘光；積分照常算。開遊戲時預設開（config.js 的 CFG.forceWin）
  *   禁生怪物   開關。開 = 不再自動出怪、場上清空（game.js 的 G.setNoSpawn），右上角資訊列的 draws 就只剩場景、主角與後製。
- *              表演中先記著，演完才清；關掉馬上補回一批。召喚照樣可以放，用來量單獨一隻要多少。不會記住，重新整理就恢復出怪
+ *              表演中先記著，演完才清；關掉馬上補滿。召喚照樣可以放，用來量單獨一隻要多少。不會記住，重新整理就恢復出怪
+ *   禁生特定怪物  按「選擇」在面板左邊打開勾選清單（格子跟自動面板一樣，每格一個勾選框），再按一下、按 ✕ 或 Esc 收起來。
+ *              有勾的才會生。取消勾選 = 那一種不再出現、場上的也清掉，其他照常；勾回來馬上補滿。點了就生效，用來量某一種怪物的效能。
+ *              「禁生怪物」開著時整份顯示沒勾，這時勾一種 = 只生那一種。清單存在 localStorage（重新整理還在），
+ *              怕忘了，禁了幾種會標在「開發」鈕的角落。只有開著開發工具時才會套用
  *   召喚怪物   下拉選單挑種類（會記得上次選的），按「召喚」立刻在場中央放一隻（G.summon），可以連按
  *   切換場景   古堡／廣場／祭壇／宴廳／墓園，按了就開始轉場、切過去（worlds.js 的 SG.worlds.go、warp.js）；亮的是目前的場景。
  *              表演進行中先記著（那顆會閃，標題右邊寫「演完切換」），演完才切；再按目前的場景 = 取消。切過去之後自動輪替重新計時
@@ -19,6 +23,7 @@
   var DP = SG.devPanel = { isOpen: false };
   var KEY = 'starlight.dev.v1';
   var btn, root, swWin, swSpawn, sel, selRow, selImg, selName, selOdds, list, opts = {}, pick = '', listOpen = false, scenes = {}, sceneState, effects = {};
+  var ban, banBtn, banState, banNum, banHint, banOpen = false, cells = {}, sweepT = 0;
   function el(tag, cls, parent, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -53,7 +58,7 @@
   }
 
   function refresh() {
-    var g = SG.game, def = SG.TYPE_BY_KEY[pick];
+    var g = SG.game, def = SG.TYPE_BY_KEY[pick], bans = Object.keys(g.ban).length;
     swWin(g.forceWin); swSpawn(g.noSpawn);
     btn.classList.toggle('on', DP.isOpen);
     btn.classList.toggle('win', g.forceWin);          // 出獎模式開著：面板收起來也看得出來
@@ -65,7 +70,18 @@
       o.el.classList.toggle('on', t.key === pick);
       o.el.setAttribute('aria-selected', t.key === pick ? 'true' : 'false');
       setPic(o.img, t.key);
+      var c = cells[t.key], live = !g.barred(t);
+      c.el.classList.toggle('off', !live); c.chk.classList.toggle('on', live);
+      c.el.setAttribute('aria-checked', live ? 'true' : 'false');
+      setPic(c.img, t.key);
     });
+    ban.classList.toggle('show', banOpen);
+    banBtn.setAttribute('aria-expanded', banOpen ? 'true' : 'false');
+    banState.textContent = bans ? bans + ' 種' : '無'; banState.classList.toggle('on', bans > 0);
+    banNum.textContent = bans || '';
+    banHint.textContent = g.sweep ? '表演中，演完就清掉' : g.noSpawn ? '「禁生怪物」開著，勾一種就只生那一種' : bans ? '不生 ' + bans + ' 種' : '全部都會生';
+    clearTimeout(sweepT);
+    if (g.sweep) sweepT = setTimeout(refresh, 300);       // 等演完清掉，說明再換回來
     SCENES.forEach(function (s) {
       var on = SG.worlds.current === s[0], b = scenes[s[0]];
       b.classList.toggle('on', on); b.classList.toggle('wait', SG.worlds.pending === s[0]);
@@ -98,6 +114,49 @@
     SG.hud.toast(!g.noSpawn ? '禁生怪物 關' : g.sweep ? '禁生怪物 開，演完就清場' : '禁生怪物 開');
     refresh();
   }
+
+  /* ---------- 禁生特定怪物 ---------- */
+  var BKEY = 'starlight.ban.v1';
+  function setBan(keys, sound) {                    // keys = 不生的種類（整份）
+    var g = SG.game;
+    g.setBan(keys);
+    SG.sfx.play(sound);
+    try { localStorage.setItem(BKEY, JSON.stringify(keys)); } catch (e) { /* 存不了：重新整理後恢復全部都生 */ }
+    refresh();
+  }
+  function toggleBan(key) {
+    var keys = SG.TYPES.filter(SG.game.barred).map(function (t) { return t.key; }), i = keys.indexOf(key);   // 照畫面上沒勾的算
+    if (i < 0) keys.push(key); else keys.splice(i, 1);
+    setBan(keys, i < 0 ? 'ui.off' : 'ui.on');
+  }
+  function openBan(on) { banOpen = on; SG.sfx.play(on ? 'ui.open' : 'ui.close'); refresh(); }
+  function banUI() {
+    ban = el('div', 'dv-ban', root);
+    el('div', 'ap-title', ban, '有勾的怪物才會生');
+    button('ap-close', ban, '關閉').addEventListener('click', function () { openBan(false); });
+    var grid = el('div', 'ap-grid', ban), f = el('div', 'dv-row dv-foot', ban);
+    SG.TYPES.slice().sort(function (a, b) { return b.odds - a.odds; }).forEach(function (t) {       // 排列跟自動面板一樣
+      var c = button('ap-cell', grid, t.name), im;
+      c.setAttribute('role', 'checkbox');
+      el('i', 'ap-box', c);
+      im = portrait(c); im.className = 'ap-pic';
+      el('b', 'ap-odds', c, '×' + t.odds);
+      el('em', '', el('span', 'ap-name', c), t.name);
+      c.addEventListener('click', function () { toggleBan(t.key); });
+      cells[t.key] = { el: c, img: im, chk: el('i', 'dv-chk', c) };
+    });
+    [['全選', []], ['全不選', SG.TYPES.map(function (t) { return t.key; })]].forEach(function (a) {
+      var b = button('dv-go', f);
+      el('span', '', b, a[0]);
+      b.addEventListener('click', function () { setBan(a[1].slice(), 'ui.click'); });
+    });
+    banHint = el('span', 'dv-hint', f);
+    var saved;
+    try { saved = JSON.parse(localStorage.getItem(BKEY) || '[]'); } catch (e) { saved = []; }
+    saved = Array.isArray(saved) ? saved.filter(function (k) { return SG.TYPE_BY_KEY[k]; }) : [];
+    if (saved.length) SG.game.setBan(saved);
+  }
+
   function choose(key) {
     pick = key;
     SG.sfx.play('ui.click');
@@ -222,12 +281,22 @@
     btn = button('', host, '開發人員面板');
     btn.id = 'btnDev'; btn.textContent = '開發';
     btn.addEventListener('click', function () { if (DP.isOpen) DP.close(); else DP.open(); });
+    banNum = el('i', 'dv-num', btn);
 
     root = el('div', '', host);
     root.id = 'devPanel';
-    // 1. 出獎模式、禁生怪物
+    // 滑鼠點完不留鍵盤焦點：不然接著按住空白鍵施法，放開時會再按到一次剛才點的那一個（拉桿要能拖，除外）
+    [btn, root].forEach(function (p) { p.addEventListener('mousedown', function (e) { if (e.target.tagName !== 'INPUT') e.preventDefault(); }); });
+    // 1. 出獎模式、禁生怪物、禁生特定怪物
     swWin = toggleRow('出獎模式', toggleWin);
     swSpawn = toggleRow('禁生怪物', toggleSpawn);
+    var r1 = el('div', 'dv-row dv-toggle', root);
+    el('span', 'dv-label', r1, '禁生特定怪物');
+    banState = el('span', 'dv-state', r1);
+    banBtn = button('dv-go dv-pick', r1);
+    el('span', '', banBtn, '選擇');
+    r1.addEventListener('click', function () { openBan(!banOpen); });
+    banUI();
     // 2. 召喚怪物：下拉選單 + 召喚
     el('div', 'dv-label dv-head', root, '召喚怪物');
     var r2 = selRow = el('div', 'dv-row', root);
@@ -277,7 +346,7 @@
     }, true);
     window.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape' || !DP.isOpen) return;
-      if (listOpen) setList(false); else DP.close();
+      if (listOpen) setList(false); else if (banOpen) openBan(false); else DP.close();
     });
     refresh();
   };
@@ -291,7 +360,7 @@
   };
   DP.close = function () {
     if (!root || !DP.isOpen) return;
-    DP.isOpen = false; listOpen = false;
+    DP.isOpen = false; listOpen = banOpen = false;
     SG.sfx.play('ui.close');
     root.classList.remove('show');
     refresh();

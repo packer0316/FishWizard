@@ -16,6 +16,7 @@
  *     出獎模式 G.forceWin —— 每一發都開到擊殺（擊殺機率當成 100%），用來看擊殺與特殊表演；積分照常算。
  *                    開遊戲時的預設值是 config.js 的 CFG.forceWin（網址 ?win=0 / ?win=1 蓋過它）。
  *     禁生怪物 G.setNoSpawn(on) —— 不再自動出怪、場上清空，只剩場景（量場景本身的繪製次數用）；召喚照樣可以放。
+ *     禁生特定怪物 G.setBan(keys) —— 只有這幾種不生，其他照常（量某一種怪物的效能用）；召喚照樣可以放。
  *     召喚 G.summon(key) —— 立刻在場中央放一隻。
  *   音效（sfx.js）：施法、命中、擊殺、噴金幣都在這裡呼叫 SG.sfx；怪物平常的動作與腳步由 sfx.js 每幀觀察。 */
 (function () {
@@ -35,7 +36,7 @@
     shake: 0, shakeX: 0, shakeY: 0,
     showcase: null, nextId: 0, fieldK: 1, hold: false, noFire: false, only: null,
     forceWin: false,                                            // 開發面板的「出獎模式」（G.init 依 CFG.forceWin 設定）
-    noSpawn: false, sweep: false,                               // 開發面板的「禁生怪物」；sweep = 表演還沒演完，等著清場
+    noSpawn: false, ban: {}, sweep: false,                      // 開發面板的「禁生怪物」（全部）、「禁生特定怪物」（種類 → true）；sweep = 表演還沒演完，等著清場
     count: TYPES.map(function () { return 0; }),
     cd: TYPES.map(function (t) { return t.cd0 || 0; }),
     monsters: [], bolts: [],
@@ -54,7 +55,7 @@
     return { active: false, id: 0, def: null, C: null, inst: null, hw: [], state: 0,
       x: 0, z: 0, y: 0, yaw: 0, size: 1, x0: 0, z0: 0, x1: 0, z1: 0, u: 0, du: 0, meA: 0, meF: 0, mePh: 0,
       alt: 0, altA: 0, altF: 0, ph: 0, t: 0, seed: 0, hitT: 0, kick: 0, kickV: 0, moveK: 1,
-      act: 0, actT: 0, actCD: 0, dieT: 0, dieDur: 1, dieK: 0, diss: 0, dieBet: 0, winMul: -1, held: false, show: null,
+      act: 0, actT: 0, actCD: 0, dieT: 0, dieDur: 1, dieK: 0, diss: 0, dieBet: 0, winMul: -1, held: false, cull: false, show: null,
       vx: 0, vz: 0, kx: 0, kz: 0, data: {} };
   }
   for (var i = 0; i < MAXM; i++) G.monsters.push(makeMonster());
@@ -110,7 +111,7 @@
     m.t = rnd() * 10; m.seed = rnd(); m.ph = rnd() * TAU;
     m.hitT = 0; m.kick = 0; m.kickV = 0; m.moveK = 1; m.act = 0; m.actT = 0;
     m.actCD = C.actEvery ? C.actEvery[0] + rnd() * (C.actEvery[1] - C.actEvery[0]) : 0;
-    m.dieT = 0; m.dieK = 0; m.diss = 0; m.winMul = -1; m.held = false; m.show = null; m.kx = m.kz = 0;
+    m.dieT = 0; m.dieK = 0; m.diss = 0; m.winMul = -1; m.held = m.cull = false; m.show = null; m.kx = m.kz = 0;
     m.offX = opt.offX || 0; m.offZ = opt.offZ || 0; m.offY = opt.offY || 0; m.lift = 0;
     kit.tint(m.inst, 1, 1, 1, 0);
     kit.stone(m.inst, 0);
@@ -596,20 +597,33 @@
   G.dropLock = function () { if (G.canFire()) return; setLock(null); G.lockShoot = false; };
   /* 出獎模式開關（開發面板） */
   G.setForceWin = function (on) { G.forceWin = !!on; };
-  /* 禁生怪物開關（開發面板）。開：停止自動出怪，場上的也清掉。表演手上拿著怪物、不能抽掉，所以演完才清。
-   * 關：馬上補回一批，不用等牠們從場外走進來 */
-  G.setNoSpawn = function (on) {
-    on = !!on;
-    if (on === G.noSpawn) return;
-    var empty = G.noSpawn && !G.sweep;                       // 還沒清就關掉的，怪物都還在，不用補
-    G.noSpawn = G.sweep = on;
-    if (on) sweep(); else if (empty && !staging()) populate();
+  /* 禁生（開發面板）。禁掉的種類不再自動出現，場上的也清掉；放行的種類馬上補滿，直接放在場中。
+   * 全部（G.noSpawn）與特定種類（G.ban）各記各的，「全部」關掉就回到原本禁的那幾種；動了特定種類就以那份清單為準，「全部」跟著關掉。
+   * 表演手上拿著怪物、不能抽掉，所以表演中先標記（m.cull），演完才清；這時放行的也不直接放進場中，取消冷卻讓牠們從場外走進來 */
+  function barred(def) { return G.noSpawn || !!G.ban[def.key]; }
+  G.barred = barred;
+  G.setNoSpawn = function (on) { bar(!!on, G.ban); };
+  G.setBan = function (keys) {
+    var ban = {};
+    keys.forEach(function (k) { ban[k] = true; });
+    bar(false, ban);
   };
+  function bar(all, ban) {
+    var was = TYPES.map(barred);
+    G.noSpawn = all; G.ban = ban;
+    var back = TYPES.filter(function (t, i) {
+      var now = barred(t);
+      if (now !== was[i]) G.monsters.forEach(function (m) { if (m.active && m.def === t) m.cull = now; });
+      return was[i] && !now;
+    });
+    sweep();
+    back.forEach(function (t) { if (staging()) G.cd[t.id] = 0; else fill(t); });
+  }
   function staging() { return !!(SG.shows && SG.shows.list.length); }
   function sweep() {
-    if (staging()) return;
-    G.sweep = false;
-    G.monsters.forEach(function (m) { release(m); });
+    var out = G.monsters.filter(function (m) { return m.active && m.cull; });
+    G.sweep = out.length > 0 && staging();
+    if (!G.sweep) out.forEach(function (m) { release(m); });
   }
   /* 召喚（開發面板）：立刻放一隻在場中央附近，不用等牠從場外走進來。場上滿了、那一種還沒準備好就回傳 null */
   G.summon = function (key) {
@@ -639,6 +653,7 @@
    * 出怪節奏
    * ==================================================================== */
   function want(def) {
+    if (barred(def)) return 0;
     if (G.only) return def.key === G.only ? Math.max(def.target, 3) : 0;
     return def.target;
   }
@@ -661,13 +676,10 @@
     }
   }
 
-  /* 場上先放一批，不要空蕩蕩的：開場，還有關掉「禁生怪物」的時候 */
-  function populate() {
-    TYPES.forEach(function (t) {
-      if (t.tier >= 2 && !G.only) return;
-      var w = want(t) - G.count[t.id], n = t.group ? Math.ceil(w / ((t.group[0] + t.group[1]) / 2)) : w;
-      for (var i = 0; i < n; i++) spawnType(t, true);
-    });
+  /* 補滿一種，直接放在場中：開場，還有開發面板放行某一種的時候 */
+  function fill(t) {
+    var w = want(t) - G.count[t.id], n = t.group ? Math.ceil(w / ((t.group[0] + t.group[1]) / 2)) : w;
+    for (var i = 0; i < n; i++) spawnType(t, true);
   }
 
   G.init = function (showcase) {
@@ -676,7 +688,7 @@
     if (showcase) { G.showcase = showcase; initShowcase(showcase); return; }
     var win = SG.qs.get('win');
     G.setForceWin(win !== null ? win !== '0' : CFG.forceWin);
-    populate();
+    TYPES.forEach(function (t) { if (t.tier < 2 || G.only) fill(t); });      // 場上先放一批，不要空蕩蕩的；大隻的等冷卻，從場外走進來
     var demo = SG.qs.get('demo');
     if (demo) G.demo = { key: demo, t: 1.5 };
   };
@@ -705,8 +717,8 @@
     var i;
     // 出怪
     if (G.sweep) sweep();
-    if (!G.showcase && !G.hold && !G.noSpawn) {
-      for (i = 0; i < TYPES.length; i++) G.cd[i] -= dt;
+    if (!G.showcase && !G.hold) {
+      for (i = 0; i < TYPES.length; i++) if (!barred(TYPES[i])) G.cd[i] -= dt;
       G.spawnT = (G.spawnT || 0) - dt;
       if (G.spawnT <= 0) {
         G.spawnT = 0.35;

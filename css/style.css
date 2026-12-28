@@ -311,13 +311,13 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 }
 #devPanel.show { display: block; }
 #devPanel .dv-row { display: flex; align-items: center; gap: 6px; }
-#devPanel .dv-toggle { height: 34px; cursor: pointer; }
+#devPanel .dv-toggle { height: 32px; cursor: pointer; }
 #devPanel .dv-label { flex: 1; font-size: 16px; font-weight: 700; color: #ffe6cc; letter-spacing: 1px; white-space: nowrap; text-shadow: 0 1px 0 #2a0f0e; }
 #devPanel .dv-head { margin: 6px 0 5px; padding-top: 8px; border-top: 1px solid rgba(255, 214, 176, 0.16); }
 #devPanel .dv-state { flex: none; font-size: 15px; font-weight: 800; color: #b89a80; text-shadow: 0 1px 0 #2a0f0e; }
 #devPanel .dv-state.on { color: #ffc53a; }
 /* 沒勾的框是全黑的，在深色底板上看不出來：沿著輪廓描一圈淡邊 */
-#devPanel .dv-chk { width: 31px; height: 34px; flex: none; background-image: url(../assets/ui/ap_check_off.png); background-size: 100% 100%; filter: drop-shadow(0 0 1.5px rgba(255, 214, 176, 0.8)); }
+#devPanel .dv-chk { width: 29px; height: 32px; flex: none; background-image: url(../assets/ui/ap_check_off.png); background-size: 100% 100%; filter: drop-shadow(0 0 1.5px rgba(255, 214, 176, 0.8)); }
 #devPanel .dv-chk.on { background-image: url(../assets/ui/ap_check_on.png); filter: none; }
 /* 下拉選單：目前選的那一種（頭像、名字、倍率）＋箭頭 */
 #devPanel .dv-sel, #devPanel .dv-opt { display: flex; align-items: center; gap: 7px; text-align: left; }
@@ -344,14 +344,41 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #devPanel .dv-opt img { width: 24px; height: 24px; }
 #devPanel .dv-opt:hover { background-color: rgba(255, 190, 90, 0.16); }
 #devPanel .dv-opt.on { background-color: rgba(120, 52, 14, 0.6); box-shadow: inset 0 0 0 1px rgba(255, 190, 90, 0.7); }
+/* 禁生特定怪物：勾選清單開在面板左邊。底圖與格子沿用自動面板，小一號，場上和右上角的資訊列都還看得到；沒勾的整格變暗 */
+#devPanel .dv-pick { width: 62px; height: 28px; }
+#devPanel .dv-pick span { font-size: 14px; letter-spacing: 1px; }
+#devPanel .dv-pick[aria-expanded="true"] { background-image: url(../assets/ui/ap_btn_down.png); }
+#devPanel .dv-ban {
+  position: absolute; right: calc(100% + 24px); top: -16px; width: 584px; height: 398px; display: none;
+  background: url(../assets/ui/ap_window.png) 0 0 / 100% 100% no-repeat; animation: apIn 0.14s ease-out; transform-origin: 100% 0;
+}
+#devPanel .dv-ban.show { display: block; }
+#devPanel .ap-title { top: 12px; font-size: 21px; letter-spacing: 3px; }
+#devPanel .ap-close { right: 10px; top: 6px; width: 40px; height: 39px; background-size: 100% 100%; }
+#devPanel .ap-grid { top: 50px; width: 540px; grid-auto-rows: 96px; }
+#devPanel .ap-cell { height: 96px; }
+#devPanel .ap-box { height: 92px; }
+#devPanel .ap-pic { width: 76px; height: 76px; }
+#devPanel .ap-name { height: 24px; }
+#devPanel .ap-name em { flex: none; font-size: 13px; }
+#devPanel .ap-cell .dv-chk { position: absolute; left: 5px; top: 5px; width: 25px; height: 28px; }
+#devPanel .ap-cell.off .ap-pic { filter: grayscale(1) brightness(0.45); }
+#devPanel .ap-cell.off .ap-odds, #devPanel .ap-cell.off .ap-name em { opacity: 0.4; }
+#devPanel .dv-hint { flex: 1; text-align: right; font-size: 14px; font-weight: 700; color: #e8c4a0; letter-spacing: 0.5px; white-space: nowrap; }
+/* 禁了幾種：標在「開發」鈕的角落，面板收起來也看得到 */
+#btnDev .dv-num {
+  position: absolute; right: -6px; bottom: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #a8241c;
+  font: 800 12px/18px sans-serif; letter-spacing: 0; text-indent: 0; text-align: center; color: #fff3e2; text-shadow: none;
+}
+#btnDev .dv-num:empty { display: none; }
 /* 畫面亮度（可收合）：拉桿即時調整後製與場景燈光；調過的那一列名稱與數值變成金色 */
 #devPanel .dv-list { z-index: 3; }
 #devPanel .dv-lhead { display: flex; align-items: center; width: 100%; height: 34px; margin-top: 8px; padding: 6px 2px 0; text-align: left; border-top: 1px solid rgba(255, 214, 176, 0.16); }
 #devPanel .dv-lhead.open .dv-arrow { transform: rotate(180deg); }
 #devPanel .dv-light { display: none; }
 #devPanel .dv-light.show { display: block; }
-#devPanel .dv-sub { margin: 4px 0 1px; font-size: 12px; font-weight: 700; letter-spacing: 2px; color: #b89a80; text-shadow: 0 1px 0 #2a0f0e; }
-#devPanel .dv-sl { display: flex; align-items: center; gap: 7px; height: 24px; }
+#devPanel .dv-sub { margin: 2px 0 0; font-size: 12px; font-weight: 700; letter-spacing: 2px; color: #b89a80; text-shadow: 0 1px 0 #2a0f0e; }
+#devPanel .dv-sl { display: flex; align-items: center; gap: 7px; height: 22px; }
 #devPanel .dv-sl span { width: 62px; flex: none; font-size: 14px; font-weight: 700; color: #ffe6cc; white-space: nowrap; text-shadow: 0 1px 0 #2a0f0e; user-select: none; }
 #devPanel .dv-sl b { width: 44px; text-align: right; color: #e8d2b8; }
 #devPanel .dv-sl.mod span, #devPanel .dv-sl.mod b { color: #ffc53a; }
@@ -373,6 +400,8 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #devPanel .dv-fx { margin-top: 7px; }
 #devPanel .dv-foot .dv-go { flex: 1; width: auto; }
 #devPanel .dv-foot .dv-go span { font-size: 15px; letter-spacing: 1px; }
+#devPanel .dv-ban .dv-foot { position: absolute; left: 24px; right: 24px; bottom: 12px; margin: 0; }
+#devPanel .dv-ban .dv-foot .dv-go { flex: none; width: 96px; }
 
 /* ---------- 載入畫面（js/preload.js）----------
  * 蓋住整個視窗（不跟著場景的尺寸，頁面一打開就看得到）。背景是壓暗的封面，中央一座慢慢轉的魔法陣。
