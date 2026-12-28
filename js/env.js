@@ -428,6 +428,7 @@ ${SPEC_AA}
         g.lineTo(W / 2, y + 22); g.closePath(); g.fill();
       }
     }
+    g.clearRect(0, 0, 2, H); g.clearRect(W - 2, 0, 2, H);                  // 三角面會超出圖的左右，邊緣要留透明才不會拖出橫線
     var tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
     return tex;
@@ -460,11 +461,11 @@ ${SPEC_AA}
     wm.frustumCulled = false; scene.add(wm);
     env.winMat = winMat;
 
-    // 針葉林：兩片交叉的看板，夜裡只看得到剪影；越遠越淡（實例顏色）
+    // 針葉林：每棵一個三角面（冷杉本來就是尖的），正對中庭；夜裡只看得到剪影，越遠越淡（實例顏色）
     var tg = new THREE.BufferGeometry();
-    tg.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0, 0, 0, -0.5, 0, 0, 0.5, 0, 1, 0.5, 0, 1, -0.5], 3));
-    tg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1], 2));
-    tg.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    tg.setAttribute('position', new THREE.Float32BufferAttribute([-0.62, 0, 0, 0.62, 0, 0, 0, 1.1, 0], 3));
+    tg.setAttribute('uv', new THREE.Float32BufferAttribute([-0.12, 0, 1.12, 0, 0.5, 1.1], 2));
+    tg.setIndex([0, 1, 2]);
     var tmat = new THREE.MeshBasicMaterial({ map: firTex(), alphaTest: 0.5, side: THREE.DoubleSide });
     var N = 260, trees = new THREE.InstancedMesh(tg, tmat, N), n = 0, col = new THREE.Color();
     for (i = 0; i < N; i++) {
@@ -474,7 +475,9 @@ ${SPEC_AA}
       var dcam = 15.8 - z;
       if (Math.abs(x + 0.316 * dcam) < 0.07 * dcam + 3) continue;              // 月亮的方向留空
       var hgt = 15 + rnd() * 13, wd = hgt * (0.3 + rnd() * 0.1);
-      dm.position.set(x, -0.5, z); dm.rotation.set(0, rnd() * 3.14, 0); dm.scale.set(wd, hgt, wd); dm.updateMatrix();
+      var yaw = Math.atan2(-x, 4 - z), turn = rnd() * 3.14 - yaw;
+      wd *= Math.max(Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn)));         // 寬度照原本兩片交叉時看到的樣子
+      dm.position.set(x, -0.5, z); dm.rotation.set(0, yaw, 0); dm.scale.set(wd, hgt, wd); dm.updateMatrix();
       trees.setMatrixAt(n, dm.matrix);
       var tone = 0.45 + rnd() * 0.5;
       trees.setColorAt(n, col.setRGB(tone * 0.85, tone, tone * 1.05)); n++;
@@ -484,7 +487,7 @@ ${SPEC_AA}
     // 山脊：兩層起伏的剪影，遠的那層被霧氣染得更淡
     [[-260, 25, 0.016, 3], [-190, 20, 0.028, 8]].forEach(function (L, li) {
       // 只沿山稜取樣，底邊共用兩個角，避免每段都堆兩個三角面。
-      var seg = 56, wdt = 900, ridge = new THREE.Shape(), r2 = SG.rng(L[3]);
+      var seg = 34, wdt = 900, ridge = new THREE.Shape(), r2 = SG.rng(L[3]);
       ridge.moveTo(-wdt / 2, -5);
       var ph = [r2() * 9, r2() * 9, r2() * 9];
       for (var k = 0; k <= seg; k++) {

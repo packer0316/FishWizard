@@ -386,7 +386,7 @@ if (sP.z > 0.0) {
     const add = m => m.material.blending === T.AdditiveBlending;
     meshes = meshes.filter(m => !add(m)).concat(meshes.filter(add));
     parent.updateMatrixWorld(true);
-    const inv = parent.matrixWorld.clone().invert(), mats = [], maps = [], pos = [], uv = [], col = [], slot = [], idx = [];
+    const inv = parent.matrixWorld.clone().invert(), mats = [], maps = [], pos = [], uv = [], col = [], slot = [], idx = [], pass = [];
     const M = new T.Matrix4(), I = new T.Matrix4(), V = new T.Vector3(), C = new T.Color();
     meshes.forEach(function (m) {
       const at = m.geometry.attributes, n = at.position.count, ix = m.geometry.index;
@@ -402,6 +402,9 @@ if (sP.z > 0.0) {
           pos.push(V.x, V.y, V.z); uv.push(at.uv ? at.uv.getX(v) : 0, at.uv ? at.uv.getY(v) : 0); col.push(C.r, C.g, C.b); slot.push(k);
         }
         for (let v = 0; v < (ix ? ix.count : n); v++) idx.push(base + (ix ? ix.getX(v) : v));
+        // 每一面的用途（perf.js 的 passes）跟著接起來
+        const bits = m.geometry.userData.passes ? atob(m.geometry.userData.passes) : '';
+        for (let f = 0; f < (ix ? ix.count : n) / 3; f++) pass.push(bits ? (bits.charCodeAt(f >> 1) >> (4 * (f & 1))) & 15 : 7);
       }
       m.removeFromParent();
     });
@@ -414,6 +417,11 @@ if (sP.z > 0.0) {
     const g = new T.BufferGeometry();
     [['position', pos, 3], ['uv', uv, 2], ['aFlat', slot, 1]].concat(tinted ? [['color', col, 3]] : []).forEach(q => g.setAttribute(q[0], new T.Float32BufferAttribute(q[1], q[2])));
     g.setIndex(idx);
+    if (pass.some(f => f !== 7)) {
+      let s = '';
+      for (let f = 0; f < pass.length; f += 2) s += String.fromCharCode(pass[f] | (pass[f + 1] || 0) << 4);
+      g.userData.passes = btoa(s);
+    }
     const mat = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: tinted }), u = { uFlatCol: { value: mats.map(m => m.color) }, uFlatPar: { value: par } };
     maps.forEach((t, i) => { u['uFlat' + i] = { value: t }; });
     mat.name = o.name || 'Flats'; mat.uniforms = u;           // perf.warm 從 uniforms 找到要先上傳的貼圖

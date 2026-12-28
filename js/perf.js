@@ -266,10 +266,31 @@
   };
 
   /* ---------- 靜態場景 ---------- */
+  /* 場景模型裡每一面的用途（tools/slim_worlds 算好，寫在 extras.passes，兩面一個位元組）：1 = 畫出來、2 = 投影子、4 = 平常視角看得到。
+   * 沒有標的 = 全部都要（7） */
+  function passes(geo) {
+    const n = (geo.index || geo.attributes.position).count / 3, mask = geo.userData.passes, out = new Uint8Array(n).fill(7);
+    const bits = mask && geo.index ? atob(mask) : '';
+    if (!bits) return out;
+    if (bits.length !== Math.ceil(n / 2)) throw Error('場景模型的 passes 跟面數對不上');
+    for (let i = 0; i < n; i++) out[i] = (bits.charCodeAt(i >> 1) >> (4 * (i & 1))) & 15;
+    return out;
+  }
+  // 只留下有標 bit 的面；頂點沿用
+  function only(geo, flags, bit) {
+    const keep = [], ix = geo.index;
+    if (!ix) return geo;
+    flags.forEach((f, i) => { if (f & bit) keep.push(ix.getX(i * 3), ix.getX(i * 3 + 1), ix.getX(i * 3 + 2)); });
+    if (keep.length === ix.count) return geo;
+    const g = new T.BufferGeometry();
+    for (const name in geo.attributes) g.setAttribute(name, geo.attributes[name]);
+    g.setIndex(keep);
+    return g;
+  }
   perf.shadowOf = function (mesh) {
     if (!on) return null;
-    const g = new T.BufferGeometry(), side = mesh.material.side === T.DoubleSide ? 1 : 0;
-    g.setAttribute('position', mesh.geometry.attributes.position); g.setIndex(mesh.geometry.index);
+    const g = new T.BufferGeometry(), side = mesh.material.side === T.DoubleSide ? 1 : 0, src = mesh.geometry;
+    g.setAttribute('position', src.attributes.position); g.setIndex(src.userData.passes ? only(src, passes(src), 2).index : src.index);
     const m = new T.Mesh(g, shadowMats[side]);
     m.name = 'StaticShadow'; m.castShadow = true; m.customDepthMaterial = staticDepth[side];
     m.position.copy(mesh.position); m.quaternion.copy(mesh.quaternion); m.scale.copy(mesh.scale);
@@ -280,28 +301,31 @@
   perf.mergeStatic = function (root, tail) {
     if (!on) return null;
     root.updateMatrixWorld(true);
-    // 普通遊戲視角只畫前段索引。切換鏡頭或改變投影後立即恢復整段。near = 每個三角形在普通視角看不看得到
-    const homeOf = parts => [].concat.apply([], parts.map(p => p.home || new Array((p.geo.index || p.geo.attributes.position).count / 3).fill(1)));
-    function limitHomeView(mesh, near) {
-      const geo = mesh.geometry, src = geo.index.array;
-      const first = [], rest = [];
-      for (let i = 0; i < src.length; i += 3) (near[i / 3] ? first : rest).push(src[i], src[i+1], src[i+2]);
-      if (!rest.length || near.length * 3 !== src.length) return;
-      src.set(first); src.set(rest, first.length);
-      const n = first.length;
+    let shown = true;
+    /* 索引排成四段：其他鏡頭才看得到的、平常視角看得到的、tail 裡平常看得到的、tail 其餘的。
+     * 平常視角只畫中間兩段；鏡頭一離開（表演運鏡、畫面比 2.4:1 更寬）就整段都畫；tail 藏起來時只畫前兩段。
+     * near = 每個三角形在平常視角看不看得到，at = tail 從第幾個索引開始 */
+    function limitView(mesh, near, at) {
+      const geo = mesh.geometry, src = geo.index.array, seg = [[], [], [], []];
+      if (near.length * 3 !== src.length) throw Error('perf：面數對不上');
+      for (let i = 0; i < src.length; i += 3) { const s = seg[i < at ? (near[i / 3] ? 1 : 0) : (near[i / 3] ? 2 : 3)]; s.push(src[i], src[i+1], src[i+2]); }
+      if (!seg[0].length && !seg[2].length && !seg[3].length) return;
+      let o = 0;
+      const end = seg.map(s => { src.set(s, o); return (o += s.length); });
       mesh.onBeforeRender = function (renderer, scene, camera) {
         const a = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
-        const home = camera.isPerspectiveCamera && !p[8] && !p[9] && p[0] > 1.53 && p[5] > 2.73 &&
+        const home = camera.isPerspectiveCamera && !p[8] && !p[9] && p[0] > 1.144 && p[5] > 2.73 &&
           Math.abs(a[12]) < .52 && Math.abs(a[13]-6.9) < .5 && Math.abs(a[14]-15.8) < .001 &&
           a[0] > .999 && a[10] > .974 && Math.abs(a[9]-.201) < .025 && Math.abs(a[8]) < .025;
-        geo.setDrawRange(0, home ? n : Infinity);
+        const from = home ? end[0] : 0, to = !shown ? end[1] : home ? end[2] : end[3];
+        geo.setDrawRange(from, to - from);
       };
     }
     const inv = root.matrixWorld.clone().invert(), list = [];
     root.traverse(m => {
       if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.visible || Array.isArray(m.material) || m.children.length) return;
       if (!(m.material.isMeshStandardMaterial || m.material.isMeshBasicMaterial) || (m.material.transparent && !m.material.userData.onePass) || m.material.colorWrite === false || shadowMats.indexOf(m.material) >= 0) return;
-      list.push({ mesh: m, geo: m.geometry, mat: m.material, matrix: inv.clone().multiply(m.matrixWorld) });
+      list.push({ mesh: m, geo: m.geometry, mat: m.material, matrix: inv.clone().multiply(m.matrixWorld), flags: passes(m.geometry) });
     });
     // 有時要藏起來的部分排在最後：藏的時候少畫後面那一段就好
     const ends = [], under = m => { for (; m; m = m.parent) if (m === tail) return true; return false; };
@@ -315,35 +339,18 @@
     const still = p => plain(p.mat) && p.mesh.castShadow && !p.mesh.customDepthMaterial && !p.mat.userData.moves;
     const solid = list.filter(still);
     if (solid.length > 1) {
-      // 古堡每面四位元遮罩，1 代表色彩與深度，2 代表月光投影，4 代表常用視角。
       const mixed = solid.some(p => !twoSided(p)), side = mixed ? 0 : 1;
       const full = join(solid, ['position']), index = full.index.array, lit = [], cast = [], near = [];
       const put = (to, k, two) => { to.push(index[k], index[k+1], index[k+2]); if (two) to.push(index[k], index[k+2], index[k+1]); };
       let off = 0, castAt = -1, litAt = -1;
       for (const p of solid) {
         if (p.tail && castAt < 0) { castAt = cast.length; litAt = lit.length; }
-        const src = p.geo, mask = src.userData.moonkeepPasses, two = mixed && twoSided(p);
-        const n = src.index ? src.index.count : src.attributes.position.count;
-        const bits = mask && src.index ? atob(mask) : '', local = [];
-        if (bits) p.home = [];
-        for (let j = 0; j < n; j += 3) {
-          const face = j / 3, k = off + j;
-          const flags = bits.length === Math.ceil(n / 6) ? (bits.charCodeAt(face >> 1) >> (4 * (face & 1))) & 15 : 7;
-          if (flags & 2) put(cast, k, two);
-          if (flags & 1) {
-            put(lit, k, two);
-            near.push(flags & 4); if (two) near.push(flags & 4);
-            if (bits) p.home.push(flags & 4);
-            if (bits) local.push(src.index.getX(j), src.index.getX(j+1), src.index.getX(j+2));
-          }
-        }
-        if (bits && local.length !== n) {
-          const geo = new T.BufferGeometry();
-          for (const name in src.attributes) geo.setAttribute(name, src.attributes[name]);
-          geo.setIndex(local);
-          p.mesh.geometry = p.geo = geo;
-        }
-        off += n;
+        const two = mixed && twoSided(p);
+        p.flags.forEach((f, i) => {
+          if (f & 2) put(cast, off + i * 3, two);
+          if (f & 1) { put(lit, off + i * 3, two); near.push(f & 4); if (two) near.push(f & 4); }
+        });
+        off += p.flags.length * 3;
       }
       const shadow = new T.BufferGeometry();
       shadow.setAttribute('position', full.attributes.position);
@@ -355,14 +362,16 @@
       root.add(m);
       const d = new T.Mesh(full, depthMats[side]);
       d.name = 'StaticDepth'; d.renderOrder = -1;             // 在怪物（-2）之後、場景（0）之前
-      if (castAt >= 0) { mark(m, castAt, cast.length); mark(d, litAt, lit.length); }
-      if (!SG.gfx.mobile) { limitHomeView(d, near); root.add(d); }                        // 手機的顯示卡本來就會先找出誰在最前面，多畫這一遍只是浪費
+      if (castAt >= 0) mark(m, castAt, cast.length);
+      if (!SG.gfx.mobile) { limitView(d, near, litAt < 0 ? lit.length : litAt); root.add(d); }      // 手機的顯示卡本來就會先找出誰在最前面，多畫這一遍只是浪費
     }
+    // 只投影子、不畫出來的面，影子做好之後就拿掉
+    list.forEach(p => { p.home = p.flags.filter(f => f & 1).map(f => f & 4); p.mesh.geometry = p.geo = only(p.geo, p.flags, 1); });
     group(list, p => [p.mat.uuid, attrs(p.geo), p.mesh.castShadow, p.mesh.receiveShadow, p.mesh.renderOrder, p.mesh.layers.mask, p.mesh.frustumCulled].join('|')).forEach(g => {
-      if (g.length < 2) { if (g[0].tail) ends.push([g[0].mesh, 0]); return; }
-      const f = g[0].mesh, m = new T.Mesh(join(g, attrs(f.geometry)), f.material), size = L => L.reduce((n, p) => n + (p.geo.index || p.geo.attributes.position).count, 0);
-      mark(m, size(g.filter(p => !p.tail)), size(g));
-      limitHomeView(m, homeOf(g));
+      const near = [].concat.apply([], g.map(p => Array.from(p.home))), at = 3 * g.reduce((n, p) => n + (p.tail ? 0 : p.home.length), 0);
+      if (g.length < 2) { if (g[0].geo.index) limitView(g[0].mesh, near, at); else if (g[0].tail) ends.push([g[0].mesh, 0]); return; }
+      const f = g[0].mesh, m = new T.Mesh(join(g, attrs(f.geometry)), f.material);
+      limitView(m, near, at);
       m.name = f.name; m.castShadow = f.castShadow; m.receiveShadow = f.receiveShadow;
       m.renderOrder = f.renderOrder; m.layers.mask = f.layers.mask; m.frustumCulled = f.frustumCulled; m.customDepthMaterial = f.customDepthMaterial;
       g.forEach(p => p.mesh.removeFromParent());
@@ -373,7 +382,6 @@
     root.updateMatrixWorld(true);
     root.traverse(o => { o.matrixAutoUpdate = false; });
     root.matrixWorldAutoUpdate = false;
-    let shown = true;
     return function (show) {
       if (show === shown) return;
       shown = show;

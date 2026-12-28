@@ -34,6 +34,7 @@
       CoursedStone:stone([1,.95,.88]),
       OldWard:stone([.62,.61,.64])
     };
+    for (const name in masonry) masonry[name].side = T.DoubleSide;     // 看不到的背面已經從模型刪掉，影子要靠剩下的那一面
     root.traverse(o => {
       if (!o.isMesh) return;
       const m=o.material, name=m.name;
@@ -68,6 +69,7 @@
     }]);
     const stones = [];
     root.traverse(o => { if (o.isMesh && (o.material === masonry.CoursedStone || o.material === masonry.OldWard)) stones.push(o); });
-    SG.slotmat.tint(stones, stone());
+    const rock = stone(); rock.side = T.DoubleSide;
+    SG.slotmat.tint(stones, rock);
   };
 })();

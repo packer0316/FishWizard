@@ -54,11 +54,11 @@
 
   /* ---------- 下載資源包 ---------- */
   var models = [
-    { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v2.glb', size: 1824568, loaded: 0 },
-    { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v1.glb', size: 1589692, loaded: 0 },
-    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v2.glb', size: 1032360, loaded: 0 },
-    { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v1.glb', size: 802568, loaded: 0 },
-    { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v2.glb', size: 2103520, loaded: 0 },
+    { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v3.glb', size: 1416696, loaded: 0 },
+    { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v2.glb', size: 1189484, loaded: 0 },
+    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v3.glb', size: 729064, loaded: 0 },
+    { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v2.glb', size: 526600, loaded: 0 },
+    { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v3.glb', size: 1136832, loaded: 0 },
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v12.glb', size: 6937764, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v3.glb', size: 3583724, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v3.glb', size: 2183632, loaded: 0 },
@@ -67,7 +67,7 @@
     { key: 'werewolf', name: '月夜狼人', path: 'assets/models/werewolf/Werewolf_v2.glb', size: 1211816, loaded: 0 },
     { key: 'snowling', name: '小雪怪', path: 'assets/models/snowling/Snowling_v2.glb', size: 693756, loaded: 0 },
     { key: 'pumpkin', name: '南瓜小怪', path: 'assets/models/pumpkin/Pumpkin_v3.glb', size: 513268, loaded: 0 },
-    { key: 'wizard', name: '玩家巫師', path: 'assets/models/wizard/PlayerWizard_v5.glb', size: 2592992, loaded: 0 },
+    { key: 'wizard', name: '玩家巫師', path: 'assets/models/wizard/PlayerWizard_v6.glb', size: 2053272, loaded: 0 },
     { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v2.glb', size: 1621852, loaded: 0 },
     { key: 'cockatrice', name: '雞蛇', path: 'assets/models/cockatrice/Cockatrice_v2.glb', size: 1267888, loaded: 0 }
   ];

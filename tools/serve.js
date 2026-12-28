@@ -15,7 +15,7 @@ const MIME = {
   '.jpg': 'image/jpeg', '.png': 'image/png', '.mp3': 'audio/mpeg'
 };
 const GAME_FILES = [
-  /^\/assets\/worlds\/(?:Square_v1|AstrolabeHall_v1|Shrine_v2|Moonkeep_v2|Veilmoor_v2)\.glb$/,
+  /^\/assets\/worlds\/(?:Square_v2|AstrolabeHall_v2|Shrine_v3|Moonkeep_v3|Veilmoor_v3)\.glb$/,
   /^\/(?:index\.html|cover\.jpg|css\/[\w-]+\.css)$/,
   /^\/(?:js\/(?:creatures\/)?|lib\/)[\w-]+(?:\.min)?\.js$/,
   /^\/assets\/(?:pack_\w+\.js|audio\/bgm\.mp3|help\/\w+\.jpg)$/,
@@ -28,7 +28,7 @@ const GAME_FILES = [
   /^\/assets\/models\/werewolf\/Werewolf_v2\.glb$/,
   /^\/assets\/models\/snowling\/Snowling_v2\.glb$/,
   /^\/assets\/models\/pumpkin\/Pumpkin_v3\.glb$/,
-  /^\/assets\/models\/wizard\/PlayerWizard_v5\.glb$/,
+  /^\/assets\/models\/wizard\/PlayerWizard_v6\.glb$/,
   /^\/assets\/models\/brownie\/Brownie_v2\.glb$/,
   /^\/assets\/models\/cockatrice\/Cockatrice_v2\.glb$/
 ];

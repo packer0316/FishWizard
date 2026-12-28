@@ -203,23 +203,24 @@ const grassLight=`
 `;
 
 // A single batch of short, windcombed blades. No per-frame CPU updates.
+// 一叢一個三角面：底邊橫跨五份草葉圖，超過草高的上半截由著色器捨棄；uv.x 的十位數是草葉圖的第幾列。
+const TUFT_SPAN=5;
 function turf(scene,ground){
  if(S.gfx.mobile)return;
+ const TURF=180;
  let seed=597632;const rnd=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
  let ps=[],uv=[],ids=[],normal=[];
- for(let i=0;i<2180;i++){
+ for(let i=0;i<TURF;i++){
   const x=(rnd()-.5)*26,z=9-rnd()*29;
   if((Math.abs(x)<4.5&&z>4.9)||(z<-17.5&&x>2&&x<11))continue;
-  const a=(rnd()-.5)*1.74,h=.079+.084*rnd(),w=.137+.235*rnd();
+  const a=(rnd()-.5)*1.74,h=.079+.084*rnd(),w=(.137+.235*rnd())*TUFT_SPAN;
   const dx=w*Math.cos(a),dz=w*Math.sin(a),k=ps.length/3;
-  const row=Math.floor(rnd()*4)/4;
-  for(let side of [-1,1]){
-   for(let y of [0,1]){
-    ps.push(x+dx*side,y*h-.028,z+dz*side+.054*y);
-    normal.push(0,1,0);uv.push(.5+.5*side,row+.25*y);
-   }
+  const row=Math.floor(rnd()*4)*10;
+  for(const [side,y] of [[-1,0],[1,0],[0,2]]){
+   ps.push(x+dx*side,y*h-.028,z+dz*side+.054*y);
+   normal.push(0,1,0);uv.push(row+(.5+.5*side)*TUFT_SPAN,y);
   }
-  ids.push(k,k+2,k+1,k+1,k+2,k+3);
+  ids.push(k,k+1,k+2);
  }
  const g=new T.BufferGeometry(),mat=ground.clone();
  g.setIndex(ids);
@@ -255,8 +256,10 @@ function surface(m,merged){
   if(tuft)fragment='uniform sampler2D Tuft;\n'+fragment;
   const base=tuft?`
    vec2 terrain=worldP.xz/4.55;
-   vec2 blade=texture2D(Tuft,vUv,-.97).rg;
-   diffuseColor=vec4(texture2D(map,terrain).rgb,blade.g*smoothstep(.0,.25,min(vUv.x,1.-vUv.x)));
+   float lane=floor(vUv.x*.1),along=vUv.x-lane*10.;
+   if(vUv.y>1.)discard;
+   vec2 blade=texture2D(Tuft,vec2(along,(lane+min(vUv.y,.98))*.25),-.97).rg;
+   diffuseColor=vec4(texture2D(map,terrain).rgb,blade.g*smoothstep(.0,.25,min(along,${TUFT_SPAN}.-along)));
    if(blade.g<.235)discard;
    float glitter=blade.r/max(blade.g,.16);
    `:'#include <map_fragment>';
@@ -378,7 +381,7 @@ veilmoor.build=function(scene){
   if(S.perf.on&&m.name==='HeatherGround')o.renderOrder=10;
   surface(m);
  });
- const sky=new T.Mesh(new T.SphereGeometry(2,24,14),new T.ShaderMaterial({
+ const sky=new T.Mesh(new T.BoxGeometry(4,4,4),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,uniforms:U,vertexShader:skyVS,fragmentShader:skyFS}));
  sky.name='VeilmoorSky';sky.frustumCulled=false;sky.renderOrder=40;
  root.add(sky);

@@ -160,7 +160,7 @@
   function daySky(mesh, forest) {
     const landscape=mesh.material.map;
     landscape.wrapS=landscape.wrapT=T.ClampToEdgeWrapping;
-    mesh.geometry=new T.SphereGeometry(1,16,10);
+    mesh.geometry=new T.BoxGeometry(2,2,2);   // 每個像素只看視線方向，外形是方是圓都一樣
     mesh.frustumCulled=mesh.castShadow=mesh.receiveShadow=false;
     mesh.renderOrder=50;   // 實景先寫深度，只在沒被遮住的地方繪製天空
     mesh.material=new T.ShaderMaterial({
