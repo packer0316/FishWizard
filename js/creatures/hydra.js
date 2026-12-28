@@ -558,9 +558,10 @@
       var M = buildBody(); lap('body');
       var H = buildHead(); lap('head');
       var F = buildFeet(); lap('feet');
-      var geos = [M.geometry, F.geometry], body = M.stats.tris;
-      F.sheets.forEach(function (sh) { geos.push(sh.geometry); });
-      NECK.forEach(function (K) { geos.push(placeHead(H, M, K)); });
+      var slim = SG.SDF.slim, body = M.stats.tris;
+      var geos = [slim(M.geometry, 'hydra', 'body'), slim(merge([F.geometry].concat(F.sheets.map(function (sh) { return sh.geometry; }))), 'hydra', 'feet')];
+      var HL = { geometry: slim(H.geometry, 'hydra', 'head') };               // 身上的九顆頭；斬落後拉近看的那一顆（headProp）維持原本的面數
+      NECK.forEach(function (K) { geos.push(placeHead(HL, M, K)); });
       M.geometry = merge(geos); lap('merge');
       M.stats = { verts: M.geometry.attributes.position.count, tris: M.geometry.index.count / 3, body: body, head: H.stats.tris, grid: M.stats.grid, ms: tm };
       M.stats.totalTris = M.stats.tris;

@@ -633,10 +633,11 @@
       var M = buildBody(X); lap('body');
       var H = buildHead(X); lap('head');
       var F = buildFine(X); lap('fine');
-      var geos = [M.geometry, H.geometry, F.geometry], spikeTris = 0;
-      (X.sheets || []).forEach(function (sh) { geos.push(sh.geometry); spikeTris += sh.geometry.index.count / 3; });
-      var st = { body: M.stats.tris, head: H.stats.tris, fine: F.stats.tris, spikes: spikeTris };
-      var sheetTris = mergeSheets(M);
+      var slim = SG.SDF.slim, spikes = merge(X.sheets.map(function (sh) { return sh.geometry; }));
+      var geos = [slim(M.geometry, 'dragon', 'body'), slim(H.geometry, 'dragon', 'head'), slim(F.geometry, 'dragon', 'fine'), slim(spikes, 'dragon', 'spikes')];
+      var st = { body: M.stats.tris, head: H.stats.tris, fine: F.stats.tris, spikes: spikes.index.count / 3 };
+      mergeSheets(M);
+      var wing = M.sheets[0].geometry = slim(M.sheets[0].geometry, 'dragon', 'wing'), sheetTris = wing.index.count / 3;
       M.geometry = merge(geos);
       geos.forEach(function (g) { g.dispose(); });
       st.verts = M.geometry.attributes.position.count; st.tris = M.geometry.index.count / 3; st.sheetTris = sheetTris; st.totalTris = st.tris + sheetTris;
@@ -1341,13 +1342,11 @@
       out.ao = 0.9;
     }, { oneSided: true });
   }
-  /* 所有薄片合併成一個網格（一次繪製）；回傳三角形數 */
+  /* 所有薄片合併成一個網格（一次繪製） */
   function mergeSheets(M) {
-    var list = M.sheets || [], ni = 0;
-    list.forEach(function (sh) { ni += sh.geometry.index.count; });
+    var list = M.sheets || [];
     var geo = merge(list.map(function (sh) { return sh.geometry; }));
     list.forEach(function (sh) { sh.geometry.dispose(); });
     M.sheets = [{ geometry: geo, material: null }];
-    return ni / 3;
   }
 })();

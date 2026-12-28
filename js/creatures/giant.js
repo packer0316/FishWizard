@@ -538,11 +538,14 @@
       var HR = buildFist(), HL = buildHand(); lap('hands');
       var F = buildFeet(); lap('feet');
       var body = M.stats.tris;
-      M.geometry = merge([M.geometry, H.geometry, HR.geometry, HL.geometry, F.geometry].concat(F.sheets.map(function (q) { return q.geometry; })));
+      var slim = SG.SDF.slim;
+      M.geometry = merge([slim(M.geometry, 'giant', 'body'), slim(H.geometry, 'giant', 'head'), slim(merge([HR.geometry, HL.geometry]), 'giant', 'hands'),
+        slim(F.geometry, 'giant', 'feet'), slim(merge(F.sheets.map(function (q) { return q.geometry; })), 'giant', 'nails')]);
       M.stats = { verts: M.geometry.attributes.position.count, tris: M.geometry.index.count / 3, body: body, head: H.stats.tris, hands: HR.stats.tris + HL.stats.tris, feet: F.stats.tris };
       def.model = M;
       def.club = buildClub(); lap('club');
-      M.stats.club = def.club.stats.tris;
+      def.club.geometry = slim(def.club.geometry, 'giant', 'club');
+      M.stats.club = def.club.geometry.index.count / 3;
       // 棍棒掛在右手腕骨上的位置與方向：模型的 x → 手背、-y → 棍頭、z → 指根
       var mb = new THREE.Matrix4().makeBasis(new THREE.Vector3().fromArray(GO), new THREE.Vector3().fromArray(mul(GA, -1)), new THREE.Vector3().fromArray(GD));
       def.grip = { pos: sub(GRIP, WR), quat: new THREE.Quaternion().setFromRotationMatrix(mb) };

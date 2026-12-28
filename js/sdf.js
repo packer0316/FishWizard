@@ -569,6 +569,36 @@
     return { group: group, mesh: mesh, extras: extras, bones: byName, rest: rest, list: bones, skeleton: skel };
   };
 
+  /* ====================================================================
+   * 低面數版：assets/pack_slim.js（node tools/bake_slim.js 產生）。只存「保留哪些面」，頂點沿用原本的模型，所以檔案很小、不佔額外的顯示卡記憶體。
+   *   有資料的怪物預設就用；網址加 ?low=0 = 用回原本的面數（比較用）。原本的模型改過、對不上時也會自動用回原本的，主控台會提醒。
+   * ==================================================================== */
+  var slimOn = !/[?&]low=0/.test(location.search);
+  function geoHash(g) {
+    var p = g.attributes.position.array, I = g.index.array, h = 0x811c9dc5 | 0, i;
+    for (i = 0; i < p.length; i++) h = Math.imul(h ^ (Math.round(p[i] * 1e4) | 0), 0x01000193);
+    for (i = 0; i < I.length; i += 7) h = Math.imul(h ^ I[i], 0x01000193);
+    return (h >>> 0).toString(16);
+  }
+  /* geo → 面數少的那一份（只留用得到的頂點）；關掉了、沒有資料就原樣傳回 */
+  function slim(geo, name, part) {
+    var key = name + '.' + part, rec = window.SG_SLIM_REC, m = window.ASSETS && window.ASSETS.slim && window.ASSETS.slim[key];
+    if (rec) rec(key, geo, geoHash(geo));
+    if (!slimOn || !m) return geo;
+    if (m.h !== geoHash(geo)) { if (bakeOn && LOD === (SG.CFG && SG.CFG.meshLod)) console.warn('[slim] ' + key + ' 的模型改過了，低面數版對不上。請執行 node tools/bake_slim.js'); return geo; }
+    // v = 用到的頂點；c = 顏色與材質改抄哪個頂點的（牙齒、眼睛的邊界要切乾淨，不能漸層過去；沒有就是抄自己）；d = 面
+    var u16 = function (t) { var s = atob(t), a = new Uint16Array(s.length / 2); for (var i = 0; i < a.length; i++) a[i] = s.charCodeAt(i * 2) | s.charCodeAt(i * 2 + 1) << 8; return a; };
+    var V = u16(m.v), from = m.c ? u16(m.c) : V, idx = u16(m.d), out = new THREE.BufferGeometry();
+    Object.keys(geo.attributes).forEach(function (nm) {
+      var a = geo.attributes[nm], n = a.itemSize, arr = new a.array.constructor(V.length * n), src = nm === 'color' || nm === 'aM' || nm === 'aD' ? from : V, i, q;
+      for (i = 0; i < V.length; i++) for (q = 0; q < n; q++) arr[i * n + q] = a.array[(nm === 'aD' && q === 3 ? V : src)[i] * n + q];      // aD 的第 4 個是遮蔽，跟著位置走
+      out.setAttribute(nm, new THREE.BufferAttribute(arr, n));
+    });
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    out.computeBoundingSphere();
+    return out;
+  }
+
   // built：雕過（或讀過）的模型的指紋，依序；main.js 用它記下每種怪物由哪幾塊組成，頭像靠這個判斷有沒有過期
-  SG.SDF = { built: [], P: P, Model: Model, noise3: noise3, fbm3: fbm3, euler: euler, smin: smin, smax: smax };
+  SG.SDF = { built: [], P: P, Model: Model, noise3: noise3, fbm3: fbm3, euler: euler, smin: smin, smax: smax, slim: slim };
 })();

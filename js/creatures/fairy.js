@@ -429,11 +429,11 @@
         });
       });
       // 身體 + 頭 + 細節 + 葉片 → 一個網格（同一個材質，一次繪製）；翅膀另一個
-      var nTri = function (list) { return list.reduce(function (n, g) { return n + g.index.count / 3; }, 0); };
-      def.stats = { body: M.stats.tris, head: H.stats.tris, detail: D.stats.tris, leaves: nTri(leaves), wings: nTri(wings) };
-      def.stats.tris = def.stats.body + def.stats.head + def.stats.detail + def.stats.leaves + def.stats.wings;
-      M.geometry = merge([M.geometry, H.geometry, D.geometry].concat(leaves));
-      M.sheets = [{ geometry: merge(wings), material: null }];
+      var parts = { body: M.geometry, head: H.geometry, detail: D.geometry, leaves: merge(leaves), wings: merge(wings) };
+      def.stats = { tris: 0 };
+      for (var part in parts) { var g = parts[part] = SG.SDF.slim(parts[part], 'fairy', part); def.stats.tris += def.stats[part] = g.index.count / 3; }
+      M.geometry = merge([parts.body, parts.head, parts.detail, parts.leaves]);
+      M.sheets = [{ geometry: parts.wings, material: null }];
       if (SG.slotmat.on) { M.geometry = SG.slotmat.pair(M.geometry, M.sheets[0].geometry); M.sheets = []; }   // 翅膀併進身體，一次畫完
       def.model = M;
       tm.all = performance.now() - T0;

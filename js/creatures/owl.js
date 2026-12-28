@@ -161,7 +161,9 @@
       var parts = [];
       [-1, 1].forEach(function (s) { parts.push(wing(M, s, 1), wing(M, s, 0)); });
       parts.push(tail(M, 1), tail(M, 0));
-      var sg = S.geometry, nS = sg.attributes.position.count;
+      parts = [SG.SDF.slim(merge(parts), 'owl', 'wings')];
+      M.geometry = SG.SDF.slim(M.geometry, 'owl', 'body');
+      var sg = SG.SDF.slim(S.geometry, 'owl', 'detail'), nS = sg.attributes.position.count;
       sg.setAttribute('aFth', new THREE.Float32BufferAttribute(new Float32Array(nS * 4), 4));
       parts.push(sg);
       M.sheets = [{ geometry: merge(parts), material: null }];

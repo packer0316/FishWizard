@@ -233,7 +233,8 @@
         });
       });
 
-      M.geometry = merge([M.geometry, C.geometry].concat(M.sheets.map(function (s) { return s.geometry; })));
+      var slim = SG.SDF.slim;
+      M.geometry = merge([slim(M.geometry, 'book', 'body'), slim(C.geometry, 'book', 'clasp'), slim(merge(M.sheets.map(function (s) { return s.geometry; })), 'book', 'pages')]);
       M.sheets = [];
       M.stats = { verts: M.geometry.attributes.position.count, tris: M.geometry.index.count / 3 + 4, body: M.stats.tris, clasp: C.stats.tris };
       def.model = M;
