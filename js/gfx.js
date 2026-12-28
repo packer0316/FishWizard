@@ -178,6 +178,21 @@ void main() {
     R.autoClear = true;
     R.info.autoReset = false;
     SG.perf.shaders(); SG.perf.hook(R);
+    /* 關閉陰影（開發面板）：不再為了影子把怪物、場景多畫一遍，陰影貼圖塗成「全都照得到」。
+     * 著色器完全不變，所以開關的當下不用重新編譯、不會卡住 */
+    var cast = R.shadowMap.render, none = [];
+    gfx.shadows = true;
+    R.shadowMap.render = function (lights, scene, camera) { cast.call(R.shadowMap, gfx.shadows ? lights : none, scene, camera); };
+    gfx.setShadows = function (on) {
+      var shadow = SG.env.moon.shadow, color = new THREE.Color(), alpha = R.getClearAlpha();
+      gfx.shadows = !!on;
+      shadow.needsUpdate = true;                             // 打開：下一幀馬上補畫，換過場景也不會留著舊影子
+      if (on || !shadow.map) return;
+      R.getClearColor(color);
+      R.setClearColor(0xffffff, 1);
+      R.setRenderTarget(shadow.map); R.clear(); R.setRenderTarget(null);
+      R.setClearColor(color, alpha);
+    };
     var scene = gfx.scene = new THREE.Scene();
     scene.background = new THREE.Color(0x000000);
 

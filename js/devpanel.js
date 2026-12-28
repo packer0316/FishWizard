@@ -7,6 +7,8 @@
  *              有勾的才會生。取消勾選 = 那一種不再出現、場上的也清掉，其他照常；勾回來馬上補滿。點了就生效，用來量某一種怪物的效能。
  *              「禁生怪物」開著時整份顯示沒勾，這時勾一種 = 只生那一種。清單存在 localStorage（重新整理還在），
  *              怕忘了，禁了幾種會標在「開發」鈕的角落。只有開著開發工具時才會套用
+ *   關閉陰影   開關。開 = 場景與怪物都不投影子（gfx.js 的 gfx.setShadows），用來比較陰影吃多少效能；切換當下不會卡。
+ *              不會記住，重新整理就恢復有陰影
  *   召喚怪物   下拉選單挑種類（會記得上次選的），按「召喚」立刻在場中央放一隻（G.summon），可以連按
  *   切換場景   古堡／廣場／祭壇／宴廳／墓園，按了就開始轉場、切過去（worlds.js 的 SG.worlds.go、warp.js）；亮的是目前的場景。
  *              表演進行中先記著（那顆會閃，標題右邊寫「演完切換」），演完才切；再按目前的場景 = 取消。切過去之後自動輪替重新計時
@@ -22,7 +24,7 @@
   var SG = window.SG;
   var DP = SG.devPanel = { isOpen: false };
   var KEY = 'starlight.dev.v1';
-  var btn, root, swWin, swSpawn, sel, selRow, selImg, selName, selOdds, list, opts = {}, pick = '', listOpen = false, scenes = {}, sceneState, effects = {};
+  var btn, root, swWin, swSpawn, swShadow, sel, selRow, selImg, selName, selOdds, list, opts = {}, pick = '', listOpen = false, scenes = {}, sceneState, effects = {};
   var ban, banBtn, banState, banNum, banHint, banOpen = false, cells = {}, sweepT = 0;
   function el(tag, cls, parent, text) {
     var e = document.createElement(tag);
@@ -59,7 +61,7 @@
 
   function refresh() {
     var g = SG.game, def = SG.TYPE_BY_KEY[pick], bans = Object.keys(g.ban).length;
-    swWin(g.forceWin); swSpawn(g.noSpawn);
+    swWin(g.forceWin); swSpawn(g.noSpawn); swShadow(!SG.gfx.shadows);
     btn.classList.toggle('on', DP.isOpen);
     btn.classList.toggle('win', g.forceWin);          // 出獎模式開著：面板收起來也看得出來
     btn.setAttribute('aria-expanded', DP.isOpen ? 'true' : 'false');
@@ -112,6 +114,14 @@
     g.setNoSpawn(!g.noSpawn);
     SG.sfx.play(g.noSpawn ? 'ui.on' : 'ui.off');
     SG.hud.toast(!g.noSpawn ? '禁生怪物 關' : g.sweep ? '禁生怪物 開，演完就清場' : '禁生怪物 開');
+    refresh();
+  }
+
+  function toggleShadow() {
+    var off = SG.gfx.shadows;
+    SG.gfx.setShadows(!off);
+    SG.sfx.play(off ? 'ui.on' : 'ui.off');
+    SG.hud.toast(off ? '陰影已關閉' : '陰影已打開');
     refresh();
   }
 
@@ -287,7 +297,7 @@
     root.id = 'devPanel';
     // 滑鼠點完不留鍵盤焦點：不然接著按住空白鍵施法，放開時會再按到一次剛才點的那一個（拉桿要能拖，除外）
     [btn, root].forEach(function (p) { p.addEventListener('mousedown', function (e) { if (e.target.tagName !== 'INPUT') e.preventDefault(); }); });
-    // 1. 出獎模式、禁生怪物、禁生特定怪物
+    // 1. 出獎模式、禁生怪物、禁生特定怪物、關閉陰影
     swWin = toggleRow('出獎模式', toggleWin);
     swSpawn = toggleRow('禁生怪物', toggleSpawn);
     var r1 = el('div', 'dv-row dv-toggle', root);
@@ -297,6 +307,7 @@
     el('span', '', banBtn, '選擇');
     r1.addEventListener('click', function () { openBan(!banOpen); });
     banUI();
+    swShadow = toggleRow('關閉陰影', toggleShadow);
     // 2. 召喚怪物：下拉選單 + 召喚
     el('div', 'dv-label dv-head', root, '召喚怪物');
     var r2 = selRow = el('div', 'dv-row', root);
