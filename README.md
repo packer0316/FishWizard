@@ -197,7 +197,8 @@ js/cmat.js          生物材質（細節貼圖、受擊閃光、死亡時化成
 js/kit.js           生物共用工具
 js/creatures/*.js   每種生物的外形與動畫
 js/wizard.js        玩家巫師的場景背光、即時瞄準、揮杖與衣料擺動
-js/warp.js          換場的黑洞轉場（全螢幕 shader；只在換場那 4.1 秒執行）
+js/warp.js          換場的轉場：兩種共用的時間軸與切換，以及黑洞（全螢幕 shader；只在換場那 4.1 秒執行）
+js/rift.js          換場的第二種轉場：裂縫（把舊場景變成書頁撕開；只在換場那 3.2 秒執行）
 js/env.js           場景：城堡中庭、遠景、天空、火盆、燈光
 js/castle.js        古堡的模型材質與火盆位置
 js/hall.js          星盤宴會廳的石板、燭火、星盤指針與室內照明
@@ -227,7 +228,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 開發用網址參數：`?showcase=all`（所有生物排排站）、`?showcase=giant`（單看一種）、`?demo=dragon`（開場直接觸發表演，可加 `&T=300` 指定總倍率）、
 `?only=hydra`（場上只出這一種）、
-`?lod=1`（生物用原始雕塑精度）、`?scale=1`（固定解析度）、`?level=0..3`（固定畫質階梯）、`?gpu=high|low|mobile`（強制獨顯／內顯／手機設定）、`?despeckle=0`（關掉去孤立亮點濾鏡，用來對照）、
+`?lod=1`（生物用原始雕塑精度）、`?scale=1`（固定解析度）、`?level=0..3`（固定畫質階梯）、`?gpu=high|low|mobile`（強制獨顯／內顯／手機設定）、`?despeckle=0`（關掉去孤立亮點濾鏡，用來對照）、`?warp=rift`（換場用裂縫，`hole` = 黑洞）、
 `?char=0`（關掉怪物的角色光，對照用）。
 
 **角色光**（`SG.CFG.charLight`，[js/config.js](js/config.js)）：場景照月光與火光，怪物另外補一盞鏡頭左上前方的主光和一點中性補光，
@@ -239,13 +240,15 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - **出獎模式**：開關。開著的時候每一發光彈打到誰就擊殺誰（擴散彈波及的也是），用來看擊殺與特殊表演；
   「開發」鈕會亮橘光提醒。積分照常算、照常上排行榜。開遊戲時**預設開啟**（[js/config.js](js/config.js) 的 `forceWin`；網址 `?win=0` 可以關掉）。
 - **召喚怪物**：下拉選單挑種類（會記得上次選的），按「召喚」立刻在場中央放一隻，可以連按。
-- **切換場景**：「古堡／廣場／祭壇／宴廳／墓園」五顆按鈕，按了就開黑洞轉場切過去，亮的是目前的場景。表演進行中先記著，演完才切；切過去之後自動輪替重新計時。
-  換過去之前再按目前的場景 = 取消，黑洞會倒著收回去。
+- **切換場景**：「古堡／廣場／祭壇／宴廳／墓園」五顆按鈕，按了就開始轉場、切過去，亮的是目前的場景。表演進行中先記著，演完才切；切過去之後自動輪替重新計時。
+  換過去之前再按目前的場景 = 取消，轉場會倒著收回去。
+- **轉場效果**：「黑洞／裂縫」二選一，亮的是目前選的。這裡只是選擇，按上面的場景按鈕就看得到，自動輪替也用同一種；正在播的那一次照原來的播完。
+  選擇會記住，但只在開著開發工具時套用。正式的預設在 [js/config.js](js/config.js) 的 `warp`（`'hole'` 或 `'rift'`），網址加 `?warp=rift` 可以臨時指定。
 - 要對玩家隱藏：把 [js/config.js](js/config.js) 的 `devTools` 改成 `false`（之後網址加 `?dev=1` 仍可叫出來；`?dev=0` 則是暫時隱藏）。
 
 ## 音效
 
-一首背景音樂，加上音效：介面、施法與命中、13 種怪物的叫聲與倒地、大傢伙的腳步、金幣與贏分、8 段特殊表演與大獎轉盤的每一個動作、換場的黑洞，約 187 種、287 個變體。
+一首背景音樂，加上音效：介面、施法與命中、13 種怪物的叫聲與倒地、大傢伙的腳步、金幣與贏分、8 段特殊表演與大獎轉盤的每一個動作、換場的黑洞與裂縫，約 190 種、292 個變體。
 
 - **引擎**：[js/sfx.js](js/sfx.js)。開頭的混音表（`cue(...)`）就是每個聲音的音量、分組、同時幾個、最短間隔、音高隨機幅度；要調大小聲改這裡。
   分組是介面／施法／怪物／表演／贏分，最後經過限制器，疊再多也不會破音。大獎與表演的高潮會把施法、命中聲暫時壓低（閃避），重點才聽得清楚。
@@ -330,14 +333,14 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   - [Freesound](https://freesound.org)（只用授權為 Creative Commons 0 的，編號即 `freesound.org/s/<編號>`）：
     1bob（831929）、999999990（320345）、_bliind（524584, 524589）、adamgryu（336023）、ani_music（167916）、Anthousai（336567–336571）、AslakHostaker（395038）、Assetsmith（876167）、BaggoNotes（785380）、Bertsz（500904, 500905, 500908）、
     bevibeldesign（366096）、bone666138（274121）、boynet（877907, 877909, 877910）、Breviceps（447941, 457531, 465697）、bspiller5（157616）、C_Sander（733608）、CHallSmith（870838）、choomaque-crispydinner（577408）、craigsmith（481863, 486285）、
-    Dasgoat（361704）、doudar41（535952–535954）、DustyWind（715784）、ecfike（132874）、Elenalostale（545479）、Fenodyrie（565928）、florianreichelt（683096, 683101）、Greg_Surr（590154, 590155, 590157）、Hano_van_Dalen（767310）、
-    ironcross32（582631）、jameswrowles（207397）、jawbutch（344415, 344416）、JoelAudio（85568）、Jorgemaca（669293, 669294）、Kastenfrosch（521956）、ketamineface（242195）、Khrinx（565024）、Kinoton（760212）、kovrov（105302, 105303, 105307）、kyles（450381, 453769, 454381, 637910）、LampEight（402465）、ldezem（386174）、loganzsound（840628）、Logicogonist（264532, 545748）、
+    Dasgoat（361704）、doudar41（535952–535954）、DustyWind（715784）、ecfike（132874）、Elenalostale（545479）、Fenodyrie（565928）、florianreichelt（683096, 683101）、fotoshop（90801）、Greg_Surr（590154, 590155, 590157）、Hano_van_Dalen（767310）、
+    ironcross32（582631）、jameswrowles（207397）、jawbutch（344415, 344416）、JoelAudio（85568）、Jorgemaca（669293, 669294）、Kastenfrosch（521956）、ketamineface（242195）、keweldog（181772）、Khrinx（565024）、Kinoton（760212）、kovrov（105302, 105303, 105307）、kyles（450381, 453769, 454381, 637910）、LampEight（402465）、ldezem（386174）、loganzsound（840628）、Logicogonist（264532, 545748）、
     LookIMadeAThing（260555）、magnuswaker（522169, 563315）、MickBoere（276577）、minituffy（385966）、MissloonerVoiceOver255（577613）、
     modusmogulus（787866, 791469）、Mr._Fritz_（545238）、Mrthenoronha（405417）、NahuelMartinez（844329）、NearTheAtmoshphere（683182, 683183）、NeoSpica（512243）、
     newagesoup（351408）、NicknameLarry（514578）、Oddworld（75329）、patchytherat（530988）、Psychic5（616816）、QuantumFellow（734841）、
     qubodup（60011, 60025, 211624, 442816, 442964, 739487, 743243, 743244, 743246, 814044）、
     Qvantor（877978, 877981, 877983, 878619, 879797, 879801, 880767, 880768, 880769, 880771, 880778, 881263）、
-    ralph.whitehead（565699, 565700）、Reitanna（217657）、Roxis_Boy（401621）、Sadiquecat（801386）、scorpion67890（205751）、Selector（385011）、sgossner（373267, 373936, 373941, 374000, 374032, 374248, 374271）、shatterstars（572216）、SignatureSoundsOrg（873019）、SirBedlam（329519）、
+    ralph.whitehead（565699, 565700）、Reitanna（217657）、Roxis_Boy（401621）、Rudmer_Rotteveel（591527）、Sadiquecat（801386）、scorpion67890（205751）、Selector（385011）、sgossner（373267, 373936, 373941, 374000, 374032, 374248, 374271）、shatterstars（572216）、SignatureSoundsOrg（873019）、SirBedlam（329519）、
     slamaxu（509880）、SnowFightStudios（643741）、SoundEffectsForAll（840719）、soundmast123（532155）、SpaceJoe（485773, 485776）、Splashdust（84322）、steprock（771164）、SuddenDice（558600, 643892）、superEGsonic（784596）、SyntaxSeed（244230）、
     The_Elementus（873741–873744, 873746, 873747）、TheEndOfACycle（674291）、TheWoodlandNomad（363089）、Tmd17（411753）、tony_bear（274007）、uagadugu（222521）、Vrymaa（770116）、xkeril（685680）、xoiziox（553374）、YvesSch（143565）、
     zombieallen（725210）、zouzmusic（414671）
@@ -354,13 +357,15 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 ## 五地輪替
 
-以「開啟遊戲.cmd」啟動。預設從古堡開始，每 180 秒遊戲時間輪換至老城廣場、月桂祭壇、星盤宴會廳、紫霧墓園，再回古堡。遇到演出、強制鏡頭或全場石化，等鏡頭交還後才轉場；轉場剛開始就遇到的話，黑洞先收回去，演完再重來。暫停不計時。可在網址加上以下參數檢視環境。
+以「開啟遊戲.cmd」啟動。預設從古堡開始，每 180 秒遊戲時間輪換至老城廣場、月桂祭壇、星盤宴會廳、紫霧墓園，再回古堡。遇到演出、強制鏡頭或全場石化，等鏡頭交還後才轉場；轉場剛開始就遇到的話，先倒著收回去，演完再重來。暫停不計時。可在網址加上以下參數檢視環境。
 
 - ?world=square、?world=shrine、?world=hall 或 ?world=veilmoor 從指定場景開場。
 - ?world=castle&cycle=0 固定場景，適合對照。
 - ?world=square&cycle=12 每 12 秒切換，僅用於快速檢查。
 
-**轉場「虛空之門」**（[js/warp.js](js/warp.js)，共 4.1 秒，HUD、施法、結算照常）：
+轉場有兩種，預設是黑洞；怎麼選見上面「開發人員面板」的「轉場效果」。要再加一種，照 [js/warp.js](js/warp.js) 開頭的說明呼叫 `warp.add`。兩種播放時 HUD、施法、結算都照常。
+
+**黑洞「虛空之門」**（[js/warp.js](js/warp.js)，共 4.1 秒）：
 
 | 秒 | 階段 | 畫面 |
 | --- | --- | --- |
@@ -372,5 +377,21 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - 黑洞是每個像素照史瓦西黑洞的公式彎曲光線算出來的，扭曲在泛光之前做，所以光暈跟著一起變形。
 - 要調整：節奏改 `BURST`、`SWAP`、`DUR` 與 `pose(t)`，位置改 `CX`、`CY`，光色改 `TINT`。音效是 `warp.in`、`warp.out`。
 - 成本：1080p、Intel 內顯上每幀多約 2～3 毫秒，虛空那一段不畫 3D 場景，反而比平常輕。平常完全不執行，暫存的緩衝在演完時釋放。
+
+**裂縫「撕開的書頁」**（[js/rift.js](js/rift.js)，共 3.2 秒）：
+
+| 秒 | 階段 | 畫面 |
+| --- | --- | --- |
+| 0～0.14 | 施法 | 巫師一揮杖，光從杖尖射到畫面中央 |
+| 0.14～0.84 | 裂開 | 分三下裂開一道光縫、岔出細縫；光照到的地方，世界變回羊皮紙上的一張插畫（怪物在畫裡照樣會動） |
+| 0.84～1.24 | 屏息、撐開 | 光暗一下，第 0.88 秒真正換場景；接著紙邊被掀起來，縫裡看得到新場景 |
+| 1.24～2.0 | 撕開 | 整頁從中間往上下撕成兩半、翻捲著飛走；背面是手寫的符文筆記，邊緣燒著 |
+| 2.0～3.2 | 落定 | 碎紙片摺成紙鳥飛走，畫面收斂到跟平常一模一樣 |
+
+- 裂縫每次都用亂數重新長一條，兩片紙照著它裁，所以邊緣對得起來。光色跟黑洞共用 `TINT`（跟著新場景）。
+- 一次只畫一個 3D 場景：換場前那一幀把舊場景存成一張貼圖，之後貼在兩片紙的網格上。
+- 要調整：節奏改 `HITS`、`SNAP`、`SWAP`、`RIP`、`DUR` 與 `pose(t)`，位置改 `CX`、`CY`；`PAGE` 改成 0 就不變成插畫，直接把原本的畫面撕開。
+  音效是 `rift.crack`、`rift.open`、`rift.tear`。
+- 成本：1080p、Intel 內顯上每幀多約 1～3 毫秒，跟黑洞差不多（黑洞有一段不畫 3D 場景，裂縫沒有）。平常完全不執行，暫存的緩衝在演完時釋放。
 
 五份場景模型在 assets/worlds。墓園的靜態模型有 23,192 個三角面，天空、霧、短草與燭焰由 js/veilmoor.js 在遊戲內繪製。古堡的石牆與道具已在 Blender 組裝，城門兩側的月鑰守門人由原創三視圖經 Tripo 產模、Blender 整合，兩尊共用一份網格與 2K 青銅材質。古堡 V5 的牆磚、灰縫和磨損用 GLB 內的切線空間法線貼圖配合 fortDetail 呈現。門窗、迴廊和城垛保留實際深度。場景網格為 9,065 個三角面，加上兩尊各 4,166 面的守門人共 17,397 面。守門人保留 primitive.extras.moonkeepPasses，供 js/perf.js 選取主視角及陰影所需的三角面。更換守門人網格時須重算或移除這個欄位。古堡使用 js/env.js 和 js/castle.js 套用夜景光照、火焰與地面法陣。寶箱怪物使用 assets/pack_chest.js，遊戲不再預載舊版 pack_fort.js 和 pack_models.js。換景只改環境顯示及光照，沿用角色、碰撞、攝影機、HUD 和結算。

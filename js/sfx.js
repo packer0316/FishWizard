@@ -128,6 +128,10 @@
   // 換場的黑洞（warp.js）：吸進去、吐出來
   cue('warp.in', { v: -6, b: 'show', max: 1 });
   cue('warp.out', { v: -3, b: 'show', max: 1 });
+  // 換場的裂縫（rift.js）：裂開三下、墊在底下的風與筆聲、整頁撕開
+  cue('rift.crack', { v: -6, b: 'show', max: 3 });
+  cue('rift.open', { v: -9, b: 'show', max: 1 });
+  cue('rift.tear', { v: -3, b: 'show', max: 1 });
   // 黑袍幽魂「靈魂鎖鏈」
   cue('chain.throw', { v: -7, b: 'show', max: 4, pv: 1 });
   cue('chain.lock', { v: -6, b: 'show', max: 4, pv: 1 });

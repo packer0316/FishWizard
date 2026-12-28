@@ -91,7 +91,7 @@
     lockT = Math.min(1, lockT + dt * 4.5);
     var kin = 1 - Math.pow(1 - lockT, 3), sc = 2.4 - 1.4 * kin, i;
     var ring = SG.uiImg('aim_ring'), arrow = SG.uiImg('aim_arrow'), pul = 3 + 3 * Math.sin(spin * 4);
-    var al = kin * (1 - SG.warp.cover);                         // 換場的虛空裡看不到怪物，準星先淡掉（鎖定本身不變）
+    var al = kin * (1 - SG.warp.cover);                         // 換場時看不到怪物的那一段，準星先淡掉（鎖定本身不變）
     if (al <= 0) return;
     g.save(); g.translate(x, y); g.globalAlpha = al;
     if (ring.ok && arrow.ok) {

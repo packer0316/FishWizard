@@ -1,4 +1,28 @@
-/* 換場演出「虛空之門」：黑洞把整個場景螺旋吸進去，再從同一個點炸開、吐出新場景。巫師不受影響，站在前景看著世界被換掉。
+/* 換場演出。有兩種，開發面板可以選（SG.warp.use('hole' / 'rift')；預設看 config.js 的 CFG.warp，網址 ?warp=rift 可以蓋過）：
+ *   hole  黑洞「虛空之門」   就在這個檔案裡
+ *   rift  裂縫「撕開的書頁」  js/rift.js
+ * 這個檔案前半是兩種共用的：時間軸怎麼走、選哪一種、把巫師單獨畫一張疊回去；後半是黑洞。
+ *
+ * ---- 加一種新的轉場 ----
+ * warp.add(名稱, 物件)，物件要有：
+ *   SWAP、DUR       第幾秒真正換場景、全長幾秒
+ *   stops           時間一定要各停一幀的點，由小到大（掉幀時也不會整段跳過）
+ *   init()          第一次用到時建立材質（載入時會先呼叫一次，把著色器編譯好）
+ *   begin()         每次開始播（可省略）
+ *   pose(t, to)     時間 → 所有參數。倒著收回去也是呼叫它，所以只能看 t，不能累積；to = 要去的場景，換過去之後就不再給
+ *   cross(t0, t)    往前播的時候：時間從 t0 走到 t，該出的聲音與震動
+ *   needScene(t)    這一幀要不要畫 3D 場景
+ *   before(t)、after()  這一幀開始畫 3D 場景之前、巫師也疊完之後（可省略）
+ *   render(camera)  場景在 SG.gfx.hdr 裡，回傳加工好的 HDR 緩衝，接著照常做泛光與合成
+ *   hush(秒)        把還在響的聲音停掉（可省略）
+ *   end()           播完或收完：釋放緩衝
+ *   warm            載入時停在哪幾秒各畫一次
+ *
+ * 誰在用：worlds.js 推進時間軸（advance / rewind），gfx.js 在 on 的時候呼叫 render，perf.js 載入時呼叫 warm 先編譯好著色器。
+ * 平常 SG.warp.on = false，全部都不跑，暫存的緩衝也會釋放，沒有額外負擔。
+ *
+ * ==== 黑洞「虛空之門」 ====
+ * 黑洞把整個場景螺旋吸進去，再從同一個點炸開、吐出新場景。巫師不受影響，站在前景看著世界被換掉。
  *
  * 時間軸（秒，SG.warp.T）：
  *   0    ～ 0.95  蓄力  城門前裂開一個黑洞，光線繞著它彎曲，吸積盤（夾著符文的電漿）捲起來，畫面被往裡拉
@@ -11,10 +35,7 @@
  *   黑洞    每個像素射一條光線，照史瓦西黑洞的公式一步步彎曲，穿過吸積盤的平面就取一次盤面 —— 盤子後半圈被折到黑洞上方是算出來的，不是畫的
  *   吸入    把畫面當成往中心流的流體：現在在半徑 r 的東西，原本在 √(r² + A)；A 越大吸進去越多。角度差 = W × ln(原本的半徑 / 現在的半徑)，就是對數螺旋
  *   動態模糊與色散  沿著流線取幾個不同的 A，紅綠藍的權重錯開
- *   巫師    另外畫一張去背的，疊在扭曲後的畫面上；被黑洞照著所以壓成剪影，朝著光的那一側有輪廓光
- * 平常 SG.warp.on = false，這些 pass 都不跑，暫存的緩衝也會釋放，沒有額外負擔。
- *
- * 誰在用：worlds.js 推進時間軸（advance / rewind），gfx.js 在 on 的時候呼叫 render，perf.js 載入時呼叫 warm 先編譯好著色器。 */
+ *   巫師    另外畫一張去背的，疊在扭曲後的畫面上；被黑洞照著所以壓成剪影，朝著光的那一側有輪廓光 */
 (function () {
   'use strict';
   const SG = window.SG, T = THREE;
@@ -25,7 +46,9 @@
   // 新場景的光：古堡 = 月光藍紫、廣場 = 日光金、祭壇 = 月桂的翠綠、宴廳 = 琥珀燭光
   const TINT = { castle: [0.42, 0.56, 1.25], square: [1.32, 0.68, 0.22], shrine: [0.44, 1.08, 0.56], hall: [1.26, 0.52, 0.16], veilmoor: [0.85, 0.39, 1.28] };
 
-  const warp = SG.warp = { on: false, T: 0, SWAP: SWAP, DUR: DUR, cover: 0 };
+  /* on = 正在播；T = 播到第幾秒；SWAP、DUR = 目前這一種的；cover = 場景被遮住多少（overlay.js 的準星跟著淡掉）；
+   * style = 選了哪一種（播到一半換的話，下一次才生效）；wiz = 疊回巫師用的參數 */
+  const warp = SG.warp = { on: false, T: 0, SWAP: 0, DUR: 0, cover: 0, style: '', styles: {}, wiz: null, TINT: TINT };
 
   const VS = 'varying vec2 vUv;\nvoid main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -242,11 +265,12 @@ void main(){
   gl_FragColor = vec4(c, w.a * uK);
 }`;
 
-  let mat = null, wizMat = null, rt = null, runes = null, wizMats = [], hidden = false;
+  let mat = null, wizMat = null, rt = null, runes = null, wizMats = [], hidden = false, cur = null;
   const P = [0, 0, 0, 0], clear = new T.Color();
 
   /* 符文圖集：16 個如尼字母排成一列。先畫一層暈開的、再畫一層細的，筆畫有粗細 */
-  function runeTex() {
+  warp.runes = function () {
+    if (runes) return runes;
     const S = 64, cv = document.createElement('canvas'), g = cv.getContext('2d');
     cv.width = S * 16; cv.height = S;
     g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, S);
@@ -261,26 +285,25 @@ void main(){
         g.stroke();
       });
     });
-    const t = new T.CanvasTexture(cv);
-    t.generateMipmaps = false; t.minFilter = T.LinearFilter;
-    return t;
-  }
+    runes = new T.CanvasTexture(cv);
+    runes.generateMipmaps = false; runes.minFilter = T.LinearFilter;
+    return runes;
+  };
 
+  warp.uniforms = o => { const r = {}; Object.keys(o).forEach(function (k) { r[k] = { value: o[k] }; }); return r; };
   function init() {
     if (mat) return;
-    const u = { tScene: null, tNoise: SG.assets.tex.noise, tRune: runes = runeTex(), uC: new T.Vector2(CX, CY), uN: new T.Vector3(), uU: new T.Vector3(), uV: new T.Vector3(), uTint: new T.Vector3(1, 1, 1), uTip: new T.Vector3() };
+    const u = { tScene: null, tNoise: SG.assets.tex.noise, tRune: warp.runes(), uC: new T.Vector2(CX, CY), uN: new T.Vector3(), uU: new T.Vector3(), uV: new T.Vector3(), uTint: new T.Vector3(1, 1, 1), uTip: new T.Vector3() };
     'uAspect uPx uScene uA uW uE uTear uSmear uZoom uR uDisc uOuter uSpin uFall uTw uFlow uDust uFlash uBurn'.split(' ').forEach(function (k) { u[k] = 0; });
-    const wrap = o => { const r = {}; Object.keys(o).forEach(function (k) { r[k] = { value: o[k] }; }); return r; };
-    mat = new T.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false, uniforms: wrap(u) });
-    wizMat = new T.ShaderMaterial({ vertexShader: VS, fragmentShader: WIZ_FS, depthTest: false, depthWrite: false, transparent: true,
-      uniforms: wrap({ tWiz: null, uC: u.uC, uAspect: 1, uK: 0, uLit: 1, uRim: 0, uRimC: new T.Vector3() }) });
+    mat = new T.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false, uniforms: warp.uniforms(u) });
   }
 
   /* ---------- 時間軸 → 每個參數 ---------- */
   const cl = x => x < 0 ? 0 : x > 1 ? 1 : x, S = SG.smooth;
   const AX = new T.Vector3(), E = new T.Euler(), M = new T.Matrix4();
-  function pose(t) {
+  function pose(t, to) {
     const U = mat.uniforms, set = (k, v) => { U[k].value = v; };
+    if (to) U.uTint.value.fromArray(TINT[to]);
     const pre = t < BURST, eat = cl((t - 0.95) / 1.03), fall = cl((t - 2.52) / 0.18), b = t - BURST, u = cl(b / 0.92);
     const end = 1 - S(3.4, DUR - 0.04, t);                   // 收尾：最後一段全部收斂到 0
     if (pre) {
@@ -333,7 +356,8 @@ void main(){
     }
     warp.cover = pre ? S(1.2, 1.7, t) : 1 - S(0.25, 0.7, b);
 
-    const W = wizMat.uniforms;
+    const W = warp.wiz;
+    W.uC.value.set(CX, CY);
     W.uK.value = pre ? S(0, 0.22, t) : 1 - S(3.4, DUR - 0.1, t);
     W.uLit.value = pre ? 1 - 0.90 * S(0.5, 1.75, t) : 0.10 + 0.90 * S(0.02, 0.62, b);
     W.uRim.value = pre ? 2.2 * S(0.3, 1.5, t) + 2.4 * fall : 3.6 * Math.exp(-3.6 * b) * end;
@@ -384,25 +408,22 @@ void main(){
     box.set(0, 0, G.w, G.h); out.scissor.copy(box);
   }
 
-  /* ---------- 給 gfx.js ---------- */
+  /* ---------- 黑洞的畫面 ---------- */
   /* 這一幀要不要畫 3D 場景：虛空裡看不到場景，省下來。剛換過去先畫兩三幀（貼圖、陰影趁看不到的時候上傳），爆發前再開始畫 */
-  warp.needScene = function () { const t = warp.T; return warp.warming || t < COVER0 || (t >= SWAP && t < SWAP + 0.05) || t > BURST - 0.09; };
-  warp.before = function () { hide(wizMat.uniforms.uK.value >= 1); };      // 畫主場景之前
-  /* 扭曲後的畫面（HDR），接著照常做泛光與合成 */
-  warp.render = function (camera) {
+  function needScene(t) { return t < COVER0 || (t >= SWAP && t < SWAP + 0.05) || t > BURST - 0.09; }
+  /* 扭曲後的畫面（HDR） */
+  function render() {
     const G = SG.gfx, U = mat.uniforms;
     if (!rt || rt.width !== G.w || rt.height !== G.h) {
       if (rt) rt.dispose();
       rt = new T.WebGLRenderTarget(G.w, G.h, { type: T.HalfFloatType, depthBuffer: false });
     }
     U.tScene.value = G.hdr.texture;
-    U.uAspect.value = wizMat.uniforms.uAspect.value = G.w / G.h;
+    U.uAspect.value = G.w / G.h;
     U.uPx.value = 1 / G.h;
     G.pass(mat, rt);
-    hide(false);
-    drawWizard(camera, rt);
     return rt;
-  };
+  }
 
   /* 吸進去的聲音跟時間軸等長，爆發那一刻斷掉；倒著收回去時要能提早停，所以用持續音的把手來播（從 t 秒的地方接著播） */
   let snd = null;
@@ -412,46 +433,95 @@ void main(){
   }
   function hush(f) { if (snd) { snd.stop(f); snd = null; } }
 
-  /* ---------- 給 worlds.js ---------- */
-  function finish() {
-    warp.on = false; warp.T = 0; warp.cover = 0;
-    hush(0.1);
-    hide(false);
-    if (rt) { rt.dispose(); rt = null; }
-  }
-  /* 往前 dt 秒。to = 要去的場景（決定爆發的光色）；回傳 true = 這一步剛好跨過換場的時間點 */
-  warp.advance = function (dt, to) {
-    init();
-    if (!warp.on) { warp.on = true; warp.T = 0; tag(); }
-    const t0 = warp.T;
-    if (to) mat.uniforms.uTint.value.fromArray(TINT[to]);
-    // 換場前先停在換場點、爆發前先停在爆發點：掉幀時也不會整段跳過虛空
-    let t = t0 + dt;
-    if (t0 < SWAP && t > SWAP) t = SWAP;
-    warp.T = t;
-    if (t >= DUR) { finish(); return false; }
-    if (t < BURST && !snd && !warp.warming) suck(t0);
+  function cross(t0, t) {
+    if (t < BURST && !snd) suck(t0);
     if (t0 < BURST && t >= BURST) { hush(0.03); SG.sfx.play('warp.out'); }
-    const g = SG.game;
-    if (g) {                                                 // 空間被拉扯時微微震動，爆開那一下最重
-      if (t > 0.95 && t < BURST) g.shake = Math.max(g.shake || 0, 0.05 + 0.13 * cl((t - 0.95) / 1.0));
-      if (t0 < BURST && t >= BURST) g.shake = Math.max(g.shake || 0, 0.6);
+    // 空間被拉扯時微微震動，爆開那一下最重
+    if (t > 0.95 && t < BURST) warp.shake(0.05 + 0.13 * cl((t - 0.95) / 1.0));
+    if (t0 < BURST && t >= BURST) warp.shake(0.6);
+  }
+
+  /* ==================== 兩種共用 ==================== */
+  warp.shake = function (k) { const g = SG.game; if (g) g.shake = Math.max(g.shake || 0, k); };
+  function pick() { cur = warp.styles[warp.style]; warp.SWAP = cur.SWAP; warp.DUR = cur.DUR; }
+  const want = SG.qs.get('warp') || SG.CFG.warp;
+  warp.add = function (key, style) { warp.styles[key] = style; if (!warp.style || key === want) warp.use(key); };
+  /* 選哪一種。正在播的那一次照原來的播完 */
+  warp.use = function (key) {
+    if (!warp.styles[key]) return;
+    warp.style = key;
+    if (!warp.on) pick();
+  };
+
+  /* ---------- 給 gfx.js ---------- */
+  warp.needScene = function () { return warp.warming || cur.needScene(warp.T); };
+  warp.before = function () {                                // 畫主場景之前
+    hide(warp.wiz.uK.value >= 1);
+    if (cur.before) cur.before(warp.T);
+  };
+  warp.render = function (camera) {
+    const out = cur.render(camera);
+    warp.wiz.uAspect.value = SG.gfx.w / SG.gfx.h;
+    hide(false);
+    drawWizard(camera, out);
+    if (cur.after) cur.after();
+    return out;
+  };
+
+  /* ---------- 給 worlds.js ---------- */
+  function start() {
+    if (!wizMat) {
+      wizMat = new T.ShaderMaterial({ vertexShader: VS, fragmentShader: WIZ_FS, depthTest: false, depthWrite: false, transparent: true,
+        uniforms: warp.uniforms({ tWiz: null, uC: new T.Vector2(CX, CY), uAspect: 1, uK: 0, uLit: 1, uRim: 0, uRimC: new T.Vector3() }) });
+      warp.wiz = wizMat.uniforms;
     }
-    pose(t);
-    return t0 < SWAP && t >= SWAP;
+    cur.init();
+    warp.on = true; warp.T = 0;
+    tag();
+    if (cur.begin) cur.begin();
+  }
+  function finish() {
+    if (cur.hush) cur.hush(0.1);
+    cur.end();
+    hide(false);
+    warp.on = false; warp.T = 0; warp.cover = 0;
+    pick();
+  }
+  /* 往前 dt 秒。to = 要去的場景（決定光色）；回傳 true = 這一步剛好跨過換場的時間點 */
+  warp.advance = function (dt, to) {
+    if (!warp.on) start();
+    const t0 = warp.T, stop = cur.stops.find(s => t0 < s && t0 + dt > s), t = stop === undefined ? t0 + dt : stop;
+    warp.T = t;
+    if (t >= cur.DUR) { finish(); return false; }
+    if (!warp.warming) cur.cross(t0, t);
+    cur.pose(t, to);
+    return t0 < cur.SWAP && t >= cur.SWAP;
   };
   /* 換場前被表演打斷或取消：倒著播回去，空間彈回原狀 */
   warp.rewind = function (dt) {
     if (!warp.on) return;
     warp.T -= dt * 3.5;
-    hush(0.3);
-    if (warp.T <= 0) finish(); else pose(warp.T);
+    if (cur.hush) cur.hush(0.3);
+    if (warp.T <= 0) finish(); else cur.pose(warp.T);
   };
-  /* 載入時：停在每一種東西都畫得到的時間點，draw 裡畫一幀，把著色器編譯好 */
-  warp.warm = function (draw) {
+  /* 載入時：停在畫得到所有東西的時間點各畫一幀，把著色器編譯好。draw = 連 3D 場景一起畫（只需要一次，沒給就不畫場景）。
+   * all = 其他幾種也要：只有開著開發工具（面板可以換）才需要，正式版不會白白載入用不到的那一種 */
+  const dev = SG.qs.get('dev'), choosable = dev !== null ? dev !== '0' : SG.CFG.devTools;
+  warp.warm = function (draw, all) {
     warp.warming = true;
-    warp.advance(1.4, 'castle');
-    SG.gfx.renderer.initTexture(runes);
-    try { draw(); } finally { warp.warming = false; finish(); }
+    try {
+      [warp.style].concat(all && choosable ? Object.keys(warp.styles).filter(k => k !== warp.style) : []).forEach(function (key) {
+        cur = warp.styles[key];
+        cur.warm.forEach(function (t) {
+          start();
+          warp.T = t; cur.pose(t, 'castle');
+          if (draw) { SG.gfx.renderer.initTexture(warp.runes()); draw(); draw = null; } else { warp.before(); warp.render(SG.cam); }
+        });
+        finish();                                            // 會把 cur 換回選中的那一種
+      });
+    } finally { if (warp.on) finish(); warp.warming = false; }
   };
+
+  warp.add('hole', { SWAP: SWAP, DUR: DUR, stops: [SWAP], warm: [1.4], init: init, pose: pose, cross: cross, needScene: needScene, render: render, hush: hush,
+    end: function () { if (rt) { rt.dispose(); rt = null; } } });
 })();

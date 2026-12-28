@@ -55,6 +55,7 @@ FS_LIST = '''
 60025	qubodup	Double Whoosh 2	https://cdn.freesound.org/previews/60/60025_71257-hq.ogg
 75329	Oddworld	oddworld_ReverseBang.wav	https://cdn.freesound.org/previews/75/75329_339378-hq.ogg
 84322	Splashdust	flipCard.wav	https://cdn.freesound.org/previews/84/84322_754949-hq.ogg
+90801	fotoshop	Ripping Paper.wav	https://cdn.freesound.org/previews/90/90801_428447-hq.ogg
 85568	JoelAudio	DRAGON_ROAR.wav	https://cdn.freesound.org/previews/85/85568_1206321-hq.ogg
 105302	kovrov	massive.wav	https://cdn.freesound.org/previews/105/105302_1065505-hq.ogg
 105303	kovrov	massiveamorph.wav	https://cdn.freesound.org/previews/105/105303_1065505-hq.ogg
@@ -63,6 +64,7 @@ FS_LIST = '''
 143565	YvesSch	zap.mp3	https://cdn.freesound.org/previews/143/143565_2581209-hq.ogg
 157616	bspiller5	Fire Breath.wav	https://cdn.freesound.org/previews/157/157616_2554042-hq.ogg
 167916	ani_music	Steel chain hard clicking	https://cdn.freesound.org/previews/167/167916_3008343-hq.ogg
+181772	keweldog	tearing paper.wav	https://cdn.freesound.org/previews/181/181772_3153523-hq.ogg
 205751	scorpion67890	Imp Laugh	https://cdn.freesound.org/previews/205/205751_2389125-hq.ogg
 207397	jameswrowles	Guillotine Rec 6.wav	https://cdn.freesound.org/previews/207/207397_3874107-hq.ogg
 211624	qubodup	Magic Wand Glitter	https://cdn.freesound.org/previews/211/211624_71257-hq.ogg
@@ -149,6 +151,7 @@ FS_LIST = '''
 590154	Greg_Surr	Creaking Wood 13.wav	https://cdn.freesound.org/previews/590/590154_8198141-hq.ogg
 590155	Greg_Surr	Creaking Wood 6.wav	https://cdn.freesound.org/previews/590/590155_8198141-hq.ogg
 590157	Greg_Surr	Creaking Wood 9.wav	https://cdn.freesound.org/previews/590/590157_8198141-hq.ogg
+591527	Rudmer_Rotteveel	Cloth Rip Even Long	https://cdn.freesound.org/previews/591/591527_4921277-hq.ogg
 616816	Psychic5	Imp Giggle 1.ogg	https://cdn.freesound.org/previews/616/616816_11162745-hq.ogg
 637910	kyles	tree cut crack and fall in forest1 mono.flac	https://cdn.freesound.org/previews/637/637910_612689-hq.ogg
 643741	SnowFightStudios	Ghostly Moan.mp3	https://cdn.freesound.org/previews/643/643741_12064174-hq.ogg
@@ -725,6 +728,45 @@ def _():
     body = mix((sat(thump(68, 30, 1.3), 2.6), 0, -4), (hp(fit(S('ks:lowFrequency_explosion_000', 0, 1.2), 1.2), 45), 0, -4), (hp(lp(fit(S('fs:500904', 0.08, 2.4), 2.3, 1.2), 2400), 70), 0, 0),
                (push, 0.02, -4), (fade(air, 0.004, 0.5), 0, -4))
     return fit(verb(body, 1.8, 0.22, lo=60, hi=2600), 3.0, 1.4)
+
+# ---------- 換場的裂縫（js/rift.js）：真的撕紙、撕布，放慢壓低成一張很大的羊皮紙；沒有音高、低中頻為主。長度要對上 rift.js 的時間軸（撕開在 1.24 秒） ----------
+def _rip(ref, a, b, r, cut=3800):
+    """一道撕裂聲：放慢（r < 1）紙就變大張，刺耳的高頻收掉"""
+    return lp(hp(fade(spd(S(ref, a, b), r), 0.003, 0.06), 90), cut)
+def _quill(dur, seed):
+    """羽毛筆在羊皮紙上刷刷地畫：一筆一筆的窄帶噪音，長短、輕重、快慢都不一樣"""
+    rng = np.random.default_rng(seed); out = np.zeros(int((dur + 0.2) * SR)); t = 0.0
+    while t < dur:
+        d = rng.uniform(0.035, 0.11); f = rng.uniform(700, 1500); n = int(d * SR); u = np.arange(n) / n
+        s = bp(noise(d, 'white', int(rng.integers(1 << 30))), f, f * 2.4) * np.sin(np.pi * u ** rng.uniform(0.5, 1.4)) * (0.7 + 0.3 * np.sin(2 * np.pi * rng.uniform(60, 120) * u * d))
+        i = int(t * SR); out[i:i + n] += nrm(s) * rng.uniform(0.35, 1.0); t += d * rng.uniform(0.75, 1.25)
+    return nrm(out)
+def _wings(dur, seed):
+    """一群紙鳥拍翅膀：一下一下很短的紙聲，先密後疏、越飛越遠"""
+    rng = np.random.default_rng(seed); out = np.zeros(int((dur + 0.3) * SR)); src = S('s100:paper_02'); t = 0.0
+    while t < dur:
+        a = rng.uniform(0.08, 0.38); x = lp(hp(spd(src[int(a * SR):int((a + rng.uniform(0.045, 0.08)) * SR)], rng.uniform(0.62, 0.95)), 160), 2600 - 1300 * t / dur)
+        x = nrm(x) * np.sin(np.pi * np.linspace(0, 1, len(x)) ** 0.6) * rng.uniform(0.45, 1.0) * np.sin(np.pi * min(1.0, 0.12 + t / dur)) ** 0.8
+        i = int(t * SR); out[i:i + len(x)] += x; t += rng.uniform(0.030, 0.075) * (1 + t / dur)
+    return nrm(out)
+@rec('rift.crack')   # 裂開的一下：厚紙繃斷＋雷擊的爆裂聲＋低頻衝擊
+def _():
+    def one(rip, a, seed): return fit(verb(mix((sat(thump(84, 36, 0.42, seed=seed), 1.8), 0, -5), (lp(fit(S('fs:840628', a, a + 0.6), 0.55, 0.35), 3000), 0, -3), (rip, 0.004, -2)), 0.9, 0.16, lo=90, hi=2400), 1.0, 0.5)
+    return [one(_rip('fs:591527', 0.0, 0.16, 0.70), 0.64, 1), one(_rip('fs:591527', 0.58, 0.86, 0.78), 0.88, 2), one(_rip('fs:90801', 2.08, 2.38, 0.66), 0.64, 3)]
+@rec('rift.open')    # 從第一下裂開到撕開之前：光灌出來的風、筆在紙上刷刷地畫、屏息、紙被撐得一絲一絲地斷
+def _():
+    dur = 1.25; t = np.arange(int(dur * SR)) / SR
+    air = nrm(sweep_filter(noise(dur, 'pink', 41), 170, 820, 'bandpass', q=1.2)) * (0.22 + 0.55 * np.clip(t / 0.85, 0, 1) ** 1.2) * (1 - 0.65 * np.exp(-((t - 0.95) / 0.09) ** 2))
+    breath = lp(tail(rev(fit(S('fs:683096', 0.15, 1.2), 1.05)), 0.40), 1900)          # 倒放的風聲：往裡吸，在撕開的那一刻斷掉
+    strain = _rip('fs:591527', 0.62, 1.02, 1.25, 3000)[:int(0.27 * SR)]
+    y = mix((air, 0, -3), (lp(_quill(0.56, 5), 3400), 0.27, -9), (breath, 0.84, -1), (strain * np.linspace(0.2, 1, len(strain)), 0.97, -5))[:int(dur * SR)]
+    return fade(y, 0.02, 0.010)
+@rec('rift.tear')    # 整頁撕開：三道撕裂聲疊起來一路撕到底，低頻推出去，最後是紙鳥拍著翅膀飛遠
+def _():
+    n = int(1.5 * SR); air = nrm(sweep_filter(noise(1.5, 'pink', 43), 1900, 150) * np.exp(-np.arange(n) / SR * 2.8))
+    rip = mix((_rip('fs:591527', 0.0, 0.16, 0.58, 4200), 0, 0), (_rip('fs:181772', 4.20, 4.95, 0.66, 3800), 0.03, 0), (_rip('fs:90801', 0.02, 0.46, 0.55, 3400), 0.16, -3), (_rip('fs:591527', 0.60, 1.10, 0.62, 3200), 0.42, -8))
+    body = mix((sat(thump(72, 31, 1.1), 2.4), 0, -4), (hp(fit(S('ks:lowFrequency_explosion_000', 0, 1.0), 1.0), 45), 0, -7), (hp(lp(fit(S('fs:500904', 0.08, 1.9), 1.8, 1.0), 1700), 70), 0, -7), (rip, 0, 0), (air, 0.02, -7))
+    return fit(verb(mix(body, (_wings(1.5, 9), 0.50, -11)), 1.2, 0.14, lo=90, hi=2400), 2.7, 0.7)
 
 # ---------- 黑袍幽魂「靈魂鎖鏈」 ----------
 @rec('chain.throw')

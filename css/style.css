@@ -369,6 +369,8 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #devPanel .dv-scene .dv-go.on { filter: drop-shadow(0 0 4px rgba(255, 190, 90, 0.8)); }
 #devPanel .dv-scene .dv-go.wait { animation: dvWait 0.8s ease-in-out infinite alternate; }
 @keyframes dvWait { from { filter: brightness(0.62) saturate(0.7); } to { filter: brightness(1.05); } }
+/* 轉場效果：跟場景按鈕同一個樣式，標題放在同一列 */
+#devPanel .dv-fx { margin-top: 7px; }
 #devPanel .dv-foot .dv-go { flex: 1; width: auto; }
 #devPanel .dv-foot .dv-go span { font-size: 15px; letter-spacing: 1px; }
 

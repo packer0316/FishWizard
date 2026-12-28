@@ -355,8 +355,8 @@
     roots=[court,makeWorld('square',stone),makeWorld('shrine',stone),SG.hall.build(scene),SG.veilmoor.build(scene)];
     select(Math.max(0,keys.indexOf(SG.qs.get('world'))));
   };
-  /* 開發面板：直接切到指定的場景（一樣走黑洞，之後的輪替重新計時）。演出中先記著，等鏡頭交還才切；
-   * 選目前的場景 = 取消還沒換過去的切換（黑洞倒著收回去）。worlds.pending = 等著要去的場景，沒有就是 null */
+  /* 開發面板：直接切到指定的場景（一樣有轉場，之後的輪替重新計時）。演出中先記著，等鏡頭交還才切；
+   * 選目前的場景 = 取消還沒換過去的切換（轉場倒著收回去）。worlds.pending = 等著要去的場景，沒有就是 null */
   worlds.go=function(key){
     const i=keys.indexOf(key);
     if(i<0||!roots)return;
@@ -368,8 +368,8 @@
     const sh=SG.shows, game=SG.game;
     return !!((sh&&(sh.list.length||sh.field))||SG.cam.shot.w>.001||(game&&(game.hold||game.noFire||game.cinema)));
   };
-  /* 換場的畫面在 warp.js，這裡只推進它的時間軸，在虛空那一刻換掉場景。
-   * 換場之前遇到表演：黑洞倒著收回去、空間彈回原狀，演完再重來；已經換過去的就讓它播完。 */
+  /* 換場的畫面在 warp.js，這裡只推進它的時間軸，到了 SWAP 那一刻換掉場景。
+   * 換場之前遇到表演：轉場倒著收回去、畫面恢復原狀，演完再重來；已經換過去的就讓它播完。 */
   worlds.update=function(dt,t){
     clock.value=t;pointK.value=Math.min(1,((SG.gfx&&SG.gfx.h)||1080)/1080);
     const warp=SG.warp, done=warp.T>=warp.SWAP;

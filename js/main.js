@@ -7,6 +7,7 @@
  *   ?sway=0            關閉鏡頭的緩慢飄移               ?nofx=1          關閉後製（除錯）
  *   ?level=0..4        固定畫質階梯（不自動調整）        ?lod=1           生物用原始雕塑精度
  *   ?dev=1 / 0         顯示／隱藏右上角的「開發」鈕（預設看 CFG.devTools）
+ *   ?warp=hole / rift  換場用哪一種轉場：黑洞／裂縫（預設看 CFG.warp）
  * 音效在 sfx.js（第一次點畫面才會出聲；右上角喇叭鈕或 M 鍵靜音）。 */
 (function () {
   'use strict';

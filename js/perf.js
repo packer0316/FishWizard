@@ -354,8 +354,8 @@
     return Array.from(S).filter(t => t.version > 0 && t.image);
   }
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  /* 所有東西（各個場景、每種怪物、每場表演的道具、換場的黑洞）全部現身，畫一幀 */
-  function drawAll() {
+  /* 所有東西（各個場景、每種怪物、每場表演的道具、換場的轉場）全部現身，畫一幀。all = 沒選中的轉場也要（warp.js） */
+  function drawAll(all) {
     const scene = SG.gfx.scene, hidden = [], culled = [];
     scene.traverse(o => {
       if (o.isLight) return;
@@ -364,7 +364,7 @@
     });
     SG.env.moon.shadow.needsUpdate = true;
     scene.updateMatrixWorld(true);
-    try { SG.warp.warm(function () { SG.gfx.render(SG.cam, 0); }); }
+    try { SG.warp.warm(function () { SG.gfx.render(SG.cam, 0); }, all); }
     finally {
       hidden.forEach(o => { o.visible = false; });
       culled.forEach(o => { o.frustumCulled = true; });
@@ -378,7 +378,7 @@
     if (!on) { R.compile(SG.gfx.scene, SG.cam); return; }
     const check = R.debug.checkShaderErrors;
     R.debug.checkShaderErrors = false; R.collect = true;
-    try { drawAll(); } finally { R.collect = false; R.debug.checkShaderErrors = check; }
+    try { drawAll(true); } finally { R.collect = false; R.debug.checkShaderErrors = check; }
     const ext = gl.getExtension('KHR_parallel_shader_compile'), all = R.info.programs.map(p => p.program), t0 = performance.now();
     let todo = all;
     while (todo.length) {
@@ -427,6 +427,7 @@
         if (progress) progress(1 - 0.6 * Math.pow(0.8, i + 1));       // 總數事先不知道：越來越接近 1
       }
     } finally { gate = null; }
+    SG.warp.warm(null, true);                                 // 沒選中的轉場畫一次就好，不用跟著分批重畫
     if (progress) progress(1);
     // 貼圖已經在顯示卡裡，記憶體裡解開的原圖不用再留著
     tex.forEach(t => {

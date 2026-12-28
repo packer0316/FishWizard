@@ -2,8 +2,10 @@
  *   出獎模式   開關。開 = 每一發光彈打到誰就擊殺誰（game.js 的 G.forceWin），用來看擊殺與特殊表演。
  *              開著的時候「開發」鈕會亮橘光；積分照常算。開遊戲時預設開（config.js 的 CFG.forceWin）
  *   召喚怪物   下拉選單挑種類（會記得上次選的），按「召喚」立刻在場中央放一隻（G.summon），可以連按
- *   切換場景   古堡／廣場／祭壇／宴廳／墓園，按了就開黑洞轉場切過去（worlds.js 的 SG.worlds.go、warp.js）；亮的是目前的場景。
+ *   切換場景   古堡／廣場／祭壇／宴廳／墓園，按了就開始轉場、切過去（worlds.js 的 SG.worlds.go、warp.js）；亮的是目前的場景。
  *              表演進行中先記著（那顆會閃，標題右邊寫「演完切換」），演完才切；再按目前的場景 = 取消。切過去之後自動輪替重新計時
+ *   轉場效果   換場時要演哪一種：黑洞（warp.js）或裂縫（rift.js），亮的是目前選的。只是選擇，按上面的場景就看得到；自動輪替也用同一種。
+ *              正在播的那一次照原來的播完。選擇存在 localStorage，只有開著開發工具時才會套用；預設看 config.js 的 CFG.warp
  *   畫面亮度   可收合。拉桿即時調整後製（曝光、中間調、泛光、暗角）與場景燈光（月光、天光、暖補光、火盆燈、霧、角色光）。
  *              調過的那一列變金色；雙擊名稱回到預設值，「全部重設」全部回去。調過的值存在 localStorage（重新整理還在）。
  *              「複製數值」把整組數值複製成一行文字，貼給開發者寫回各自的預設值（gfx.js、env.js、config.js）。頭像卡片不受影響
@@ -14,7 +16,7 @@
   var SG = window.SG;
   var DP = SG.devPanel = { isOpen: false };
   var KEY = 'starlight.dev.v1';
-  var btn, root, chk, state, sel, selRow, selImg, selName, selOdds, list, opts = {}, pick = '', listOpen = false, scenes = {}, sceneState;
+  var btn, root, chk, state, sel, selRow, selImg, selName, selOdds, list, opts = {}, pick = '', listOpen = false, scenes = {}, sceneState, effects = {};
   function el(tag, cls, parent, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -55,6 +57,11 @@
       b.classList.toggle('on', on); b.classList.toggle('wait', SG.worlds.pending === s[0]);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    EFFECTS.forEach(function (s) {
+      var on = SG.warp.style === s[0], b = effects[s[0]];
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     sceneState.textContent = SG.worlds.pending && SG.worlds.isLocked() ? '演完切換' : '';
     list.classList.toggle('show', listOpen);
     if (listOpen) list.style.top = (selRow.offsetTop + selRow.offsetHeight + 3) + 'px';   // 貼著下拉選單往下展開（下面還有畫面亮度那一段）
@@ -85,6 +92,15 @@
   /* ---------- 切換場景 ---------- */
   var SCENES = [['castle', '古堡'], ['square', '廣場'], ['shrine', '祭壇'], ['hall', '宴廳'], ['veilmoor', '墓園']];
   function goScene(key) { SG.sfx.play('ui.click'); SG.worlds.go(key); }
+
+  /* ---------- 轉場效果 ---------- */
+  var FKEY = 'starlight.warp.v1', EFFECTS = [['hole', '黑洞'], ['rift', '裂縫']];
+  function pickWarp(key) {
+    SG.sfx.play('ui.click');
+    SG.warp.use(key);
+    try { localStorage.setItem(FKEY, key); } catch (e) { /* 存不了：下次回到預設的那一種 */ }
+    refresh();
+  }
 
   /* ---------- 畫面亮度 ----------
    * 每一項：get / set 直接讀寫遊戲裡的值，預設值 = 面板建立時讀到的值（也就是程式裡寫的預設）。localStorage 只存調過的項目 */
@@ -229,6 +245,15 @@
       b.addEventListener('click', function () { goScene(s[0]); });
     });
     SG.worlds.onChange = refresh;
+    var r4 = el('div', 'dv-row dv-scene dv-fx', root), saved = null;
+    el('span', 'dv-label', r4, '轉場效果');
+    EFFECTS.forEach(function (s) {
+      var b = effects[s[0]] = button('dv-go', r4);
+      el('span', '', b, s[1]);
+      b.addEventListener('click', function () { pickWarp(s[0]); });
+    });
+    try { saved = localStorage.getItem(FKEY); } catch (e) { saved = null; }
+    if (saved && !SG.qs.get('warp')) SG.warp.use(saved);        // 網址有指定的話，以網址為準
     // 4. 畫面亮度
     lightUI(root);
 
