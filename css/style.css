@@ -311,13 +311,13 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 }
 #devPanel.show { display: block; }
 #devPanel .dv-row { display: flex; align-items: center; gap: 6px; }
-#devPanel .dv-toggle { height: 40px; cursor: pointer; }
+#devPanel .dv-toggle { height: 34px; cursor: pointer; }
 #devPanel .dv-label { flex: 1; font-size: 16px; font-weight: 700; color: #ffe6cc; letter-spacing: 1px; white-space: nowrap; text-shadow: 0 1px 0 #2a0f0e; }
 #devPanel .dv-head { margin: 6px 0 5px; padding-top: 8px; border-top: 1px solid rgba(255, 214, 176, 0.16); }
 #devPanel .dv-state { flex: none; font-size: 15px; font-weight: 800; color: #b89a80; text-shadow: 0 1px 0 #2a0f0e; }
 #devPanel .dv-state.on { color: #ffc53a; }
 /* 沒勾的框是全黑的，在深色底板上看不出來：沿著輪廓描一圈淡邊 */
-#devPanel .dv-chk { width: 36px; height: 40px; flex: none; background-image: url(../assets/ui/ap_check_off.png); background-size: 100% 100%; filter: drop-shadow(0 0 1.5px rgba(255, 214, 176, 0.8)); }
+#devPanel .dv-chk { width: 31px; height: 34px; flex: none; background-image: url(../assets/ui/ap_check_off.png); background-size: 100% 100%; filter: drop-shadow(0 0 1.5px rgba(255, 214, 176, 0.8)); }
 #devPanel .dv-chk.on { background-image: url(../assets/ui/ap_check_on.png); filter: none; }
 /* 下拉選單：目前選的那一種（頭像、名字、倍率）＋箭頭 */
 #devPanel .dv-sel, #devPanel .dv-opt { display: flex; align-items: center; gap: 7px; text-align: left; }
@@ -351,7 +351,7 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #devPanel .dv-light { display: none; }
 #devPanel .dv-light.show { display: block; }
 #devPanel .dv-sub { margin: 4px 0 1px; font-size: 12px; font-weight: 700; letter-spacing: 2px; color: #b89a80; text-shadow: 0 1px 0 #2a0f0e; }
-#devPanel .dv-sl { display: flex; align-items: center; gap: 7px; height: 25px; }
+#devPanel .dv-sl { display: flex; align-items: center; gap: 7px; height: 24px; }
 #devPanel .dv-sl span { width: 62px; flex: none; font-size: 14px; font-weight: 700; color: #ffe6cc; white-space: nowrap; text-shadow: 0 1px 0 #2a0f0e; user-select: none; }
 #devPanel .dv-sl b { width: 44px; text-align: right; color: #e8d2b8; }
 #devPanel .dv-sl.mod span, #devPanel .dv-sl.mod b { color: #ffc53a; }

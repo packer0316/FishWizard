@@ -15,6 +15,7 @@
  *   開發面板（devpanel.js）：
  *     出獎模式 G.forceWin —— 每一發都開到擊殺（擊殺機率當成 100%），用來看擊殺與特殊表演；積分照常算。
  *                    開遊戲時的預設值是 config.js 的 CFG.forceWin（網址 ?win=0 / ?win=1 蓋過它）。
+ *     禁生怪物 G.setNoSpawn(on) —— 不再自動出怪、場上清空，只剩場景（量場景本身的繪製次數用）；召喚照樣可以放。
  *     召喚 G.summon(key) —— 立刻在場中央放一隻。
  *   音效（sfx.js）：施法、命中、擊殺、噴金幣都在這裡呼叫 SG.sfx；怪物平常的動作與腳步由 sfx.js 每幀觀察。 */
 (function () {
@@ -34,6 +35,7 @@
     shake: 0, shakeX: 0, shakeY: 0,
     showcase: null, nextId: 0, fieldK: 1, hold: false, noFire: false, only: null,
     forceWin: false,                                            // 開發面板的「出獎模式」（G.init 依 CFG.forceWin 設定）
+    noSpawn: false, sweep: false,                               // 開發面板的「禁生怪物」；sweep = 表演還沒演完，等著清場
     count: TYPES.map(function () { return 0; }),
     cd: TYPES.map(function (t) { return t.cd0 || 0; }),
     monsters: [], bolts: [],
@@ -594,6 +596,21 @@
   G.dropLock = function () { if (G.canFire()) return; setLock(null); G.lockShoot = false; };
   /* 出獎模式開關（開發面板） */
   G.setForceWin = function (on) { G.forceWin = !!on; };
+  /* 禁生怪物開關（開發面板）。開：停止自動出怪，場上的也清掉。表演手上拿著怪物、不能抽掉，所以演完才清。
+   * 關：馬上補回一批，不用等牠們從場外走進來 */
+  G.setNoSpawn = function (on) {
+    on = !!on;
+    if (on === G.noSpawn) return;
+    var empty = G.noSpawn && !G.sweep;                       // 還沒清就關掉的，怪物都還在，不用補
+    G.noSpawn = G.sweep = on;
+    if (on) sweep(); else if (empty && !staging()) populate();
+  };
+  function staging() { return !!(SG.shows && SG.shows.list.length); }
+  function sweep() {
+    if (staging()) return;
+    G.sweep = false;
+    G.monsters.forEach(function (m) { release(m); });
+  }
   /* 召喚（開發面板）：立刻放一隻在場中央附近，不用等牠從場外走進來。場上滿了、那一種還沒準備好就回傳 null */
   G.summon = function (key) {
     var def = SG.TYPE_BY_KEY[key], C = def && SG.CREATURES[key];
@@ -644,18 +661,22 @@
     }
   }
 
+  /* 場上先放一批，不要空蕩蕩的：開場，還有關掉「禁生怪物」的時候 */
+  function populate() {
+    TYPES.forEach(function (t) {
+      if (t.tier >= 2 && !G.only) return;
+      var w = want(t) - G.count[t.id], n = t.group ? Math.ceil(w / ((t.group[0] + t.group[1]) / 2)) : w;
+      for (var i = 0; i < n; i++) spawnType(t, true);
+    });
+  }
+
   G.init = function (showcase) {
     G.only = SG.qs.get('only');
     TYPES.forEach(function (t) { if (SG.CREATURES[t.key] && SG.CREATURES[t.key].ready) G.prewarm(t.key, Math.min(t.target + 2, 8)); });
     if (showcase) { G.showcase = showcase; initShowcase(showcase); return; }
     var win = SG.qs.get('win');
     G.setForceWin(win !== null ? win !== '0' : CFG.forceWin);
-    // 開場：場上先放一些怪物，不要空蕩蕩的
-    TYPES.forEach(function (t) {
-      if (t.tier >= 2 && !G.only) return;
-      var w = want(t), n = t.group ? Math.ceil(w / ((t.group[0] + t.group[1]) / 2)) : w;
-      for (var i = 0; i < n; i++) spawnType(t, true);
-    });
+    populate();
     var demo = SG.qs.get('demo');
     if (demo) G.demo = { key: demo, t: 1.5 };
   };
@@ -683,7 +704,8 @@
     G.time += dt;
     var i;
     // 出怪
-    if (!G.showcase && !G.hold) {
+    if (G.sweep) sweep();
+    if (!G.showcase && !G.hold && !G.noSpawn) {
       for (i = 0; i < TYPES.length; i++) G.cd[i] -= dt;
       G.spawnT = (G.spawnT || 0) - dt;
       if (G.spawnT <= 0) {

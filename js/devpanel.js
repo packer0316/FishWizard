@@ -1,12 +1,14 @@
 /* 開發人員面板：右上角的「開發」鈕，按一下展開、再按一下（或 Esc）收起來。面板開著照樣可以施法。
  *   出獎模式   開關。開 = 每一發光彈打到誰就擊殺誰（game.js 的 G.forceWin），用來看擊殺與特殊表演。
  *              開著的時候「開發」鈕會亮橘光；積分照常算。開遊戲時預設開（config.js 的 CFG.forceWin）
+ *   禁生怪物   開關。開 = 不再自動出怪、場上清空（game.js 的 G.setNoSpawn），右上角資訊列的 draws 就只剩場景、主角與後製。
+ *              表演中先記著，演完才清；關掉馬上補回一批。召喚照樣可以放，用來量單獨一隻要多少。不會記住，重新整理就恢復出怪
  *   召喚怪物   下拉選單挑種類（會記得上次選的），按「召喚」立刻在場中央放一隻（G.summon），可以連按
  *   切換場景   古堡／廣場／祭壇／宴廳／墓園，按了就開始轉場、切過去（worlds.js 的 SG.worlds.go、warp.js）；亮的是目前的場景。
  *              表演進行中先記著（那顆會閃，標題右邊寫「演完切換」），演完才切；再按目前的場景 = 取消。切過去之後自動輪替重新計時
  *   轉場效果   換場時要演哪一種：黑洞（warp.js）或裂縫（rift.js），亮的是目前選的。只是選擇，按上面的場景就看得到；自動輪替也用同一種。
  *              正在播的那一次照原來的播完。選擇存在 localStorage，只有開著開發工具時才會套用；預設看 config.js 的 CFG.warp
- *   畫面亮度   可收合。拉桿即時調整後製（曝光、中間調、泛光、暗角）與場景燈光（月光、天光、暖補光、火盆燈、霧、角色光）。
+ *   畫面亮度   可收合，每次開遊戲都是收起來的。拉桿即時調整後製（曝光、中間調、泛光、暗角）與場景燈光（月光、天光、暖補光、火盆燈、霧、角色光）。
  *              調過的那一列變金色；雙擊名稱回到預設值，「全部重設」全部回去。調過的值存在 localStorage（重新整理還在）。
  *              「複製數值」把整組數值複製成一行文字，貼給開發者寫回各自的預設值（gfx.js、env.js、config.js）。頭像卡片不受影響
  * 顯示與否：config.js 的 CFG.devTools；網址 ?dev=1 / ?dev=0 可以蓋過它。
@@ -16,7 +18,7 @@
   var SG = window.SG;
   var DP = SG.devPanel = { isOpen: false };
   var KEY = 'starlight.dev.v1';
-  var btn, root, chk, state, sel, selRow, selImg, selName, selOdds, list, opts = {}, pick = '', listOpen = false, scenes = {}, sceneState, effects = {};
+  var btn, root, swWin, swSpawn, sel, selRow, selImg, selName, selOdds, list, opts = {}, pick = '', listOpen = false, scenes = {}, sceneState, effects = {};
   function el(tag, cls, parent, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -36,11 +38,23 @@
     if (u && img.getAttribute('src') !== u) img.src = u;
   }
 
+  /* 一列開關（整列都可以點）：名稱、開／關、勾選框 */
+  function toggleRow(name, fn) {
+    var r = el('div', 'dv-row dv-toggle', root);
+    el('span', 'dv-label', r, name);
+    var state = el('span', 'dv-state', r), chk = button('dv-chk', r, name);
+    chk.setAttribute('role', 'switch');
+    r.addEventListener('click', fn);
+    return function (on) {
+      chk.classList.toggle('on', on);
+      chk.setAttribute('aria-checked', on ? 'true' : 'false');
+      state.textContent = on ? '開' : '關'; state.classList.toggle('on', on);
+    };
+  }
+
   function refresh() {
     var g = SG.game, def = SG.TYPE_BY_KEY[pick];
-    chk.classList.toggle('on', g.forceWin);
-    chk.setAttribute('aria-checked', g.forceWin ? 'true' : 'false');
-    state.textContent = g.forceWin ? '開' : '關'; state.classList.toggle('on', g.forceWin);
+    swWin(g.forceWin); swSpawn(g.noSpawn);
     btn.classList.toggle('on', DP.isOpen);
     btn.classList.toggle('win', g.forceWin);          // 出獎模式開著：面板收起來也看得出來
     btn.setAttribute('aria-expanded', DP.isOpen ? 'true' : 'false');
@@ -77,6 +91,13 @@
     SG.hud.toast(g.forceWin ? '出獎模式 開' : '出獎模式 關');
     refresh();
   }
+  function toggleSpawn() {
+    var g = SG.game;
+    g.setNoSpawn(!g.noSpawn);
+    SG.sfx.play(g.noSpawn ? 'ui.on' : 'ui.off');
+    SG.hud.toast(!g.noSpawn ? '禁生怪物 關' : g.sweep ? '禁生怪物 開，演完就清場' : '禁生怪物 開');
+    refresh();
+  }
   function choose(key) {
     pick = key;
     SG.sfx.play('ui.click');
@@ -104,7 +125,7 @@
 
   /* ---------- 畫面亮度 ----------
    * 每一項：get / set 直接讀寫遊戲裡的值，預設值 = 面板建立時讀到的值（也就是程式裡寫的預設）。localStorage 只存調過的項目 */
-  var LKEY = 'starlight.light.v2', LOPEN = 'starlight.light.open';
+  var LKEY = 'starlight.light.v2';
   var lhead, lsec, lightOpen = false, torchK = 1;
   function comp() { return SG.gfx.mComp.uniforms; }
   function fog() { return SG.gfx.scene.fog; }
@@ -145,7 +166,6 @@
     lsec.classList.toggle('show', lightOpen);
     lhead.classList.toggle('open', lightOpen);
     lhead.setAttribute('aria-expanded', lightOpen ? 'true' : 'false');
-    try { localStorage.setItem(LOPEN, lightOpen ? '1' : '0'); } catch (e) { /* 同上 */ }
   }
   function copyVals() {
     var t = '畫面亮度：' + LP.filter(function (p) { return p.k; }).map(function (p) { return p.name + ' ' + fmt(p, p.v) + (p.mod ? '＊' : ''); }).join('、');
@@ -189,9 +209,7 @@
       lsave(); SG.sfx.play('ui.click'); SG.hud.toast('畫面亮度已重設');
     });
     b2.addEventListener('click', copyVals);
-    var o = null;
-    try { o = localStorage.getItem(LOPEN); } catch (e) { o = null; }
-    setLight(o !== '0');
+    setLight(false);
   }
 
   DP.init = function (host) {
@@ -207,13 +225,9 @@
 
     root = el('div', '', host);
     root.id = 'devPanel';
-    // 1. 出獎模式（整列都可以點）
-    var r1 = el('div', 'dv-row dv-toggle', root);
-    el('span', 'dv-label', r1, '出獎模式');
-    state = el('span', 'dv-state', r1);
-    chk = button('dv-chk', r1, '出獎模式');
-    chk.setAttribute('role', 'switch');
-    r1.addEventListener('click', toggleWin);
+    // 1. 出獎模式、禁生怪物
+    swWin = toggleRow('出獎模式', toggleWin);
+    swSpawn = toggleRow('禁生怪物', toggleSpawn);
     // 2. 召喚怪物：下拉選單 + 召喚
     el('div', 'dv-label dv-head', root, '召喚怪物');
     var r2 = selRow = el('div', 'dv-row', root);
