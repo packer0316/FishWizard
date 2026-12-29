@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const SG = window.SG, T = THREE, keys = ['castle', 'square', 'shrine', 'hall', 'veilmoor', 'library'];
+  const HOME = 'library';                                  // 沒有用 ?world= 指定時，從這個場景開場
   const cycle = SG.qs.has('cycle') ? Number(SG.qs.get('cycle')) : 180;
   const period = cycle === 0 ? Infinity : (Number.isFinite(cycle) && cycle >= 6 ? cycle : 180);
   const worlds = SG.worlds = {current: 'castle', pending: null, elapsed: 0, period: period};
@@ -329,7 +330,8 @@
       fog:s.fog.color.clone(),density:s.fog.density};
     daylight=makeSkyLight(renderer);
     roots=[court,makeWorld('square',stone),makeWorld('shrine',stone),SG.hall.build(scene),SG.veilmoor.build(scene),SG.library.build(scene)];
-    select(Math.max(0,keys.indexOf(SG.qs.get('world'))));
+    const from=SG.qs.get('world');
+    select(keys.indexOf(keys.includes(from)?from:HOME));
   };
   /* 開發面板：直接切到指定的場景（一樣有轉場，之後的輪替重新計時）。演出中先記著，等鏡頭交還才切；
    * 選目前的場景 = 取消還沒換過去的切換（轉場倒著收回去）。worlds.pending = 等著要去的場景，沒有就是 null */
