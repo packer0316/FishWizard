@@ -33,7 +33,7 @@
     cockatrice: { yaw: .64, pitch: .08, zoom: 2.78, ox: -.76, oy: .49, ph: .7, t: .5, exp: 1.04 },
     werewolf: { yaw: 0.33, pitch: 0.055, zoom: 2.44, ox: -0.131, oy: 0.61, ph: 0.7, t: 0.5, exp: 1.14 },   // 保留雙耳，縮成鎖定圖示時也看得見雙眼和獠牙
     miser: { yaw: 0.33, pitch: 0.05, zoom: 2.35, ox: -0.32, oy: 0.19, ph: 0.7, t: 0.5 },  // V6 臉部置中，兩側保留手銬與杖頭
-    hydra: { yaw: 0.40, pitch: 0.06, zoom: 1.12, ox: -0.05, oy: 0.03, ph: 0.7, t: 0.5 }
+    hydra: { yaw: 0.40, pitch: 0.06, zoom: 1.34, ox: -0.08, oy: 0.1, ph: 0.7, t: 0.5 }
   };
   P.VIEW = VIEW;
 

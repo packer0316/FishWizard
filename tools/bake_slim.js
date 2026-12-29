@@ -47,14 +47,12 @@ function plates(board, keep) {
  *      翅膀攤平的時候幾乎是平的，用 1 的做法會被減到只剩幾面，一收起來就破；小牙齒則會整顆不見
  * 3. 道具（寶箱的木箱、骰子、命輪、拉霸石機）：有寫 crease 或 parts 的就是，欄位說明在下面的 hard()。處刑台是方塊組成的，直接在 js/scaffold.js 裡少切幾面 */
 const RECIPE = {
-  'hydra.body': { faces: 4500, weight: { normal: 0.01, color: 0.6, ao: 0.01 }, pure: 0.24,
-    split: v => ({ g: v.det2 > (v.z > -2.2 ? 0.85 : 0.5) ? 1 : 0, far: [v.det2, 1 - v.det2] }) },                       // 鱗片、骨板
-  'hydra.feet': { faces: 800, weight: { normal: 0.02, color: 0.05, ao: 0.02 } },
-  'hydra.head': { faces: 510, times: 9, weight: { normal: 0.03, color: 0.03, ao: 0.02 }, pure: 0.12, pose: { bone: 1, at: [0, -0.085, 0.07], angle: 0.45 },
-    split: v => ({                                                                                                          // 鱗片、牙齒、眼睛、口腔
-      g: v.y > 0 && v.emis > 0.5 ? 2 : v.y <= 0 && v.emis > 0.13 ? 3 : v.det2 > 0.5 && v.amt < 0.55 ? 1 : 0,
-      far: [v.emis * 2 + (v.det2 > 0.3 && v.amt < 0.7 ? 1 - v.amt : 0), Math.abs(v.rough - 0.3) * 2 + v.emis + Math.abs(v.amt - 0.25), Math.abs(2.2 - v.emis), Math.abs(0.42 - v.emis) * 0.6]
-    }) },
+  'hydra.body': { faces: 3310, weight: { normal: 0.03, color: 0, ao: 0.02 } },                                              // 顏色、腹甲、嘴巴都由著色器逐點算，減面只要顧形狀
+  'hydra.feet': { faces: 690, weight: { normal: 0.02, color: 0.05, ao: 0.02 } },
+  'hydra.skull': { faces: 200, times: 9, weight: { normal: 0.03, color: 0, ao: 0.02 } },                                    // 身上的九顆頭：上半、下顎各自減面
+  'hydra.jaw': { faces: 100, times: 9, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'hydra.skullNear': { faces: 1100, weight: { normal: 0.03, color: 0, ao: 0.02 } },                                         // 斬落後拉近看的那一顆
+  'hydra.jawNear': { faces: 500, weight: { normal: 0.03, color: 0, ao: 0.02 } },
 
   'giant.body': { faces: 3300, weight: { normal: 0.01, color: 1, ao: 0.01 } },
   'giant.head': { faces: 3100, weight: { normal: 0.01, color: 0.35, ao: 0.01 }, keep: v => v.rough < 0.56 },               // 眼睛、嘴唇、牙齒
@@ -63,7 +61,7 @@ const RECIPE = {
   'giant.nails': { grid: [{ nu: 16, nv: 10, u: [0, 2, 4, 6, 8, 12, 16], v: [0, 3, 6, 9, 10] }] },
   'giant.club': { faces: 800, weight: { normal: 0.02, color: 0.3, ao: 0.02 } },
 
-  'dragon.body': { faces: 3200, weight: { normal: 0.01, color: 0.6, ao: 0.01, emis: 0.6 } },                               // 自發光 = 喉部與胸前的餘燼
+  'dragon.body': { faces: 3200, weight: { normal: 0.02, color: 0.25, ao: 0.02 } },                                           // 腹甲由著色器逐點算，減面主要顧形狀
   'dragon.head': { faces: 2500, weight: { normal: 0.02, color: 0.35, ao: 0.02, emis: 0.3 }, pose: { bone: 12, at: [0, 4.739, 3.648], angle: 0.45 }, keep: v => v.emis > 0.5 },
   'dragon.fine': { faces: 950, weight: { normal: 0.02, color: 0.2, ao: 0.02 } },
   'dragon.spikes': { grid: [

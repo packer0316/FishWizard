@@ -8,7 +8,8 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 660925], ['assets/pack_tex.js', 1711558], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 617984], ['assets/pack_sculpt.js', 6709728], ['assets/pack_slim.js', 1031962]];
+  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 660925], ['assets/pack_tex.js', 1711558], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 4216373], ['assets/pack_portraits.js', 625668], ['assets/pack_sculpt.js', 6494427], ['assets/pack_slim.js', 1024175]];
+  FILES.push(['assets/pack_library.js', 139373]);
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;

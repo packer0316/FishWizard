@@ -1,4 +1,4 @@
-/* 皇家魔法圖書館。所有可見的室內結構、動態書籍及窗外景片皆在 RoyalLibrary_v1.glb。
+/* 皇家魔法圖書館。室內結構、書本及窗外景片皆在 RoyalLibrary_v1.glb，三張薄頁共用 pack_library.js 的手稿圖集。
  * 只用原有的五盞燈。
  * 地板是緞面拋光的淺色大理石。光影與光澤在載入時烘成一張小貼圖（library.bake，由 main.js 呼叫一次），之後每幀只查一次圖：
  *   光澤 = 從地板下方的鏡像鏡頭畫一次房間，暈開、上下拉長，再投影回地面。只看得到柔和的光，看不出倒影的形狀（清楚的鏡面倒影使用者不喜歡）。
@@ -11,7 +11,7 @@
   const T=THREE,S=window.SG,library=S.library={},time={value:0};
   const lamps=[[-17,8.68,-15.3,41],[17,8.68,-15.3,41],[-9.2,8,-25.2,26],[9.2,8,-25.2,24],[0,7.32,-24.3,9]];
   const tex={}, floorLight={uBaked:{value:null}};
-  let tome,terrace,pave,vista,skylight,ambience;
+  let tome,terrace,pave,vista,skylight,ambience,flutter;
   const sunlight=`
     // 後窗是一片面光源：朝著窗、離得近的面才亮，沒有硬邊也沒有窗櫺條紋。
     float windowLight(vec3 p,vec3 n){
@@ -435,6 +435,155 @@
     };
     m.emissive.setRGB(.008,.004,.002);
   }
+  // 薄頁投在原書上的柔影。只遮蔽朝上的紙面，保留書口、皮革與金屬的光澤。
+  function leafShade(m){
+    m.customProgramCacheKey=()=>'library-page-shade';
+    m.onBeforeCompile=s=>{
+      s.uniforms.uTime=time;
+      s.vertexShader='varying float underLeaf,pageEnd;uniform float uTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec3 up=vec3(0.,.790,.613);
+        float z=dot(position,vec3(0.,-.613,.790));
+        pageEnd=smoothstep(1.62,1.97,z)*(1.-smoothstep(3.17,3.51,abs(position.x)));
+        float lift=sin(1.66*uTime+.42*z+sign(position.x));
+        float under=(1.-smoothstep(2.48,3.36+.14*lift,abs(position.x)))
+                   *(1.-smoothstep(1.6,2.14,abs(z+.14)));
+        underLeaf=under*smoothstep(.20,.74,dot(normal,up))*(.63+.08*lift);
+      `);
+      s.fragmentShader='varying float underLeaf,pageEnd;\n'+s.fragmentShader.replace('#include <output_fragment>',`
+        // 原圖印在書口的白邊調回紙層的蜜色，深色書皮與包角保持原色。
+        float rim=pageEnd*smoothstep(.09,.36,diffuseColor.b);
+        outgoingLight*=(1.-underLeaf)*(1.-rim*vec3(.29,.48,.68));
+        #include <output_fragment>
+      `);
+    };
+  }
+  // 兩側薄頁隨風捲起，第三張順著裝訂線翻過去。逐段積分切線，彎曲時維持紙張弧長。
+  function loosePages(){
+    const tilt=.66, cols=16, rows=8, stride=cols+1, count=3*stride*(rows+1);
+    const geo=new T.BufferGeometry(),uv=[],indices=[],layers=[];
+    const position=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
+    // Grimoire 局部座標繞 X 轉回 -.66 後的紙疊輪廓。沿天頭到下沿取九排，
+    // 書溝附近加密。前後緣沿原紙疊延伸，弧長從各排實際截面求得。
+    const span=[0,.09,.21,.36,.55,.76,.99,1.23,1.47,1.71,1.95,2.19,2.43,2.67,2.90,3.10,3.39];
+    const front=[2.12,2.12,2.12,2.12,2.12,2.12,2.14,2.11,2.105,2.11,2.12,2.13,2.13,2.13,2.13,2.13,2.12];
+    const rear=[-2.30,-2.3,-2.3,-2.3,-2.31,-2.32,-2.34,-2.35,-2.36,-2.37,-2.4,-2.42,-2.43,-2.45,-2.46,-2.46,-2.43];
+    const profiles=[
+      [-29,-13, 1,15,27,36,40,42,43,43,42,43,47,54,65,81,92],
+      [-26, -9, 3,17,30,38,43,45,44,43,42,42,47,52,61,74,84],
+      [-24, -7, 5,19,31,38,43,44,44,42,41,41,44,50,58,65,75],
+      [-22, -5, 8,21,32,39,42,44,44,42,40,40,42,48,55,63,73],
+      [-18, -3,10,22,33,40,43,45,44,42,40,40,42,48,55,62,71],
+      [-17, -2,12,24,35,41,44,46,44,42,40,40,43,48,55,63,74],
+      [-17,  0,13,26,37,44,47,49,47,44,42,42,43,49,56,68,78],
+      [-14,  5,18,32,43,51,56,56,54,52,50,50,51,54,61,75,83],
+      [-13,  7,20,35,47,59,66,62,61,59,61,62,64,67,74,86,88]
+    ].map((h,i)=>{
+      const angle=[],len=[],depth=[];
+      for(let j=0;j<=cols;j++){
+        depth.push(rear[j]+(front[j]-rear[j])*i/rows);
+        if(j===cols)break;
+        const dx=span[j+1]-span[j],dy=(h[j+1]-h[j])*.01;
+        angle.push(Math.atan2(dy,dx));len.push(Math.hypot(dx,dy));
+      }
+      return {angle,len,depth,root:h[0]*.01};
+    });
+    for(let k=0;k<3;k++)for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
+      const n=layers.length;
+      uv.push(span[j]/span[cols],1-i/rows);layers.push(k-1);
+      if(i<rows&&j<cols)indices.push(n,n+stride,n+1,n+1,n+stride,n+stride+1);
+    }
+    geo.setIndex(indices);
+    geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    geo.setAttribute('layer',new T.Float32BufferAttribute(layers,1));
+    geo.setAttribute('position',position);
+    geo.setAttribute('normal',new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage));
+    geo.boundingSphere=new T.Sphere(new T.Vector3(0,1,0),4.6);
+    const turn={value:0},ink=S.assets.tex.tex_manuscript_col;
+    ink.wrapS=ink.wrapT=T.ClampToEdgeWrapping;
+    const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{ink:{value:ink},wear:{value:S.assets.tex.noise},turn},
+      vertexShader:`
+        attribute float layer;
+        varying vec2 st;varying float side;varying vec3 N;
+        void main(){
+          st=uv;side=layer;N=normal;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`
+        uniform sampler2D ink,wear;uniform float turn;
+        varying vec2 st;varying float side;varying vec3 N;
+        // 紙邊的撕裂依附在紙面座標，正反面缺口重合。
+        float nick(float p,float width,float depth){
+          return max(0.,1.-abs(p)/width)*depth;
+        }
+        void main(){
+          float face=gl_FrontFacing?1.:-1.;
+          vec3 n=face*normalize(N);
+          // 右頁翻過去後，星盤的背面是飛蛾，底下露出草藥圖。左側沿裝訂線反向展開。
+          float row=side<-.5 || (side<.5 && face>0.) ? .5 : 0.;
+          vec2 stamp=vec2(.5+.493*st.x*face,row+.006+.488*st.y);
+          vec3 paper=texture2D(ink,stamp).rgb;
+          vec3 grit=texture2D(wear,st*vec2(.91,1.18)+side*.281).rgb;
+          float x=1.-st.x,y=min(st.y,1.-st.y);
+          float tear=nick(st.y-.29-.115*side-.28*x,.024,.093)
+                    +nick(st.y-.76+.185*side+.39*x,.022,.059);
+          float bite=nick(st.x-.67+.19*side-.55*y,.022,.059)*step(st.y,.5)
+                    +nick(st.x-.86-.05*side+.3*y,.039,.027);
+          float d=min(min(x-tear,y-bite),.71*(x+y)-mix(.052,.025,abs(side)));
+          // 下緣靠書脊的部分保持完整，破邊只在外側明顯。
+          float worn=max(smoothstep(.0,.10,st.y),smoothstep(.46,.96,st.x));
+          d-=worn*(.004+.018*grit.b+.016*(grit.g-.5));
+          float aa=max(.001,fwidth(d));
+          if(d<0.)discard;
+          // 書溝遮蔽、翻頁時下層的柔影與薄紙逆光。
+          float fold=smoothstep(.0,.27,st.x);
+          float cover=max(0.,side*(1.-turn*2.));
+          float shade=1.-.52*cover*(1.-smoothstep(cover-.25,cover+.12,st.x));
+          float border=smoothstep(.0,.043+aa,d);
+          vec3 edge=mix(vec3(1.),vec3(.50,.24,.09),(1.-border)*(.17+.83*worn));
+          paper=mix(paper,vec3(.92,.67,.37),.038+.047*grit.r);
+          paper*=1.-smoothstep(.56,.80,grit.g)*.24;
+          float scatter=.16*max(0.,-n.z)+.14*(1.-abs(n.y));
+          vec3 light=vec3(1.16,.99,.78)*(.52+.48*max(n.y,0.)+scatter);
+          gl_FragColor=vec4(paper*edge*light*shade*(.59+.41*fold),1.);
+        }`});
+    const mesh=new T.Mesh(geo,mat);
+    mesh.name='GrimoireLeaves';mesh.rotation.x=tilt;tome.add(mesh);
+    const {sin,cos,PI}=Math, smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+    return function flutter(t){
+      // 兩次翻頁的速度和間隔不同。翻動由書溝向外傳，兩個頁角略有時間差。
+      const clock=t%12.8,back=clock>6.5,phase=back?(clock-8.4)/2.52:(clock-1.95)/2.12;
+      turn.value=back?1-smooth(phase):smooth(phase);
+      let ix=0;
+      for(let k=-1;k<=1;k++)for(let i=0;i<=rows;i++){
+        const v=i/rows,w=2*v-1,wind=t*1.66+w*.82;
+        const r=.5+.5*sin(wind*1.16),l=.5+.5*sin(wind*.87+2.4);
+        const {angle,len,depth,root}=profiles[i];
+        let x=0,y=root;
+        const tip=.5+.5*sin(wind+1.2*k+1.6*w),corner=w*w*w*w*w*w;
+        for(let j=0;j<=cols;j++){
+          const u=span[j]/span[cols],bend=u*u;
+          const roll=bend*bend*bend*corner*(.055+.21*tip)*(1.-.69*v);
+          const z=depth[j]-w*roll*.25;
+          position.setXYZ(ix++,x,y+roll,z);
+          if(j===cols)break;
+          const a=angle[j],amp=(.03+1.46*bend)*(1.-.77*v*v);
+          const right=a+amp*(.041+.118*r+.038*sin(wind-4.8*u));
+          const left=a+amp*(.04+.125*l+.036*sin(wind+1.8-4.7*u));
+          let tangent=k<0?PI-left:right;
+          if(k===0){
+            const offset=.57*(u-.5)+.046*w+.035*sin(wind-3*u);
+            const wave=smooth(phase-offset);
+            const f=back?1-wave:wave;
+            const curl=.021+amp*(.08+.04*sin(1.32*wind-5*u));
+            tangent=(1-f)*(right+curl)+f*(PI-left-curl);
+          }
+          x+=len[j]*cos(tangent);y+=len[j]*sin(tangent);
+        }
+      }
+      position.needsUpdate=true;geo.computeVertexNormals();
+    };
+  }
   function gleams(root){
     const points=[],uv=[],info=[],idx=[];
     function dot(x,y,z,r,p,seed){
@@ -499,6 +648,7 @@
           tome=o;
           o.material=m.clone();o.material.envMapIntensity=.65;
           o.material.emissiveMap=m.map;o.material.emissive.setRGB(.62,.51,.33);
+          leafShade(o.material);
           break;
         case 'Lectern':m.envMapIntensity=.57;m.emissiveMap=m.map;m.emissive.setRGB(.17,.116,.065);break;
         case 'Balcony':terrace=o;interior(m,o.name);break;
@@ -513,6 +663,7 @@
         case 'Lamps':lantern(m);break;
       }
     });
+    flutter=loosePages();flutter(0);
     gleams(root);root.add(skylight);
     scene.add(root);
     return root;
@@ -534,6 +685,7 @@
     time.value=t;
     tome.position.y=6.99+.14*Math.sin(t*1.4);
     tome.rotation.set(-.295+.029*Math.sin(t*1.04),.056*Math.sin(.78*t),.028*Math.sin(.93*t));
+    flutter(t);
     tome.updateMatrix();tome.updateMatrixWorld(true);
     terrace.visible=!(S.cam.shot.w>.02 && S.cam.position.z<S.CFG.wizard.z+2.6);
     for(const x of [-1.56,1.56]){

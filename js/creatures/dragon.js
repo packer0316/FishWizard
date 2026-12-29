@@ -139,6 +139,29 @@
     Q.cos = (qy * Q.tz - qz * Q.ty) / (Math.sqrt(x * x + qy * qy + qz * qz) + 1e-6);
     return Q;
   }
+  /* 腹甲：把中心線切細，用距離加權平均找每一點的背腹（k：1 = 正腹面）與相位（ph：每 1 一片）。挑最近的一點會在彎曲處突然跳過一段，甲片的線就折來折去 */
+  var FL = [];
+  (function () {
+    var n = CL.length, g = function (i) { return i < 0 ? [2 * CL[0][0] - CL[1][0], 2 * CL[0][1] - CL[1][1], CL[0][2]] : i >= n ? CL[n - 1] : CL[i]; }, i, j, q, ph = 0;
+    for (i = 0; i < n - 1; i++) for (j = 0; j < 8; j++) {
+      var a = g(i - 1), b = g(i), c = g(i + 1), d = g(i + 2), t = j / 8, p = [];
+      for (q = 0; q < 3; q++) p.push(0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t));
+      FL.push(p);
+    }
+    FL.forEach(function (p, i) {
+      var a = FL[Math.max(0, i - 1)], b = FL[Math.min(FL.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (i) ph += Math.hypot(p[0] - a[0], p[1] - a[1]) / Math.max(0.07, 0.36 * p[2]);
+      var g = 1 / (l * Math.max(0.07, 0.36 * p[2])); p.push(ph, (b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[0] - a[0]) * g, (b[1] - a[1]) * g);
+    });
+  })();
+  function ventral(x, y, z, out) {
+    var best = 1e9, i, p, d, w, W = 0, cy = 0, cz = 0, ph = 0, ty = 0, tz = 0, gy = 0, gz = 0;
+    for (i = 0; i < FL.length; i++) { p = FL[i]; d = (y - p[0]) * (y - p[0]) + (z - p[1]) * (z - p[1]); if (d < best) best = d; }
+    for (i = 0; i < FL.length; i++) { p = FL[i]; d = (y - p[0]) * (y - p[0]) + (z - p[1]) * (z - p[1]); w = Math.exp((best - d) / (0.3 * p[2] * p[2])); W += w; cy += w * p[0]; cz += w * p[1]; ph += w * p[3]; ty += w * p[4]; tz += w * p[5]; gy += w * p[6]; gz += w * p[7]; }
+    cy = y - cy / W; cz = z - cz / W; d = Math.hypot(ty, tz);
+    out[0] = (cy * tz - cz * ty) / (d * Math.sqrt(x * x + cy * cy + cz * cz) + 1e-6); out[1] = ph / W; out[2] = gy / W; out[3] = gz / W;                                 // 後兩個：相位沿著中心線往 y、z 增加多快
+    return out;
+  }
   /* 中心線上弧長 s 的位置、切線（往尾巴）與骨頭 */
   function clAt(s) {
     for (var i = 0; i < CL.length - 2 && s > CLS[i + 1]; i++);
@@ -198,12 +221,11 @@
   }
 
   /* ---------- 材質與顏色 ---------- */
-  var cD0 = SG.lin(0x201e1c), cD1 = SG.lin(0x3a342d), cSide = SG.lin(0x4a3c2b), cB0 = SG.lin(0x8e6d3c), cB1 = SG.lin(0x5c4326);
-  var cScar = SG.lin(0x857a6c), cDust = SG.lin(0x4c463d), cChar = SG.lin(0x2e2016), cEmb = [1.0, 0.3, 0.04];
+  var cD0 = SG.lin(0x201e1c), cD1 = SG.lin(0x3a342d), cSide = SG.lin(0x4a3c2b), cB1 = SG.lin(0x5c4326);
+  var cScar = SG.lin(0x857a6c), cDust = SG.lin(0x4c463d);
   function mats(M) {
     return M.mat('scale', { color: cD0, rough: 0.54, det: 1, amt: 0.8, sheen: 0.05 })
       .mat('limb', { color: cD1, rough: 0.58, det: 1, amt: 0.85 })
-      .mat('ember', { color: [1, 0.3, 0.05], rough: 0.55, det: 1, amt: 0.6, emis: 1.3 })
       .mat('horn', { color: SG.lin(0x3a332b), rough: 0.5, det: 2, amt: 0.9 })
       .mat('claw', { color: SG.lin(0x171513), rough: 0.3, det: 2, amt: 0.4 })
       .mat('tooth', { color: SG.lin(0xc4b592), rough: 0.35, det: 2, amt: 0.3 })
@@ -226,40 +248,20 @@
     }
     return k;
   }
-  /* 身體顏色：背部炭黑斑駁 → 側面暗銅褐 → 腹面赭銅橫甲（甲片接縫較暗） */
+  /* 身體顏色：背部炭黑斑駁 → 側面暗銅褐。腹面的橫甲由著色器逐點畫（bellySkin）：減面之後頂點太疏，畫在頂點上會變成一塊一塊的亮斑 */
   function bodyCol(x, y, z, out) {
     clq(x, y, z);
     var n = N3(x * 1.7 + 3, y * 1.7, z * 1.7) * 0.5 + 0.5, n2 = N3(x * 5, y * 5 + 7, z * 5);
-    var c = Q.cos, ven = sm(0.3, 0.72, c), side = sm(-0.5, 0.2, c);
-    var f = Q.ph - Math.floor(Q.ph), seam = 1 - sm(0, 0.13, Math.min(f, 1 - f));
+    var side = sm(-0.5, 0.2, Q.cos);
     mix3(cD0, cD1, SG.clamp(n * 1.5 - 0.3 + n2 * 0.2, 0, 1), out);
     var r = out[0], g = out[1], b = out[2];
-    var sk = side * (1 - ven) * 0.55;
-    r += (cSide[0] - r) * sk; g += (cSide[1] - g) * sk; b += (cSide[2] - b) * sk;
-    var bb = SG.clamp(n * 1.3 - 0.15, 0, 1), sd = 1 - 0.5 * seam;
-    var br = lerp(cB0[0], cB1[0], bb) * sd, bg = lerp(cB0[1], cB1[1], bb) * sd, bl = lerp(cB0[2], cB1[2], bb) * sd;
-    out[0] = r + (br - r) * ven; out[1] = g + (bg - g) * ven; out[2] = b + (bl - b) * ven;
+    var sk = side * 0.55;
+    out[0] = r + (cSide[0] - r) * sk; out[1] = g + (cSide[1] - g) * sk; out[2] = b + (cSide[2] - b) * sk;
     var sc = scarK(x, y, z);
     if (sc > 0) mix3(out, cScar, sc * 0.65, out);
   }
-  /* 位移：大塊的風化起伏＋腹面的橫向甲片（甲片中間隆起、接縫凹下） */
-  var dc = [NaN, NaN, NaN, 0];
-  function bodyDisp(x, y, z) {
-    if (x === dc[0] && y === dc[1] && z === dc[2]) return dc[3];
-    clq(x, y, z);
-    var d = N3(x * 2.1, y * 2.1, z * 2.1) * 0.012 + N3(x * 6.5, y * 6.5, z * 6.5) * 0.004;
-    var ven = sm(0.3, 0.7, Q.cos);
-    if (ven > 0) { var f = Q.ph - Math.floor(Q.ph), e = Math.min(f, 1 - f); d += ven * (0.012 * Math.sqrt(Math.sin(PI * f)) - 0.016 * (1 - sm(0, 0.12, e))); }
-    dc[0] = x; dc[1] = y; dc[2] = z; dc[3] = d;
-    return d;
-  }
-  /* 喉部與胸前：焦黑的甲片，接縫裡透出餘燼的橘紅光 */
-  function emberCol(x, y, z, out) {
-    clq(x, y, z);
-    var f = Q.ph - Math.floor(Q.ph), e = Math.min(f, 1 - f);
-    var crack = (1 - sm(0.0, 0.06, e)) * sm(-0.3, 0.25, N3(x * 4, y * 4, z * 4)) * sm(0.45, 0.8, Q.cos);
-    mix3(cChar, cEmb, crack, out);
-  }
+  /* 位移：大塊的風化起伏 */
+  function bodyDisp(x, y, z) { return N3(x * 2.1, y * 2.1, z * 2.1) * 0.012 + N3(x * 6.5, y * 6.5, z * 6.5) * 0.004; }
   /* 四肢：深色斑駁，腳掌沾灰 */
   function limbCol(x, y, z, out) {
     var n = N3(x * 2.3 + 11, y * 2.3, z * 2.3) * 0.5 + 0.5;
@@ -312,6 +314,21 @@
       if (o.col) { o.col(out.p[0], out.p[1], out.p[2], col); out.color = col; }
     }, { oneSided: true });
   }
+  /* 每個頂點在身上的哪裡，給 bellySkin 用：aS = [背腹 k（四肢、頭、骨刺、翅膀 = -1）, 甲片相位的常數項, 相位往 y、z 增加多快]。
+   * 相位 = 常數項 + 變化率 · 靜止座標：連方向一起存，減面之後三角形很大，甲片的線也不會折 */
+  function tagBelly(g, from, n) {
+    var P0 = g.attributes.position.array, A = g.attributes.aM.array, a = new Float32Array(g.attributes.position.count * 4), o = [0, 0, 0, 0], q = [0, 0, 0, 0], h = 0.03, i, x, y, z, gy, gz, w, d, lm;
+    for (i = 0; i < a.length; i += 4) a[i] = -1;
+    for (i = from; i < from + n; i++) {
+      x = P0[i * 3]; y = P0[i * 3 + 1]; z = P0[i * 3 + 2]; ventral(x, y, z, o);
+      gy = (ventral(x, y + h, z, q)[1] - ventral(x, y - h, z, q)[1]) / (2 * h); gz = (ventral(x, y, z + h, q)[1] - ventral(x, y, z - h, q)[1]) / (2 * h);
+      d = Math.hypot(gy - o[2], gz - o[3]); lm = 0.4 * Math.hypot(o[2], o[3]);                      // 彎曲處的內側離好幾段一樣近，差分會算出亂轉的方向：不可以跟中心線差太多
+      if (d > lm) { lm /= d; gy = o[2] + (gy - o[2]) * lm; gz = o[3] + (gz - o[3]) * lm; }
+      w = c01((0.58 - A[i * 4]) / 0.04);                                                           // 軀幹的粗糙度 0.54、四肢 0.58，交界處是中間值
+      a[i * 4] = o[0] * w - (1 - w); a[i * 4 + 1] = o[1] - gy * y - gz * z; a[i * 4 + 2] = gy; a[i * 4 + 3] = gz;
+    }
+    g.setAttribute('aS', new THREE.BufferAttribute(a, 4));
+  }
   /* 把幾份幾何（屬性格式相同、共用骨架）合併成一份 */
   function merge(geos) {
     var names = ['position', 'normal', 'color', 'aM', 'aD', 'skinIndex', 'skinWeight'], nv = 0, ni = 0;
@@ -336,8 +353,9 @@
     var body = function (o) { o.mat = o.mat || 'scale'; o.color = o.color || bodyCol; o.disp = o.disp || bodyDisp; o.soft = o.soft || SOFT_B; return o; };
 
     // ---- 軀幹：深而窄的胸腔與龍骨突、往上收的細腰、窄臀；肩上是翼肌隆起 ----
-    M.add(P.ellipsoid([0, 2.5, 0.72], [0.68, 0.9, 1.08]), body({ bone: 'ribs' }));
-    M.add(P.ellipsoid([0, 1.9, 1.0], [0.36, 0.42, 0.7], [0.14, 0, 0]), body({ bone: 'ribs', k: 0.3 }));                // 胸骨龍骨突
+    // 胸口的輪廓是一條從喉嚨斜斜下來、到兩隻前腳中間才最低的弧線：胸骨往後收、前端翹起接到頸下的肌肉，脖子底下才不會折一個角、掛一包
+    M.add(P.ellipsoid([0, 2.54, 0.6], [0.67, 0.86, 1.04]), body({ bone: 'ribs' }));
+    M.add(P.ellipsoid([0, 2.02, 0.52], [0.33, 0.5, 0.98], [-0.36, 0, 0]), body({ bone: 'ribs', k: 0.34 }));             // 胸骨龍骨突
     M.add(P.ellipsoid([0, 2.62, -0.42], [0.46, 0.46, 0.84]), body({ bone: 'spine', k: 0.36, soft: 0.26 }));              // 腰
     M.add(P.ellipsoid([0, 2.56, -1.2], [0.54, 0.5, 0.62]), body({ bone: 'hips', k: 0.3 }));                             // 骨盆
     M.add(P.ellipsoid([0, 3.0, -0.3], [0.27, 0.2, 1.4]), body({ bone: 'spine', k: 0.25, soft: 0.26 }));                  // 背肌
@@ -346,18 +364,18 @@
       M.add(P.ellipsoid([s * 0.3, 2.74, -1.15], [0.26, 0.3, 0.42]), body({ bone: 'hips', k: 0.2, soft: 0.18 }));          // 臀肌
     });
     // ---- 脖子：細長的 S 形，一節一骨 ----
-    M.add(P.cone([0, 2.64, 1.08], NK[0], 0.66, NK[0][3]), body({ bone: 'chest', k: 0.3 }));
-    for (i = 0; i < NN; i++) M.add(P.cone(NK[i], NK[i + 1], NK[i][3], NK[i + 1][3]), body({ bone: NK[i][4], k: 0.14, soft: 0.17 }));
+    M.add(P.cone([0, 2.64, 0.9], NK[0], 0.68, NK[0][3]), body({ bone: 'chest', k: 0.36 }));
+    M.add(P.cone([0, 2.56, 1.62], [0, 2.24, 0.96], 0.42, 0.56), body({ bone: 'chest', k: 0.34, soft: 0.26 }));          // 頸下到胸骨的肌肉
+    for (i = 0; i < NN; i++) M.add(P.cone(NK[i], NK[i + 1], NK[i][3], NK[i + 1][3]), body({ bone: NK[i][4], k: i < 2 ? 0.24 : 0.14, soft: i < 2 ? 0.24 : 0.17 }));
     // ---- 尾巴：越往後越細的長鞭，一節一骨 ----
     for (i = 0; i < TP.length - 1; i++) M.add(P.cone(TP[i], TP[i + 1], TP[i][3], TP[i + 1][3]), body({ bone: TP[Math.min(i, NT)][4], k: i ? 0.1 : 0.3, soft: i > 4 ? 0.12 : 0.2 }));
-    // ---- 喉部與胸前的餘燼甲片：比脖子略凸出一點點，所以那一帶的材質是 ember ----
+    // ---- 喉部：比脖子略凸出一點點（橫甲長在這上面） ----
     var THR = [];
     for (i = 0; i <= NN; i++) {
       var a = NK[Math.max(0, i - 1)], b = NK[Math.min(NN, i + 1)], tl = Math.hypot(b[1] - a[1], b[2] - a[2]), ty = (b[1] - a[1]) / tl, tz = (b[2] - a[2]) / tl, rr = NK[i][3];
       THR.push([0, NK[i][1] - tz * rr * 0.5, NK[i][2] + ty * rr * 0.5, rr * 0.54]);
     }
-    for (i = 0; i < NN; i++) M.add(P.cone(THR[i], THR[i + 1], THR[i][3], THR[i + 1][3]), { bone: NK[i][4], mat: 'ember', color: emberCol, k: 0.08, soft: 0.17 });
-    M.add(P.cone(THR[0], [0, 2.02, 1.5], THR[0][3], 0.3), { bone: 'ribs', mat: 'ember', color: emberCol, k: 0.12, soft: 0.2 });
+    for (i = 0; i < NN; i++) M.add(P.cone(THR[i], THR[i + 1], THR[i][3], THR[i + 1][3]), body({ bone: NK[i][4], k: 0.12, soft: 0.17 }));
 
     var lo = { mat: 'limb', color: limbCol, disp: kit.bumpy(4, 0.01, 3), soft: SOFT_L };
     var L = function (o) { return opt(lo, o); };
@@ -366,7 +384,7 @@
     [-1, 1].forEach(function (s) {
       var k = s < 0 ? 'L' : 'R', Xs = function (p) { return [s * p[0], p[1], p[2]]; };
       var S = Xs(LF[0]), E = Xs(LF[1]), W = Xs(LF[2]);
-      M.add(P.ellipsoid([s * 0.34, 2.06, 1.24], [0.34, 0.5, 0.5], [0.25, 0, s * 0.25]), body({ bone: 'ribs', k: 0.22, soft: 0.15 }));        // 胸肌
+      M.add(P.ellipsoid([s * 0.36, 2.22, 1.04], [0.29, 0.5, 0.46], [-0.4, 0, s * 0.2]), body({ bone: 'ribs', k: 0.26, soft: 0.15 }));        // 胸肌
       var at = function (a, b, t, x, y, z) { return add(lerp3(a, b, t), [s * x, y, z]); }, UA = [0.48, 0, 0], FA = [-0.495, 0, 0];
       M.add(P.ellipsoid([s * 0.59, 2.52, 1.05], [0.28, 0.52, 0.43], [0.3, 0, -s * 0.1]), L({ bone: 'sh' + k, k: 0.24, soft: 0.14 }));       // 肩
       M.add(P.cone(S, E, 0.27, 0.165), L({ bone: 'sh' + k, k: 0.14 }));
@@ -665,12 +683,15 @@
       var st = { body: M.stats.tris, head: H.stats.tris, fine: F.stats.tris, spikes: spikes.index.count / 3 };
       mergeSheets(M);
       var wing = M.sheets[0].geometry = slim(M.sheets[0].geometry, 'dragon', 'wing'), sheetTris = wing.index.count / 3;
+      var nBody = geos[0].attributes.position.count;
       M.geometry = merge(geos);
       geos.forEach(function (g) { g.dispose(); });
       st.verts = M.geometry.attributes.position.count; st.tris = M.geometry.index.count / 3; st.sheetTris = sheetTris; st.totalTris = st.tris + sheetTris;
       M.stats = st;
       // 翼膜與身體併成一塊，一次畫完。翼膜（aK = 0）排在前面、身體（aK = 1）在後面：分開畫的時候就是這個順序，兩者剛好一樣深的像素是身體蓋過翼膜
+      var skip = SG.slotmat.on ? M.sheets[0].geometry.attributes.position.count : 0;
       if (SG.slotmat.on) { M.geometry = SG.slotmat.pair(M.sheets[0].geometry, M.geometry); M.sheets = []; }
+      tagBelly(M.geometry, skip, nBody);
       lap('merge');
       def.model = M;
       def.wing = GW;
@@ -706,7 +727,7 @@
     animate: function (inst, m, dt) { animate(inst, m, dt); }
   });
 
-  /* 餘燼的亮度（喉部甲片的接縫、口腔）可以整隻調：材質多一個 uGlow（眼睛不受影響）。這隻龍的主材質因此用自己的著色器程式 */
+  /* 餘燼的亮度（口腔；喉部甲片的接縫只有吸氣、噴火時才亮）可以整隻調：材質多一個 uGlow（眼睛不受影響）。這隻龍的主材質因此用自己的著色器程式 */
   /* 膜被壓扁、打褶時，法線不能照一般蒙皮的算法轉（褶子的兩面會跟平的一樣亮），要用餘因子矩陣 */
   function pleatNormal(sh, pair) {
     sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n' + (pair ? 'if (aK < 0.5) ' : '') +
@@ -810,6 +831,34 @@ float gH = 0.5`);
     mat.onBeforeCompile = function (sh) { base(sh); pleatNormal(sh, pair); wingSkin(sh, pair); };
     mat.customProgramCacheKey = function () { return 'cm|dragonwing'; };
   }
+  /* 腹面的橫甲：一片壓一片，後緣翹起、接縫積垢；從喉嚨一路排到尾巴，邊界乾淨地接到側面的鱗片。吸氣、噴火時（uGlow > 1）喉嚨與胸口的甲縫透出火光 */
+  function bellySkin(sh) {
+    var f = sh.fragmentShader, L = function (h) { return 'vec3(' + SG.lin(h).map(function (x) { return x.toFixed(4); }).join(',') + ')'; }, swap = function (a, b) { if (f.indexOf(a) < 0) throw Error('古龍腹甲：著色器少了 ' + a); f = f.replace(a, function () { return b; }); };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aS;\nvarying vec4 vS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS = aS;');
+    swap('#include <common>', '#include <common>\nvarying vec4 vS;\nfloat gSeam = 0.0;');
+    swap('diffuseColor.rgb *= gTone;', `
+  if (vS.x > 0.02) {
+    float k = vS.x, ven = smoothstep(0.5, 0.58, k), hp = vS.y + dot(vS.zw, vRest.yz) - 0.06 * vRest.x * vRest.x * dot(vS.zw, vS.zw), f0 = fract(hp), e = min(f0, 1.0 - f0), aa = fwidth(hp) * 1.2;
+    diffuseColor.rgb = mix(diffuseColor.rgb, ${L(0x54483a)}, smoothstep(0.05, 0.5, k) * 0.5);                       // 靠近腹面的鱗片漸漸變淺，接得起來
+    if (ven > 0.0) {
+      vec3 nz = texture2D(uNoiseT, vRest.zx * 0.4 + vRest.y * 0.23).rgb;
+      float seam = (1.0 - smoothstep(0.03, 0.075 + aa, e)) * clamp(0.75 / max(aa * 4.0, 0.01) - 0.35, 0.0, 1.0);
+      vec3 bel = mix(${L(0x5d4f3c)}, ${L(0x85765c)}, clamp(nz.r * 1.5 - 0.25, 0.0, 1.0)) * (0.74 + 0.4 * f0);
+      bel = mix(bel, ${L(0x1f1914)}, seam * 0.75);
+      diffuseColor.rgb = mix(diffuseColor.rgb, bel, ven);
+      gTone = mix(gTone, mix(1.0, gTone, 0.22), ven);
+      gH = mix(gH, gH * 0.15 + 0.017 * f0 * f0 * (1.0 - smoothstep(0.88, 1.0, f0)), ven);
+      gRough += 0.06 * ven;
+      gSeam = ven * smoothstep(0.7, 1.5, vRest.z) * (exp(-e * e * 260.0) + 0.22 * exp(-e * 11.0)) * (0.35 + 0.9 * nz.g) * smoothstep(0.55, 0.85, k);
+    }
+  }
+  diffuseColor.rgb *= gTone;`);
+    // 鱗片邊緣的高度是突然跳的，斜率設上限；反光也設上限，擦著光的背脊、肩膀才不會冒出一塊死白的亮斑
+    var on = SG.slotmat.on ? 'vK > 0.5 && ' : '';
+    swap('normal = normalize(abs(det) * normal - gr);', 'if (' + on + 'vM.z < 0.05) gr *= min(1.0, 0.7 * abs(det) / max(length(gr), 1e-9));\n  normal = normalize(abs(det) * normal - gr);');
+    swap('reflectedLight.indirectDiffuse *= gAO;', 'if (' + on + 'vM.z < 0.05 && vM.x > 0.51) { vec3 hs = reflectedLight.directSpecular; reflectedLight.directSpecular = hs / (1.0 + max(hs.r, max(hs.g, hs.b)) * 1.9); }\nreflectedLight.indirectDiffuse *= gAO;');
+    sh.fragmentShader = f;
+  }
   function glowHook(mat) {
     var u = mat.userData && mat.userData.u, base = mat.onBeforeCompile;
     if (!u || !base) return null;
@@ -817,10 +866,11 @@ float gH = 0.5`);
     mat.onBeforeCompile = function (sh) {
       base(sh);
       if (SG.slotmat.on) { pleatNormal(sh, true); wingSkin(sh, true); }
-      var f = sh.fragmentShader, a = 'uniform float uStone;', b = 'totalEmissiveRadiance += vColor.rgb * vM.z';
-      if (f.indexOf(a) < 0 || f.indexOf(b) < 0) return;
+      var f = sh.fragmentShader, a = 'uniform float uStone;', b = 'totalEmissiveRadiance += vColor.rgb * ' + (SG.slotmat.on ? '(vK < 0.5 ? 0.0 : vM.z)' : 'vM.z');      // 併成一塊時 wingSkin 已經把翼膜（vK = 0）的自發光關掉
+      if (f.indexOf(a) < 0 || f.indexOf(b) < 0) throw Error('古龍：著色器找不到自發光');
       sh.uniforms.uGlow = u.uGlow;
-      sh.fragmentShader = f.replace(a, a + '\nuniform float uGlow;').replace(b, b + (SG.slotmat.on ? ' * (vM.z < 2.5 && vK > 0.5 ? uGlow : 1.0)' : ' * (vM.z < 2.5 ? uGlow : 1.0)'));   // vK = 0 是翼膜：邊緣也有一點自發光，但不跟著餘燼變亮
+      sh.fragmentShader = f.replace(a, a + '\nuniform float uGlow;').replace(b, 'totalEmissiveRadiance += vec3(1.0, 0.27, 0.035) * (gSeam * 0.55 * max(0.0, uGlow - 1.1) * (1.0 - uStone));\n' + b + ' * (vM.z < 2.5 ? uGlow : 1.0)');
+      bellySkin(sh);
     };
     mat.customProgramCacheKey = function () { return 'cm|dragon'; };
     return u.uGlow;

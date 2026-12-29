@@ -106,9 +106,9 @@ part='Folios';require('./room').books(api);
   }
   const tris=root.listMeshes().map(m=>[m.getName(),m.listPrimitives().reduce((v,p)=>v+p.getIndices().getCount()/3,0)]);
   const sum=tris.reduce((a,t)=>a+t[1],0);
-  // 薄光和塵埃在遊戲裡組成一批平面，每片兩個三角面。
-  const fx=160;
-  console.log(Object.fromEntries(tris),'GLB',sum,'with FX',sum+fx);
-  if(sum+fx>18000) throw Error('Library exceeds triangle budget.');
+  // js/library.js 在遊戲內建立的三張雙面紙（loosePages）及燈暈、浮塵（gleams）。
+  const pages=3*16*8*2,fx=160;
+  console.log(Object.fromEntries(tris),'GLB',sum,'pages',pages,'with FX',sum+pages+fx);
+  if(sum+pages+fx>18000) throw Error('Library exceeds triangle budget.');
   await io.write(process.argv[2],doc);
 })().catch(e=>{console.error(e);process.exitCode=1;});

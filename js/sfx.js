@@ -78,7 +78,7 @@
   cue('fall.huge', { v: -5, b: 'voice', max: 1 });
   cue('stone.crash', { v: -8, b: 'voice', max: 3, gap: 0.05, pv: 1.5 });
   // 怪物平常的動作
-  cue('act.brownie', { v: -14, b: 'voice', max: 1, gap: 2 });
+  cue('act.brownie', { v: -12, b: 'voice', max: 1, gap: 2 });
   cue('act.wraith', { v: -11, b: 'voice', max: 1, gap: 2 });
   cue('act.chest.open', { v: -12, b: 'voice', max: 1, pv: 1 });
   cue('act.chest.chomp', { v: -9, b: 'voice', max: 1, pv: 1 });
@@ -108,12 +108,15 @@
   cue('big.start', { v: -3, b: 'win', max: 1 });
   cue('big.tier', { v: -2, b: 'win', max: 2 });
   cue('big.end', { v: -2, b: 'win', max: 1 });
-  cue('roll.tick', { v: -14, b: 'win', max: 3 });
-  cue('coin.rain', { v: -11, b: 'win', max: 2 });
+  // 滾分：老虎機掉幣的底（roll.loop）＋一枚一枚落下的大金幣（roll.tick）；升級後疊上金幣瀑布（coin.rain）；落定時一整袋倒下來（roll.dump）
+  cue('roll.loop', { v: -7, b: 'win', max: 1 });
+  cue('roll.tick', { v: -6, b: 'win', max: 4, pv: 0.7 });
+  cue('coin.rain', { v: -9, b: 'win', max: 2 });
+  cue('roll.dump', { v: -6, b: 'win', max: 1 });
   cue('fanfare', { v: -3, b: 'win', max: 1 });
   // 表演共用
   cue('show.start', { v: -6, b: 'show', max: 1, gap: 0.5 });
-  cue('show.bump', { a: 'roll.tick', v: -9, b: 'show', max: 3, gap: 0.04 });
+  cue('show.bump', { v: -9, b: 'show', max: 3, gap: 0.04 });
   cue('whoosh.cine', { v: -10, b: 'show', max: 2, gap: 0.3 });
   cue('whoosh', { v: -10, b: 'show', max: 4, gap: 0.03, pv: 1.5 });
   cue('riser', { v: -8, b: 'show', max: 2 });
@@ -143,6 +146,8 @@
   cue('ghost.wail', { v: -8, b: 'show', max: 1 });
   cue('ghost.hum', { v: -12, b: 'show', max: 1 });
   // 古樹人「根脈纏繞」
+  cue('root.grow', { v: -8, b: 'show', max: 2 });
+  cue('root.sprout', { v: -7, b: 'show', max: 2, pv: 1 });
   cue('root.pop', { v: -10, b: 'show', max: 4, gap: 0.045, pv: 2 });
   cue('root.spike', { v: -4, b: 'show', max: 3, pv: 1 });
   cue('impale', { v: -3, b: 'show', max: 3, pv: 1 });
@@ -419,15 +424,25 @@
   };
   X.bigEnd = function (tier) {
     X.play('big.end', { pitch: 1 + 0.02 * tier });
-    X.play('coins.l', { gain: 0.5, delay: 0.08 });   // 金幣聲墊在後面，讓錢袋＋ka-ching 當主角
+    X.rollEnd('big');
     if (rain) { rain.stop(1.4); rain = null; }
-    rolls.big = 0;
   };
-  /* 滾分的滴答：每幀呼叫，u = 進度 0..1（越後面越密、音越高） */
+  /* 滾分：每幀呼叫，u = 進度 0..1。錢流的底聲越滾越大聲，金幣一枚一枚落下、越來越密；音高幾乎不動（往上爬會變成音階）。
+   * 金額停下來時呼叫 X.rollEnd(id)：底聲馬上收掉，換成一整袋金幣落定。沒呼叫也不會一直響（ROLL_GAP 秒沒有再滾就自己停） */
+  var ROLL_GAP = 0.2;
   X.roll = function (id, dt, u, tier) {
     if (!live()) return;
-    var r = rolls[id] = (rolls[id] || 0) + dt * (12 + 9 * u);
-    if (r >= 1) { rolls[id] = Math.min(1, r - 1); X.play('roll.tick', { pitch: Math.pow(2, (7 * u + (tier || 0)) / 12) }); }
+    var r = rolls[id] || (rolls[id] = { h: null, n: 1, at: 0 }), k = Math.min(1, 0.6 + 0.4 * u + 0.06 * (tier || 0)), p = 0.96 + 0.08 * u;
+    if (!r.h || !r.h.on) r.h = X.loop('roll.loop', { gain: k, pitch: p, fade: 0.08 });
+    r.h.set({ gain: k, pitch: p });
+    r.at = ctx.currentTime;
+    r.n += dt * (8 + 7 * u);
+    if (r.n >= 1) { r.n = Math.min(1, r.n - 1); X.play('roll.tick', { gain: k, pitch: p }); }
+  };
+  function rollStop(id, f) { if (rolls[id]) { if (rolls[id].h) rolls[id].h.stop(f); delete rolls[id]; } }
+  X.rollEnd = function (id) {
+    rollStop(id, 0.12);
+    X.play('roll.dump', { delay: 0.06 });            // 墊在 big.end 的錢袋＋收銀機後面
   };
 
   /* 表演用：持續音的把手放在 sh.data.snd（cleanup 時 X.dropAll 一次收乾淨）；once = 只做一次 */
@@ -459,7 +474,7 @@
   var ACT = {                                  // [動作進度 actT 到哪裡, 事件]
     brownie: [[0.04, 'act.brownie']], wraith: [[0.2, 'act.wraith']],
     chest: [[0.02, 'act.chest.open'], [0.6, 'act.chest.chomp']], cockatrice: [[0.38, 'act.cockatrice']],
-    dryad: [[0.16, 'riser'], [0.6, 'root.pop']],
+    dryad: [[0.16, 'root.grow'], [0.6, 'root.sprout']],         // 樹根在地底下鑽過來 → 破土
     treant: [[0.03, 'act.treant'], [0.6, 'act.treant.slam']], werewolf: [[0.3, 'act.werewolf']],
     dragon: [[0.02, 'act.dragon']], hydra: [[0.3, 'act.hydra']],
     miser: [[0.28, 'act.miser'], [0.57, 'act.miser.shake']]   // 錢袋往上一顛、接著左右晃（creatures/miser.js 的特殊動作）
@@ -577,6 +592,7 @@
       applyDucks();
       if (!ctx) return;
       var now = ctx.currentTime;
+      Object.keys(rolls).forEach(function (id) { if (now - rolls[id].at > ROLL_GAP) rollStop(id, 0.15); });
       loops = loops.filter(function (h) { if (h.on && now - h.born > h.life) h.stop(0.5); return h.on; });   // 安全網：忘了停的持續音
     }, 50);
     X.ctx = ctx; X.out = lim;                         // 開發用：測試時可以從這裡接錄音

@@ -26,7 +26,7 @@
       scoreK: 10,                      // 排行榜積分 = 贏得的金幣 × scoreK（platform.js）
       renderW: 1920,                   // 預設渲染解析度（寬，16:9 → FHD 1920×1080）：畫面框較小時先用 FHD 算好再縮小顯示；螢幕更大就用原生解析度
       renderMinW: 1280,                // 效能不足自動降畫質時的下限（HD 1280×720）
-      mobileW: 1600, mobileMinW: 960,  // 手機、平板的渲染解析度與下限（畫面框更小時用畫面框的大小）。手機螢幕的點很密，1280 放大上去看得出糊
+      mobileW: 1600,                   // 手機、平板的渲染解析度：固定 1600×900，掉幀、直拿、畫面框變小都不降。手機螢幕的點很密，1280 放大上去看得出糊
       mobileSharp: 1.0,                // 手機的銳利化強度（0 = 不做；網址加 ?sharp=0 可以對照）
       bloodDrops: false,               // 3D 血珠（js/blood.js：古樹人、樹精用高藤刺穿怪物時噴的血、往下滴的血、地上的血攤）。先關掉省效能；網址 ?blood=1 可以臨時打開
       warp: 'hole',                    // 換場的轉場：'hole' 黑洞（js/warp.js）、'rift' 裂縫（js/rift.js）。開發面板可以臨時換；網址 ?warp=rift 可以蓋過它
@@ -88,7 +88,7 @@
       { key: 'giant', name: '山丘巨人', odds: 40, size: 1.0, speed: 0.55, fly: null, target: 1, cd: 12, cd0: 6, tier: 2, ui: '#e8b48a', special: true },
       { key: 'miser', name: '鐵鍊守財奴', odds: 60, size: 1.75 * MISER_SCALE, speed: 0.7, fly: null, target: 1, cd: 30, cd0: 15, tier: 2, ui: '#e0a84a', special: true },
       { key: 'dragon', name: '古龍', odds: 100, size: 1.12, speed: 0.75, fly: null, target: 1, cd: 40, cd0: 25, tier: 3, ui: '#ff7a3a', special: true },
-      { key: 'hydra', name: '九頭蛇', odds: 200, size: 1.05, speed: 0.6, fly: null, target: 1, cd: 75, cd0: 50, tier: 3, ui: '#62e0a4', special: true }
+      { key: 'hydra', name: '九頭蛇', odds: 200, size: 1.28, speed: 0.6, fly: null, target: 1, cd: 75, cd0: 50, tier: 3, ui: '#62e0a4', special: true }
     ],
 
     CREATURES: {}            // key → 外形與動畫（js/creatures/*.js 註冊）

@@ -147,7 +147,9 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   - 石輪一開始只有**鏤空的框架**（九格連底板都沒有）。每斬落一顆頭：頭被拋向石輪上空、一路石化 →
     懸在格子前上方碎裂、燒成綠色的餘燼，從餘燼裡凝出一塊扇形石板 → 猛地撞進其中一格（哪一格是亂數），獎項的字當場烙上去。
     開場不急：鏡頭先緩緩滑到露台側邊，看著石輪升到定位、停一拍，才轉向九頭蛇；
-    前兩顆頭一顆一顆來，鏡頭長焦跟拍整個過程，之後才一顆比一顆快。
+    只有第一顆頭慢慢來，鏡頭長焦跟拍它變成石頭、重鑄成石板的整個過程；剩下八顆一顆接一顆快速帶過（約兩秒半斬完）。
+    斬落之後脖子不會馬上倒：先往後一仰、抽打翻捲，沒了力氣才癱下去，旁邊的頭會嚇一跳（[js/creatures/hydra.js](js/creatures/hydra.js) 的 `hkDur`）。
+    最後一顆頭落地後身體分段倒下：踉蹌、前膝跪地 → 胸口 → 臀部 → 尾巴（同檔的 `fallPose`、`def.fallAt`），脖子整條躺平，鏡頭看完才轉去石輪。
   - 九格 = 五格金幣、兩格乘倍（×2、×3，乘的是轉盤上已經拿到的金幣）、兩格「再轉 +1」。預設轉三次，
     轉到哪一格是先排好的劇本，總和一定等於剩下的倍率（`planWheel`，在 [js/shows.js](js/shows.js)）。
   - 刻字是鎏金的貼花，平常不發光；轉動時只有指針底下那一格亮，停下來時中獎的那一格大亮、其他格暗下去。
@@ -175,6 +177,7 @@ assets/worlds/AstrolabeHall_v2.glb  星盤宴會廳的場景模型
 assets/worlds/Veilmoor_v3.glb  紫霧墓園的場景模型
 assets/worlds/RoyalLibrary_v1.glb  皇家魔法圖書館、懸浮魔法書與 PBR 貼圖
 assets/pack_veilmoor.js  墓園天空、月面、遠山、地表與風場貼圖
+assets/pack_library.js   皇家魔法圖書館的四幅手稿合併貼圖
 assets/models/miser/Miser_v12.glb  鐵鍊守財奴 V12 模型、骨架、動畫與 PBR 貼圖
 assets/models/wraith/Wraith_v4.glb  黑袍幽魂 V4 模型、骨架、動畫與 PBR 貼圖
 assets/models/treant/Treant_v3.glb  古樹人 V3 模型、骨架、動畫與 PBR 貼圖
@@ -256,14 +259,16 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 ## 音效
 
-一首背景音樂，加上音效：介面、施法與命中、13 種怪物的叫聲與倒地、大傢伙的腳步、金幣與贏分、8 段特殊表演與大獎轉盤的每一個動作、換場的黑洞與裂縫，約 190 種、292 個變體。
+一首背景音樂，加上音效：介面、施法與命中、13 種怪物的叫聲與倒地、大傢伙的腳步、金幣與贏分、8 段特殊表演與大獎轉盤的每一個動作、換場的黑洞與裂縫，約 190 種、303 個變體。
 
 - **引擎**：[js/sfx.js](js/sfx.js)。開頭的混音表（`cue(...)`）就是每個聲音的音量、分組、同時幾個、最短間隔、音高隨機幅度；要調大小聲改這裡。
   分組是介面／施法／怪物／表演／贏分，最後經過限制器，疊再多也不會破音。大獎與表演的高潮會把施法、命中聲暫時壓低（閃避），重點才聽得清楚。
   聲音依畫面上的位置分左右、依距離衰減；同一種聲音有好幾個變體輪流挑、音高也會小幅隨機，連續施法不會像機關槍一樣單調。
-- **素材**：`assets/pack_sfx.js`（約 3.9 MB，mp3 以 base64 內嵌，雙擊 `index.html` 也能用），由 [tools/sfx_build.py](tools/sfx_build.py) 產生：
+- **素材**：`assets/pack_sfx.js`（約 4 MB，mp3 以 base64 內嵌，雙擊 `index.html` 也能用），由 [tools/sfx_build.py](tools/sfx_build.py) 產生：
   從網路上的 CC0 素材取段落、修剪、變速、濾波、加殘響、多層疊合（例如龍吼是三段吼聲移調疊起來，再加合成的低頻），
   再把每個變體的響度對齊（最大瞬時響度 −14 LUFS、峰值 −1.5 dBFS）。持續音（龍焰、收鍊、石輪轉動、全場定身…）都做成無縫循環。
+- **滾分**：`SG.sfx.roll(id, dt, 進度, 級數)` 每幀呼叫，金額停下時呼叫 `SG.sfx.rollEnd(id)`。底是老虎機掉硬幣的循環（`roll.loop`），上面一枚一枚落下大金幣（`roll.tick`，越滾越密），
+  升級後疊上金幣瀑布（`coin.rain`），落定時一整袋倒下來（`roll.dump`）。份量來自 200～1400 Hz 與每一枚的低頻悶響；音高幾乎不動，往上爬會變成音階。
 - **試聽**：建置後每個素材的 mp3 放在 `tools/raw/sfx_out/<名稱>_<變體>.mp3`；遊戲中可在主控台 `SG.sfx.play('dragon.roar')`。
 - **重做**：`python tools/sfx_build.py --fetch`（下載原始素材到 `tools/raw/sfx/`），再 `python tools/sfx_build.py`；
   只重做某幾個：`python tools/sfx_build.py ui.click hit`。需要 Python 3、numpy、scipy、ffmpeg。
@@ -275,15 +280,14 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 ## 效能
 
 啟動時會偵測顯示卡：獨立顯卡用四倍多重取樣與柔邊陰影；整合式顯示卡（內顯）自動改用 FXAA 與較便宜的陰影取樣。
-手機與平板看裝置判斷（iPhone 只回報「Apple GPU」，認不出型號），一樣走輕量設定，解析度從 1600×900 起跳、最低 960×540（`CFG.mobileW`、`CFG.mobileMinW`），合成時再做一點銳利化（`CFG.mobileSharp`）。
-手機持續掉幀時先查原因再決定要不要降解析度：停畫 6 幀看瀏覽器多久叫一次，不用畫圖也只有 30 FPS 就是系統鎖的（過熱、低耗電、內嵌網頁還沒被點過），維持原解析度；
-沒有鎖才降一階，2 秒內沒有快一成就換回來（[js/main.js](js/main.js) 的 `phoneQuality`）。
+手機與平板看裝置判斷（iPhone 只回報「Apple GPU」，認不出型號），一樣走輕量設定，合成時再做一點銳利化（`CFG.mobileSharp`）。
+手機的解析度固定 1600×900（`CFG.mobileW`），不看幀數：掉幀、直拿、畫面框變小都不降。
 電腦執行中若持續掉幀，會沿著「畫質階梯」自動調降（先換抗鋸齒方式，再降渲染解析度，最低 80%），順了再升回來：特效高峰過後最多等 10 秒就升一級，不會玩久了卡在低解析度。
-右上角的資訊列會顯示目前的 FPS、繪製次數、三角面數、實際渲染解析度，以及程式每幀花的毫秒數（毫秒數很小卻掉幀，就是顯示卡來不及）。手機多兩項：這半秒內最慢的一幀，以及「系統鎖 30」。
+右上角的資訊列會顯示目前的 FPS、繪製次數、三角面數、實際渲染解析度，以及程式每幀花的毫秒數（毫秒數很小卻掉幀，就是顯示卡來不及）。手機多一項：這半秒內最慢的一幀。
 
 載入與繪製的加速都在 [js/perf.js](js/perf.js)：
 
-- **雕塑網格預先烤好**（在 [js/sdf.js](js/sdf.js)，不在 perf.js）：飛書、妖精、貓頭鷹、寶箱、巨人、古龍、九頭蛇，以及骰子與轉盤的石件，共 30 塊，存在 `assets/pack_sculpt.js`（6.7 MB，gzip 傳輸約 2.6 MB）。
+- **雕塑網格預先烤好**（在 [js/sdf.js](js/sdf.js)，不在 perf.js）：飛書、妖精、貓頭鷹、寶箱、巨人、古龍、九頭蛇，以及骰子與轉盤的石件，共 31 塊，存在 `assets/pack_sculpt.js`（6.5 MB，gzip 傳輸約 2.5 MB）。
   讀檔時用形體的指紋比對，改了形體忘了重烤也不會顯示舊外形，那幾塊會退回現場雕，只是載入變慢，主控台會提醒。`?bake=0` 可以全部現場雕，用來對照。
 - **怪物頭像預先拍好**（在 [js/portraits.js](js/portraits.js)）：16 張存在 `assets/pack_portraits.js`（約 0.6 MB）。再次開啟約快 0.4 秒；第一次開啟幾乎沒差（貼圖上傳顯示卡的工作移到後面的「準備各個場景」）。
   取景、模型檔或雕塑外形改過的，那幾隻會退回載入時現場拍，主控台會提醒；只改材質、貼圖內容（檔案大小沒變）或姿勢時遊戲看不出來，要自己重拍。`?portraits=live` 可以全部現場拍，用來對照。
@@ -356,17 +360,17 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   - [OpenGameArt](https://opengameart.org)：rubberduck 的 100 CC0 SFX、80 CC0 RPG SFX、80 CC0 creature SFX、75 CC0 breaking/falling/hit SFX；artisticdude 的 RPG Sound Pack
   - [Freesound](https://freesound.org)（只用授權為 Creative Commons 0 的，編號即 `freesound.org/s/<編號>`）：
     1bob（831929）、999999990（320345）、_bliind（524584, 524589）、adamgryu（336023）、ani_music（167916）、Anthousai（336567–336571）、AslakHostaker（395038）、Assetsmith（876167）、BaggoNotes（785380）、Bertsz（500904, 500905, 500908）、
-    bevibeldesign（366096）、bone666138（274121）、boynet（877907, 877909, 877910）、Breviceps（447941, 457531, 465697）、bspiller5（157616）、C_Sander（733608）、CHallSmith（870838）、choomaque-crispydinner（577408）、craigsmith（481863, 486285）、
-    Dasgoat（361704）、doudar41（535952–535954）、DustyWind（715784）、ecfike（132874）、Elenalostale（545479）、Fenodyrie（565928）、florianreichelt（683096, 683101）、fotoshop（90801）、Greg_Surr（590154, 590155, 590157）、Hano_van_Dalen（767310）、
-    ironcross32（582631）、jameswrowles（207397）、jawbutch（344415, 344416）、JoelAudio（85568）、Jorgemaca（669293, 669294）、Kastenfrosch（521956）、ketamineface（242195）、keweldog（181772）、Khrinx（565024）、Kinoton（760212）、kovrov（105302, 105303, 105307）、kyles（450381, 453769, 454381, 637910）、LampEight（402465）、ldezem（386174）、loganzsound（840628）、Logicogonist（264532, 545748）、
-    LookIMadeAThing（260555）、magnuswaker（522169, 563315）、MickBoere（276577）、minituffy（385966）、MissloonerVoiceOver255（577613）、
+    bevibeldesign（366096）、bone666138（274121）、boynet（877909, 877910）、Breviceps（447941, 457531, 465697）、bspiller5（157616）、C_Sander（733608）、CHallSmith（870838）、choomaque-crispydinner（577408）、Comradar（797993）、craigsmith（481863, 486285）、
+    Dasgoat（361704）、dominictreis（334969）、doudar41（535952–535954）、DustyWind（715784）、ecfike（132874）、Elandre01（594401）、Elenalostale（545479）、Fenodyrie（565928）、florianreichelt（683096, 683101）、fotoshop（90801）、Greg_Surr（590154, 590155, 590157）、Hano_van_Dalen（767310）、
+    IBarona（621103）、Imp_sounds（840566）、ironcross32（582631）、jack126guy（361346，剪自 DisasterServices 的 320006）、jameswrowles（207397）、jawbutch（344415, 344416）、JoelAudio（85568）、Jorgemaca（669293, 669294）、Kastenfrosch（521956）、ketamineface（242195）、keweldog（181772）、Khrinx（565024）、kinglseyzissou（435780）、Kinoton（760212）、kovrov（105302, 105303, 105307）、kyles（450381, 453769, 454381, 637910）、LampEight（402465）、ldezem（386174）、loganzsound（840628）、Logicogonist（264532, 545748）、
+    LookIMadeAThing（260555）、magnuswaker（522169, 563315）、MickBoere（276577）、miguelab1998（408613）、minituffy（385966）、MissloonerVoiceOver255（577613）、
     modusmogulus（787866, 791469）、Mr._Fritz_（545238）、Mrthenoronha（405417）、NahuelMartinez（844329）、NearTheAtmoshphere（683182, 683183）、NeoSpica（512243）、
-    newagesoup（351408）、NicknameLarry（514578）、Oddworld（75329）、patchytherat（530988）、Psychic5（616816）、QuantumFellow（734841）、
+    newagesoup（351408）、NicknameLarry（514578）、Norman_Hittle（395824）、Oddworld（75329）、patchytherat（530988）、QuantumFellow（734841）、
     qubodup（60011, 60025, 211624, 442816, 442964, 739487, 743243, 743244, 743246, 814044）、
     Qvantor（877978, 877981, 877983, 878619, 879797, 879801, 880767, 880768, 880769, 880771, 880778, 881263）、
-    ralph.whitehead（565699, 565700）、Reitanna（217657）、Roxis_Boy（401621）、Rudmer_Rotteveel（591527）、Sadiquecat（801386）、scorpion67890（205751）、Selector（385011）、sgossner（373267, 373936, 373941, 374000, 374032, 374248, 374271）、shatterstars（572216）、SignatureSoundsOrg（873019）、SirBedlam（329519）、
-    slamaxu（509880）、SnowFightStudios（643741）、SoundEffectsForAll（840719）、soundmast123（532155）、SpaceJoe（485773, 485776）、Splashdust（84322）、steprock（771164）、SuddenDice（558600, 643892）、superEGsonic（784596）、SyntaxSeed（244230）、
-    The_Elementus（873741–873744, 873746, 873747）、TheEndOfACycle（674291）、TheWoodlandNomad（363089）、Tmd17（411753）、tony_bear（274007）、uagadugu（222521）、Vrymaa（770116）、xkeril（685680）、xoiziox（553374）、YvesSch（143565）、
+    ralph.whitehead（565699, 565700）、Reitanna（217657）、Roxis_Boy（401621）、Rudmer_Rotteveel（591527）、Sadiquecat（724074, 801386）、Selector（385011）、sgossner（373267, 373936, 373941, 374000, 374032, 374248, 374271）、shatterstars（572216）、SignatureSoundsOrg（873019）、SirBedlam（329519）、
+    slamaxu（509880）、SnowFightStudios（643741）、SoundEffectsForAll（840719）、soundmast123（532155）、SpaceJoe（485768, 485773, 485776）、Splashdust（84322）、steprock（771164）、SuddenDice（558600, 643892）、superEGsonic（784596）、SyntaxSeed（244230）、
+    The_Elementus（873741–873744, 873746, 873747）、TheEndOfACycle（674291）、TheWoodlandNomad（363089）、Tmd17（411753）、tony_bear（274007）、uagadugu（222521）、Vrymaa（770116）、WalliumVA（790713）、xkeril（685680）、xoiziox（553374）、YvesSch（143565）、
     zombieallen（725210）、zouzmusic（414671）
   - 低頻衝擊、噪音上升音、夜風、轉盤的風切聲、心跳、斷頭台升起時的低沉魔法湧起、翻牌的魔法沙沙聲是程式合成的。
 - **渲染引擎**：[three.js](https://threejs.org) r147（MIT），`lib/three.min.js` 有兩處本專案的修改，見檔頭。
@@ -420,7 +424,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 六份場景模型在 assets/worlds。
 
-用 `?world=library&cycle=0` 固定在皇家魔法圖書館。Tripo 魔法書和書座已拆成獨立節點。用 `node tools/library/build.js assets/worlds/RoyalLibrary_v1.glb` 重建遊戲版，會依運鏡範圍剔除看不到的背面。加上 `--full` 可保留這些面，供編輯或新增鏡位時檢查。遊戲版模型有 14,432 個三角面，加上燈暈與浮塵共 14,592 面。建置時會檢查合計不超過 18,000 面。後牆立柱的木條與黃銅嵌線是著色器畫的（room.js 的 post、library.js 的 cover），因為那個距離 3 公分才 1 個像素，做成模型會斷成一段一段的亮點。兩盞吊燈自成一批（lamps.js、library.js 的 lantern）：古銅殼、拋光黃銅飾圈、乳白玻璃燈泡，法線是平滑的；燈的光暈移到燈的前面，不然面片會切過燈身，留下一條硬邊。
+用 `?world=library&cycle=0` 固定在皇家魔法圖書館。Tripo 魔法書和書座已拆成獨立節點。用 `node tools/library/build.js assets/worlds/RoyalLibrary_v1.glb` 重建遊戲版，會依運鏡範圍剔除看不到的背面。加上 `--full` 可保留這些面，供編輯或新增鏡位時檢查。遊戲版模型有 14,432 個三角面，三張可動紙頁增加 768 面，加上燈暈與浮塵共 15,360 面。紙頁由 `js/library.js` 的 `loosePages` 在遊戲內建立，與書脊一起浮動。左右兩頁各自捲曲，中間頁來回翻動。四幅插畫共用一張 512 × 640 的 WebP，三頁合併繪製一次。建置時會檢查合計不超過 18,000 面。後牆立柱的木條與黃銅嵌線是著色器畫的（room.js 的 post、library.js 的 cover），因為那個距離 3 公分才 1 個像素，做成模型會斷成一段一段的亮點。兩盞吊燈自成一批（lamps.js、library.js 的 lantern）：古銅殼、拋光黃銅飾圈、乳白玻璃燈泡，法線是平滑的；燈的光暈移到燈的前面，不然面片會切過燈身，留下一條硬邊。
 
 圖書館的地板是緞面拋光的淺色大理石，光影是烘焙的：載入時 js/main.js 呼叫一次 js/library.js 的 `library.bake`，把房間從地板下方映一次、上下拉長再糊開，連同柱腳與石階邊的陰影、窗光、燈光合成一張 512×341 的小貼圖（內顯約 0.05 秒），之後每幀地板只查一次圖。所以地板只有柔和的反光，看不出清楚的倒影，怪物也不會映在地上，只留影子與法術的反光。怪物的影子取陰影貼圖緊鄰的 5×5 格平均，邊緣是連續的漸層。1080p、Intel 內顯、39 隻怪物時，每幀比即時鏡面倒影省約 1.4 毫秒。改了房間、燈光或開場鏡位後不用另外處理，下次載入會重烘。石材與木紋是 ambientCG 的 CC0 材質（Marble014、Wood026），縮小後放在 tools/library。
 

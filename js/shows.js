@@ -738,7 +738,7 @@ if (vBle.g + vBle.b > 0.0) {
       for (i = picks.length; i < sh.victims.length; i++) { pool -= sh.victims[i].def.odds; cast.push({ v: sh.victims[i], id: sh.victims[i].id, pay: sh.victims[i].def.odds, quiet: false, pi: -1 }); }
       cast.forEach(function (c) { if (c.pay < 0) { c.pay = pool > 1 ? Math.max(1, Math.floor(pool * 0.2)) : 0; pool -= c.pay; } });
       sh.victims.forEach(function (v) { v.data.slow = 0.3; });          // 察覺不對勁、慢了下來（也免得魔藤還沒竄到就走出場外）
-      sfx.play('treant.groan', { x: m.x, y: m.y + 3, z: m.z }); sfx.play('riser', { x: m.x, y: 1, z: m.z, gain: 0.5 });
+      sfx.play('treant.groan', { x: m.x, y: m.y + 3, z: m.z }); sfx.play('root.grow', { x: m.x, y: 1, z: m.z, gain: 0.8, pitch: 0.95 });
     },
     /* 表演被中斷時（古樹人提早離場）：還活著、掛在高藤上的放下來，高藤縮回去 */
     cleanup: function (sh) {
@@ -2503,12 +2503,13 @@ if (vBle.g + vBle.b > 0.0) {
    *           石化  斬落的頭被拋向石輪上空，一路石化；飛到石輪前上方時碎裂、燒成綠色的餘燼，
    *                 從餘燼裡凝出一塊扇形的石板，猛地撞進石輪的其中一格（哪一格是亂數），獎項的字當場烙上去
    *                 （斬落的頭 = hydra.js 的 headProp；石化、重鑄、嵌入的過程在 wheel.js 的 fill）
-   *         前兩顆頭一顆一顆來：鏡頭長焦跟拍整個過程，嵌好了才斬下一顆；之後才一顆接一顆加快
+   *         斬落之後脖子不會馬上倒：先往後一仰、抽打翻捲，越來越弱才癱下去（hydra.js 的 hkDur 秒），旁邊的頭會嚇一跳
+   *         第一顆頭慢慢來：鏡頭長焦跟拍整個過程；嵌好之後，剩下的一顆接一顆快速帶過（前一顆還在掙扎，下一顆就竄出去了）
    *         頭上的倍率就這樣一路跳上去（最多十八次），石輪也一格一格嵌滿
    *   倒下  最後一顆頭落地，一聲巨響，九頭蛇癱倒在地，殘餘的魔力化成一道電光灌進輪轂
    *   轉盤  大獎轉盤「星輝命輪」（見下面）：剩下的倍率全部從轉盤派出來，轉完才化成灰、跳出大獎橫幅
    * 整段是電影鏡頭（hydraCam）：緩緩滑到露台側邊的高處（九頭蛇在後景齊嘯），看著石輪升到定位、停一拍 → 轉向九頭蛇，
-   * 長焦跟拍前兩顆頭變成石板 → 石輪在前景、九頭蛇在後景的全景 → 收回巫師背後轉盤。
+   * 長焦跟拍第一顆頭變成石板 → 石輪在前景、九頭蛇在後景的全景 → 收回巫師背後轉盤。
    * 九頭蛇自己的倍率 = 總倍率 − 獵物們的倍率：前八顆頭依序各拿 2%、2.4%… 4.8%（越後面越多，合計約 27%），
    * 其餘七成多留給轉盤。
    * 姿勢靠 hydra.js 讀 m.data.hs[i]（攻擊進度）、hy[i]（脖子的轉向）、hk[i]（被斬落的進度）、down（癱倒）。 */
@@ -2581,7 +2582,7 @@ if (vBle.g + vBle.b > 0.0) {
     if (!WL || !WL.open || wv < WH.MIN) return null;
     for (i = 0; i < WH_N; i++) slots.push(i);
     for (i = WH_N - 1; i > 0; i--) { j = Math.floor(rnd() * (i + 1)); t = slots[i]; slots[i] = slots[j]; slots[j] = t; }
-    for (j = 0; j < 2; j++) for (i = j; i < WH_N; i++) if (slots[i] <= 1 || slots[i] === WH_N - 1) { t = slots[j]; slots[j] = slots[i]; slots[i] = t; break; }   // 前兩塊（鏡頭跟拍的）嵌在最上面三格：下半圈被露台的護牆擋住
+    for (j = 0; j < HY_FLY.length; j++) for (i = j; i < WH_N; i++) if (slots[i] <= 1 || slots[i] === WH_N - 1) { t = slots[j]; slots[j] = slots[i]; slots[i] = t; break; }   // 鏡頭跟拍的那塊嵌在最上面三格：下半圈被露台的護牆擋住
     var p = planWheel(wv, sh.bet);
     p.slots = slots;
     return p;
@@ -2709,13 +2710,15 @@ if (vBle.g + vBle.b > 0.0) {
    *   1 齊嘯      鏡頭從平常視角緩緩滑到露台側邊的高處（只有這一次移動機位，不急）：九頭蛇在後景齊嘯
    *   2 石輪升起  搖向露台前：看著石輪的空框架從地面鑽出來（鏡頭跟著往上搖、慢慢推近），升到定位之後停一拍。九頭蛇先不動手
    *   3 跟拍      轉向九頭蛇，長焦推上去：落雷斬下一顆頭 → 跟著它搖過庭院（一路石化）→ 懸在石輪前上方重鑄成石板 → 撞進框架。
-   *               前兩顆頭都這樣一顆一顆來（第二顆快一點）
-   *   4 輪噬      拉回兩者同框的全景：剩下的頭越斬越快，石板接連嵌進去；鏡頭慢慢往巫師那邊收
+   *               只有第一顆頭這樣拍
+   *   4 輪噬      拉回兩者同框的全景：剩下的頭一顆接一顆斬落，石板接連嵌進去；鏡頭慢慢往巫師那邊收
    *   5 命輪成形  九頭蛇倒下，鏡頭收回巫師背後的平常視角，接著轉盤（以巫師為中心）
    * 沒有轉盤（剩下的倍率太少）就不運鏡，照舊用平常的推拉。 */
   var HY_OPEN = 1.5, HY_T0 = 4.5;                             // 石輪的框架幾秒升起、第一顆頭幾秒出手（石輪升到定位、停一拍之後）
-  var HY_FLY = [2.1, 1.6], HY_BACK = 0.85, HY_NEXT = 0.3;     // 跟拍的那幾顆頭：石板各飛多久；嵌好之後多久斬下一顆跟拍的頭；最後一顆跟拍的嵌好之後多久恢復原本的節奏
-  function hydraFly(j) { return j < HY_FLY.length ? HY_FLY[j] : Math.max(0.72, 1.0 - 0.04 * j); }      // 第 j 顆頭的石板飛多久
+  var HY_FALL = 1.15;                                         // 爆發之後鏡頭留多久才回到巫師背後：看著牠前膝一軟、整隻垮下來
+  var HY_FLY = [2.1], HY_BACK = 0.85, HY_NEXT = 0.35;         // 跟拍的那幾顆頭（現在只有第一顆）：石板各飛多久；嵌好之後多久斬下一顆跟拍的頭；最後一顆跟拍的嵌好之後多久斬下一顆
+  var HY_DUR = 0.66, HY_GAP = 0.34, HY_LAST = 0.3;            // 其餘的快速帶過：每顆從竄出到斬落的一輪幾秒、相隔幾秒出手（比一輪短：互相重疊）、最後那顆最大的之前多停幾秒
+  function hydraFly(j) { return j < HY_FLY.length ? HY_FLY[j] : Math.max(0.72, 0.92 - 0.03 * j); }     // 第 j 顆頭的石板飛多久
   function hydraCam(sh, dt) {
     var d = sh.data, m = sh.m, t = sh.t, sz = m.size, c, sg, k, back = d.w ? t - d.w.tStart : -1, R = d.rounds, n = d.solo || 0, j, rj, tcj = 0, act = -1, tr = null, L;
     var omQ = 2.8, fov = 47, fr = 2.5, occ = false, cone = false;
@@ -2723,10 +2726,10 @@ if (vBle.g + vBle.b > 0.0) {
     CM.set(m.x, 2.7 * sz, m.z);                               // 九頭蛇的胸口
     c = cineInit(sh, CM);
     sg = d.side || 1;                                         // 鏡頭站在九頭蛇那一側：石輪在畫面的一邊、九頭蛇在另一邊，不會互相擋住
-    if (back >= 0.55) {
+    if (back >= HY_FALL) {
       CV.copy(cam.base.position); cam.base.getWorldDirection(CA); CT.copy(CV).addScaledVector(CA, 20);
       cineStep(sh, dt, 3.0, 40, false, 0);
-      if (back > 2.4) { sh.camShot = null; d.camDone = true; }        // 已經回到平常視角：把鏡頭交還（施法仍然由 G.noFire 擋著）
+      if (back > HY_FALL + 1.85) { sh.camShot = null; d.camDone = true; }        // 已經回到平常視角：把鏡頭交還（施法仍然由 G.noFire 擋著）
       return;
     }
     // 2～4 都在露台側邊的高處，機位幾乎不動，靠搖鏡頭與變焦
@@ -2736,7 +2739,8 @@ if (vBle.g + vBle.b > 0.0) {
     // 現在輪到跟拍哪一顆頭：還沒斬、或石板還在飛的第一顆（都嵌好了 = -1，全景）
     for (j = 0; j < n && act < 0; j++) { rj = R[j]; tcj = rj.t0 + 0.66 * rj.dur; tr = SG.wheel.track(d.plan.slots[j]); if (tr || t < tcj + 0.2) act = j; }
     if (act < 0) {
-      hydraWide(0.56 + 0.06 * k, 4.5); fov = 47 - 3 * k;              // 全景：石輪在前景、九頭蛇在後景
+      L = smooth(d.tEnd - 1.1, d.tEnd + 0.1, t);
+      hydraWide(0.56 + 0.06 * k - 0.26 * L, 4.5 - 1.3 * L); fov = 47 - 3 * k + 2 * L;      // 全景：石輪在前景、九頭蛇在後景；頭斬光之後搖向九頭蛇，看牠踉蹌、倒下
     } else if (tr) {
       // 跟拍：看的點領先一點（補上彈簧的落後）；視角跟著距離變，讓牠在畫面裡差不多一樣大；最後一段先搖到格子上等石板撞進來
       omQ = 10; fr = 6; occ = cone = tr.ph === 0 && tr.u < 0.2;
@@ -2747,7 +2751,7 @@ if (vBle.g + vBle.b > 0.0) {
       L = c.p.distanceTo(tr.pos);
       fov = SG.clamp(2 * Math.atan((tr.ph === 2 ? 3.2 : tr.ph === 1 ? 2.8 : 2.3) / L) * 180 / Math.PI, 11, 44);
     } else if (t >= tcj - (act ? 0.65 : 0.9)) {
-      anchor(m, 'head' + rj.h, CT); fov = 12.5; fr = 5; omQ = 6.5; occ = cone = true;      // 轉向九頭蛇：長焦推向下一顆頭，等落雷（擋在前面的怪物先藏起來）
+      anchor(m, 'head' + rj.h, CT); fov = 12 * sz; fr = 5; omQ = 6.5 + 5 * smooth(rj.t0, rj.t0 + 0.3, t); occ = cone = true;      // 轉向九頭蛇：長焦推向下一顆頭，等落雷（擋在前面的怪物先藏起來）；頭竄出去時跟緊，才不會衝出畫面
       CV.x += sg * 1.6; CV.y += 0.9;                                  // 機位往外、往上挪一點：視線越過石輪側邊的煞車塊
     } else if (act === 0) {
       // 先是兩者同框、偏向齊嘯的九頭蛇；石輪破土之前搖向露台前，看著它鑽出來（鏡頭跟著往上搖、慢慢推近），升到定位之後停一拍
@@ -2761,6 +2765,18 @@ if (vBle.g + vBle.b > 0.0) {
     c.f += (fov - c.f) * (1 - Math.exp(-dt * fr));
     sh.camShot.fov = c.f;
     camOccluders(sh, c.p, c.q, occ && cineOwner() === sh, undefined, cone);
+  }
+  /* 倒地（動作在 hydra.js 的 fallPose）：推進時間，胸口、臀部、尾巴著地的那一刻各給一次聲音、震動與揚起的塵土 */
+  function hydraFall(m, dt) {
+    var D = m.data, a = D.fallT || 0, b = D.fallT = a + dt;
+    (m.C.fallAt || []).forEach(function (at, i) {
+      if (a >= at || b < at) return;
+      anchor(m, i ? 'tail' : 'chest', V1); if (i === 1) { V1.x = (V1.x + m.x) * 0.5; V1.z = (V1.z + m.z) * 0.5; }
+      if (!i) SG.fx.shock(V1.x, V1.z, 9, [0.3, 1.1, 0.4]);                               // 胸口砸地：塵土、碎石、殘餘的毒綠光貼著地面散開
+      SG.fx.smoke(V1.x, 0.15, V1.z, [10, 8, 3][i], [5, 4, 2][i], [1.7, 1.4, 0.7][i], [0.17, 0.15, 0.125], [0.5, 0.42, 0.3][i], 0.5, 1.5);
+      sfx.play(i ? 'fall.heavy' : 'fall.huge', { x: V1.x, y: 0, z: V1.z, gain: [1, 0.75, 0.4][i] });
+      SG.game.shake = Math.max(SG.game.shake, [1.5, 0.8, 0.2][i]);
+    });
   }
   /* 兩者同框：看的方向取「往石輪」與「往九頭蛇」之間（w = 偏向石輪的比例），九頭蛇站在哪裡都不會出鏡。CV = 機位，CM = 九頭蛇的胸口 */
   function hydraWide(w, y) {
@@ -2788,9 +2804,9 @@ if (vBle.g + vBle.b > 0.0) {
       D.hs = []; D.hy = []; D.hk = [];
       for (var i = 0; i < nh; i++) { D.hs.push(0); D.hy.push(0); D.hk.push(0); }
       d.rounds = order.map(function (h, j) {
-        var dur = Math.max(0.46, 0.95 * Math.pow(0.88, j)), v = sh.victims[j] || null;
+        var dur = j ? HY_DUR : 0.95, v = sh.victims[j] || null;
         var r = { h: h, v: v, id: v ? v.id : 0, odds: v ? v.def.odds : 0, chunk: j < order.length - 1 ? Math.max(1, Math.floor(self * (0.02 + 0.004 * j))) : 0, t0: t0, dur: dur, st: 0, tCut: -1, hy: 0 };
-        t0 += dur;
+        t0 += j < order.length - 1 ? (j ? HY_GAP - 0.012 * j : dur) + (j === order.length - 2 ? HY_LAST : 0) : dur;      // 越後面接得越快
         return r;
       });
       d.tEnd = t0 + 0.8; d.beams = [];
@@ -2799,7 +2815,7 @@ if (vBle.g + vBle.b > 0.0) {
       d.plan = wheelPlan(sh, pre);
       if (d.plan) {
         sh.camK = 0;                                        // 有轉盤就用電影鏡頭（hydraCam），不用平常的推拉
-        // 前幾顆頭鏡頭一顆一顆跟拍：等上一塊石板嵌好、鏡頭搖回九頭蛇，才斬下一顆；跟拍完的下一顆起恢復原本一顆接一顆的節奏
+        // 前幾顆頭鏡頭一顆一顆跟拍：等上一塊石板嵌好、鏡頭搖回九頭蛇，才斬下一顆；跟拍完的下一顆起一顆接一顆快速帶過
         d.solo = Math.min(HY_FLY.length, d.rounds.length - 1);
         for (var jj = 1; jj <= d.solo; jj++) {
           var ra = d.rounds[jj - 1], rb = d.rounds[jj];
@@ -2826,13 +2842,13 @@ if (vBle.g + vBle.b > 0.0) {
         SG.wheel.open(d.plan.segs, true);
       }
       if (d.w) {                                            // 大獎轉盤：九頭蛇癱在地上，等轉完才化成灰
-        D.down = kit.damp(D.down || 0, 1, 3.5, dt);
-        for (i = 0; i < D.hk.length; i++) { D.hk[i] = 1; D.hs[i] = 0; }
+        hydraFall(m, dt);
+        for (i = 0; i < D.hk.length; i++) { D.hk[i] = Math.min(1, D.hk[i] + dt / (m.C.hkDur || 0.22)); D.hs[i] = 0; }      // 最後那幾條斷頸掙扎完
         return wheelStep(sh, dt);
       }
       d.rounds.forEach(function (r, j) {
         var h = r.h, k = (t - r.t0) / r.dur, v = r.v, live = v && v.active && v.id === r.id && v.state === 0, lastHead = j === d.rounds.length - 1;
-        if (r.tCut >= 0) { D.hk[h] = Math.min(1, (t - r.tCut) / 0.22); D.hs[h] = 0; return; }
+        if (r.tCut >= 0) { D.hk[h] = SG.clamp((t - r.tCut) / (m.C.hkDur || 0.22), 0.001, 1); D.hs[h] = 0; return; }
         if (k < 0) return;
         if (r.st === 0) {
           // 轉向獵物（沒有獵物就朝正前方）
@@ -2892,18 +2908,18 @@ if (vBle.g + vBle.b > 0.0) {
             tally(sh, { hw: [[V1.x, V1.y, V1.z]] }, r.chunk);
           }
           if (d.opened) {
-            // 斬落的頭交給石輪：一路石化、重鑄成石板、嵌進去（前兩塊慢，鏡頭跟拍；之後越來越快）
+            // 斬落的頭交給石輪：一路石化、重鑄成石板、嵌進去（第一塊慢，鏡頭跟拍；之後快速帶過）
             SG.wheel.fill(d.plan.slots[j], hit, hydraFly(j), m.C.headProp ? m.C.headProp(m, h) : null);
           }
         }
       });
+      if (d.rounds.every(function (r) { return r.tCut >= 0; })) hydraFall(m, dt);       // 最後一顆頭落地：開始踉蹌；tEnd 的爆發抽走剩下的力氣，接著才跪倒
       if (t >= d.tEnd) {
         anchor(m, 'chest', V1);
         fx.glow(V1.x, V1.y, V1.z, 2.0, 11, 0.5, HY_BOLT);
         fx.glow(V1.x, V1.y, V1.z, 1.0, 5, 0.26, [4, 4, 3.2]);
         fx.nova(V1.x, V1.y, V1.z, 4, HY_HOT);
-        fx.shock(m.x, m.z, 16, HY_C);
-        sfx.play('fall.huge', { x: m.x, y: 0, z: m.z }); sfx.play('boom', { x: m.x, y: 0, z: m.z, gain: 0.8 });
+        sfx.play('boom', { x: m.x, y: 0, z: m.z, gain: 0.8 });
         fx.burst(V1.x, V1.y, V1.z, 80, 4, 17, 0.9, 0.11, HY_HOT, 5, 0.05, 2);
         S.flash(0.8, 1.0, 0.6, 0.5);
         G.shake = Math.max(G.shake, 2.0);
@@ -2915,7 +2931,8 @@ if (vBle.g + vBle.b > 0.0) {
           sfx.play('zap', V2); sfx.play('magic.swell', V2);
         }
         d.w = wheelStart(sh);
-        if (!d.w) { finish(sh); return true; }              // 剩下的倍率太少（只有指定總倍率測試時才會發生）：不轉了
+        if (d.w) d.w.t0 += HY_FALL - 0.55;                    // 鏡頭多留一會兒看牠倒下，轉盤跟著晚一點開轉
+        if (!d.w) { D.fallT = 0; finish(sh); return true; }   // 接著照一般死亡倒地（倒地的時間重新算，聲音才對得上；畫面正全白，看不到銜接）。剩下的倍率太少（只有指定總倍率測試時才會發生）：不轉了
       }
       return false;
     }
@@ -2948,7 +2965,7 @@ if (vBle.g + vBle.b > 0.0) {
       if (q.u > T.r0 && q.u < T.r1) { sfx.roll('sum', dt, (q.u - T.r0) / q.roll, 0); q.acc += dt * 28; while (q.acc >= 1) { q.acc--; sumCoin(q, 1); } }   // 滾分時金幣不停往上噴
       if (!q.slam && q.u >= T.r1) {                                                                  // 定格：再爆一大把
         q.slam = true;
-        sfx.play('big.end'); sfx.play('coins.l', { gain: 0.55, delay: 0.08 });
+        sfx.play('big.end'); sfx.rollEnd('sum');
         for (j = 0; j < 40; j++) sumCoin(q, 1.4);
         S.flash(1.0, 0.85, 0.5, 0.18); SG.game.shake = Math.max(SG.game.shake, 0.35);
       }
