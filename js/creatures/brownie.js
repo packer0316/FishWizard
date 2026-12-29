@@ -8,11 +8,11 @@
 
   function build() {
     const glb = SG.assets.models.brownie;
-    if (!glb) throw Error('缺少 assets/models/brownie/Brownie_v3.glb');
+    if (!glb) throw Error('缺少 assets/models/brownie/Brownie_v5.glb');
     def.model = glb.scene;
     def.clips = names.map(name => {
       const clip = T.AnimationClip.findByName(glb.animations, name);
-      if (!clip || !clip.duration) throw Error('Brownie_v3.glb 缺少動作 ' + name);
+      if (!clip || !clip.duration) throw Error('Brownie_v5.glb 缺少動作 ' + name);
       return clip;
     });
     // 行走中張望、受擊時保留原步態。提燈側整條手臂一起動，握點不脫離手掌。

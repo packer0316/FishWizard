@@ -20,11 +20,11 @@
 
   function build() {
     const glb = SG.assets.models.werewolf;
-    if (!glb) throw Error('缺少 assets/models/werewolf/Werewolf_v2.glb');
+    if (!glb) throw Error('缺少 assets/models/werewolf/Werewolf_v4.glb');
     def.model = glb.scene;
     def.clips = Object.fromEntries(glb.animations.map(c => [c.name, c]));
     for (const name of names) {
-      if (!(def.clips[name] && def.clips[name].duration > 0)) throw Error('Werewolf_v2.glb 缺少動作 ' + name);
+      if (!(def.clips[name] && def.clips[name].duration > 0)) throw Error('Werewolf_v4.glb 缺少動作 ' + name);
     }
     def.clips['03_Scent'] = overlay(def.clips['03_Scent'], /^(Neck|Head|Jaw|Ear_)/);
     def.clips['09_Hit'] = overlay(def.clips['09_Hit'], /^(Spine|Chest|Neck|Head|Jaw|Ear_|Shoulder_|UpperArm_|Forearm_|Hand_|Fingers_|Tail)/);

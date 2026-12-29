@@ -266,8 +266,8 @@
         .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform sampler2D uNoiseT;\nuniform vec4 uHit;\nuniform vec4 uDiss;\nuniform vec4 uTint;\nuniform vec4 uRim;\nuniform float uStone;')
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + G_DISCARD)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + G_TINT)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.88, uStone);')
-        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - uStone;')
+        .replace('#include <roughnessmap_fragment>', 'float boxIron = (1.0 - sampledDiffuseColor.a) / 0.6, roughnessFactor = mix(mix(' + src.userData.metal[0].toFixed(3) + ', ' + src.userData.metal[1].toFixed(3) + ', boxIron), 0.88, uStone);')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = boxIron * (1.0 - uStone);')
         .replace('#include <output_fragment>', G_OUT);
     };
     return m;
@@ -313,35 +313,24 @@
   /* 肉的材質（cmat.make）加上木箱那條路。要在 cmat 換掉各個片段之前先包一層：木箱走自己的公式（同 woodMat），else 裡留給 cmat 換成肉的 */
   function boxed(inst, src) {
     var mat = inst.mesh.material, u = mat.userData.u, base = mat.onBeforeCompile, key = mat.customProgramCacheKey();
-    u.uBoxMap = { value: src.map }; u.uBoxNor = { value: src.normalMap }; u.uBoxOrm = { value: src.roughnessMap };
-    u.uBoxK = { value: new THREE.Vector4(src.normalScale.x, src.normalScale.y, src.roughness, src.metalness) };
+    u.uBoxMap = { value: src.map };                              // 木箱只有一張圖：凹凸已經畫進顏色，透明度記哪裡是鐵件（tools/cut_maps.js）
+    u.uBoxK = { value: new THREE.Vector2().fromArray(src.userData.metal) };      // 木頭、鐵件的粗糙度
     u.uBoxRim = { value: new THREE.Vector4().fromArray(G_RIM) };
     mat.customProgramCacheKey = function () { return key + '|chest'; };
     mat.onBeforeCompile = function (sh, r) {
       sh.vertexShader = swap(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nif (aD.w > 1.5) vRest = color;');
       var f = sh.fragmentShader;
-      f = swap(f, '#include <common>', '#include <common>\n#define BOX (vD.w > 1.5)\nuniform sampler2D uBoxMap, uBoxNor, uBoxOrm;\nuniform vec4 uBoxK, uBoxRim;');
+      f = swap(f, '#include <common>', '#include <common>\n#define BOX (vD.w > 1.5)\nuniform sampler2D uBoxMap;\nuniform vec2 uBoxK;\nuniform vec4 uBoxRim;\nfloat boxIron = 0.0;');
       f = swap(f, '#include <clipping_planes_fragment>', 'if (BOX) {\n' + G_DISCARD + '\n} else {\n#include <clipping_planes_fragment>\n}');
-      f = swap(f, '#include <color_fragment>', 'if (BOX) {\ndiffuseColor *= texture2D(uBoxMap, vM.xy);\n' + G_TINT + '\n} else {\n#include <color_fragment>\n}');
+      f = swap(f, '#include <color_fragment>', 'if (BOX) {\nvec4 t = texture2D(uBoxMap, vM.xy);\ndiffuseColor.rgb *= t.rgb; boxIron = (1.0 - t.a) / 0.6;\n' + G_TINT + '\n} else {\n#include <color_fragment>\n}');
       f = swap(f, '#include <metalnessmap_fragment>', [
         '#include <metalnessmap_fragment>',
         'if (BOX) {',
-        '  vec4 t = texture2D(uBoxOrm, vM.xy);',
-        '  roughnessFactor = mix(uBoxK.z * t.g, 0.88, uStone);',
-        '  metalnessFactor = uBoxK.w * t.b * (1.0 - uStone);',
+        '  roughnessFactor = mix(mix(uBoxK.x, uBoxK.y, boxIron), 0.88, uStone);',
+        '  metalnessFactor = boxIron * (1.0 - uStone);',
         '}'].join('\n'));
       f = swap(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vD.w > 2.5) geometryNormal = normal = -normal;');
-      f = swap(f, '#include <normal_fragment_maps>', [
-        'if (BOX) {',                                            // 同 three.js 的 perturbNormal2Arb
-        '  vec3 mapN = texture2D(uBoxNor, vM.xy).xyz * 2.0 - 1.0;',
-        '  mapN.xy *= uBoxK.xy;',
-        '  vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);',
-        '  vec2 st0 = dFdx(vM.xy), st1 = dFdy(vM.xy);',
-        '  vec3 q1perp = cross(q1, normal), q0perp = cross(normal, q0);',
-        '  vec3 T = q1perp * st0.x + q0perp * st1.x, B = q1perp * st0.y + q0perp * st1.y;',
-        '  float det = max(dot(T, T), dot(B, B)), k = det == 0.0 ? 0.0 : (vD.w > 2.5 ? -1.0 : 1.0) * inversesqrt(det);',
-        '  normal = normalize(T * (mapN.x * k) + B * (mapN.y * k) + normal * mapN.z);',
-        '} else {', '#include <normal_fragment_maps>', '}'].join('\n'));
+      f = swap(f, '#include <normal_fragment_maps>', 'if (!BOX) {\n#include <normal_fragment_maps>\n}');
       ['emissivemap_fragment', 'aomap_fragment'].forEach(function (n) { f = swap(f, '#include <' + n + '>', 'if (!BOX) {\n#include <' + n + '>\n}'); });       // 木箱沒有自發光、角色光、環境遮蔽
       f = swap(f, '#include <output_fragment>', 'if (!BOX) {\n#include <output_fragment>\n} else {\n' + G_OUT.replace(/uRim/g, 'uBoxRim') + '\n}');
       sh.fragmentShader = f;

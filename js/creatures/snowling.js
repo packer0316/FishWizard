@@ -7,11 +7,11 @@
 
   function build() {
     const glb = SG.assets.models.snowling;
-    if (!glb) throw Error('缺少 assets/models/snowling/Snowling_v2.glb');
+    if (!glb) throw Error('缺少 assets/models/snowling/Snowling_v4.glb');
     def.model = glb.scene;
     def.clips = names.map(name => {
       const clip = T.AnimationClip.findByName(glb.animations, name);
-      if (!clip || !clip.duration) throw Error('Snowling_v2.glb 缺少動作 ' + name);
+      if (!clip || !clip.duration) throw Error('Snowling_v4.glb 缺少動作 ' + name);
       return clip;
     });
     // 受擊只疊加上半身，避免把正在承重的腳抽回待機位置。

@@ -10,7 +10,7 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十七個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/worlds/RoyalLibrary_v1.glb`、`assets/models/miser/Miser_v12.glb`、`assets/models/wraith/Wraith_v4.glb`、`assets/models/treant/Treant_v3.glb`、`assets/models/dryad/Treant_v4.glb`、`assets/models/gargoyle/Gargoyle_v3.glb`、`assets/models/werewolf/Werewolf_v2.glb`、`assets/models/snowling/Snowling_v2.glb`、`assets/models/pumpkin/Pumpkin_v3.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v3.glb`、`assets/models/cockatrice/Cockatrice_v2.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十七個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/worlds/RoyalLibrary_v1.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb`、`assets/models/cockatrice/Cockatrice_v4.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
@@ -104,7 +104,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。遊戲畫面上不顯示積分。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
-- **上傳包**需保留 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/worlds/RoyalLibrary_v1.glb`、`assets/models/miser/Miser_v12.glb`、`assets/models/wraith/Wraith_v4.glb`、`assets/models/treant/Treant_v3.glb`、`assets/models/dryad/Treant_v4.glb`、`assets/models/gargoyle/Gargoyle_v3.glb`、`assets/models/werewolf/Werewolf_v2.glb`、`assets/models/snowling/Snowling_v2.glb`、`assets/models/pumpkin/Pumpkin_v3.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v3.glb` 和 `assets/models/cockatrice/Cockatrice_v2.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/worlds/RoyalLibrary_v1.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb` 和 `assets/models/cockatrice/Cockatrice_v4.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。
 - **更新平台上的版本**：點兩下「上傳平台.bat」。選版本（目前的資料夾或 main）→ 打包試開 → 確認 → 輸入平台密碼 → 上傳並核對線上版本。平台不用審核，傳完立刻上線。
   密碼不會寫進專案；選擇記住的話由 Windows 加密存在 `%LOCALAPPDATA%\ChineseFish`，執行 `上傳平台.bat --forget` 清除。平台一個帳號只能登入一處，上傳後瀏覽器要重新登入。
@@ -178,17 +178,17 @@ assets/worlds/Veilmoor_v3.glb  紫霧墓園的場景模型
 assets/worlds/RoyalLibrary_v1.glb  皇家魔法圖書館、懸浮魔法書與 PBR 貼圖
 assets/pack_veilmoor.js  墓園天空、月面、遠山、地表與風場貼圖
 assets/pack_library.js   皇家魔法圖書館的四幅手稿合併貼圖
-assets/models/miser/Miser_v12.glb  鐵鍊守財奴 V12 模型、骨架、動畫與 PBR 貼圖
-assets/models/wraith/Wraith_v4.glb  黑袍幽魂 V4 模型、骨架、動畫與 PBR 貼圖
-assets/models/treant/Treant_v3.glb  古樹人 V3 模型、骨架、動畫與 PBR 貼圖
-assets/models/dryad/Treant_v4.glb   樹精 V4 模型、骨架、動畫與 PBR 貼圖
-assets/models/gargoyle/Gargoyle_v3.glb  石像鬼 V3 模型、骨架、動畫與 PBR 貼圖
-assets/models/werewolf/Werewolf_v2.glb  月夜狼人 V2 模型、骨架、動畫與 PBR 貼圖
-assets/models/snowling/Snowling_v2.glb  小雪怪 V2 模型、骨架、動畫與 PBR 貼圖
-assets/models/pumpkin/Pumpkin_v3.glb    南瓜小怪 V3 模型、動畫、PBR 貼圖與逐幀滾動距離
+assets/models/miser/Miser_v13.glb  鐵鍊守財奴 V13 模型、骨架、動畫與 PBR 貼圖
+assets/models/wraith/Wraith_v5.glb  黑袍幽魂 V5 模型、骨架、動畫與 PBR 貼圖
+assets/models/treant/Treant_v5.glb  古樹人 V5 模型、骨架、動畫與 PBR 貼圖
+assets/models/dryad/Treant_v6.glb   樹精 V6 模型、骨架、動畫與 PBR 貼圖
+assets/models/gargoyle/Gargoyle_v4.glb  石像鬼 V4 模型、骨架、動畫與 PBR 貼圖
+assets/models/werewolf/Werewolf_v4.glb  月夜狼人 V4 模型、骨架、動畫與 PBR 貼圖
+assets/models/snowling/Snowling_v4.glb  小雪怪 V4 模型、骨架、動畫與 PBR 貼圖
+assets/models/pumpkin/Pumpkin_v4.glb    南瓜小怪 V4 模型、動畫、PBR 貼圖與逐幀滾動距離
 assets/models/wizard/PlayerWizard_v6.glb  玩家巫師 V6 模型、骨架、動畫與 PBR 貼圖
-assets/models/brownie/Brownie_v3.glb  布朗尼家精 V3 模型、骨架、動畫與 PBR 貼圖
-assets/models/cockatrice/Cockatrice_v2.glb  雞蛇 V2 模型、骨架、動畫與 PBR 貼圖
+assets/models/brownie/Brownie_v5.glb  布朗尼家精 V5 模型、骨架、動畫與 PBR 貼圖
+assets/models/cockatrice/Cockatrice_v4.glb  雞蛇 V4 模型、骨架、動畫與 PBR 貼圖
 js/gargoyle_light.js  石像鬼翼膜裂紋及雙眼的藍光控制
 assets/ui/          HUD 與自動面板的圖、點陣數字（由 tools/ui_sprites.js 產生）
 js/gunzip.js        解開壓縮過的 GLB（內建解壓；舊瀏覽器用自己寫的，`?gunzip=js` 可強制使用）
@@ -292,6 +292,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   讀檔時用形體的指紋比對，改了形體忘了重烤也不會顯示舊外形，那幾塊會退回現場雕，只是載入變慢，主控台會提醒。`?bake=0` 可以全部現場雕，用來對照。
 - **怪物頭像預先拍好**（在 [js/portraits.js](js/portraits.js)）：16 張存在 `assets/pack_portraits.js`（約 0.6 MB）。再次開啟約快 0.4 秒；第一次開啟幾乎沒差（貼圖上傳顯示卡的工作移到後面的「準備各個場景」）。
   取景、模型檔或雕塑外形改過的，那幾隻會退回載入時現場拍，主控台會提醒；只改材質、貼圖內容（檔案大小沒變）或姿勢時遊戲看不出來，要自己重拍。`?portraits=live` 可以全部現場拍，用來對照。
+- **每隻怪物只有一張貼圖**：十隻 GLB 怪物與貪婪寶箱的木箱，由 `node tools/cut_maps.js` 把顏色圖拼成一張，凹凸畫進顏色，粗糙與金屬改成每種材質一個值，材質只留看起來真的不同的（共 68 → 31 種、貼圖 69 → 11 張、約 33 → 17 MB）。配方在 [cut_maps.json](tools/cut_maps.json)；重做時會自動先跑減面工具。
 - **怪物材質合併**（[js/slotmat.js](js/slotmat.js)）：一隻怪物身上的好幾種材質用同一支著色器一次畫完，每隻只要 2 次繪製（畫面、影子）。貼圖維持原尺寸，不放大。`?merge=0` 可以關掉對照。省到的主要是程式送資料的時間，顯示卡的時間跟不合併差不多。
 - **主角與場景也合併**（同一支 [js/slotmat.js](js/slotmat.js)，`S.scene`、`S.tint`、`S.flats`）：主角 2 種材質併成 1 種。每個場景把不透明的部位併成一種、鏤空的植物併成一種，只差顏色的石材把顏色寫進頂點。
   沒有怪物時的繪製次數（1080p，含影子與 13 次後製）：古堡 51 → 26、廣場 49 → 25、祭壇 39 → 29、宴會廳 38 → 23、墓園 54 → 26。
@@ -313,31 +314,31 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   （布朗尼、樹人、巨人、妖精、幽魂、龍、石像鬼、雞蛇、狼人、九頭蛇、會咬人的寶箱）。
   石輪上的符文是古日耳曼的如尼字母與鍊金術記號（皆為公有領域），排列沒有意義、純裝飾。
   不使用任何既有影視／小說作品的名稱、角色、建築或設計。
-- **鐵鍊守財奴 V12** 使用獨立的 [Miser_v12.glb](assets/models/miser/Miser_v12.glb)。檔內有 14,999 個三角面、21 段動畫、20 組材質與 20 張內嵌貼圖，無須額外的角色貼圖目錄。
+- **鐵鍊守財奴 V13** 使用獨立的 [Miser_v13.glb](assets/models/miser/Miser_v13.glb)。檔內有 14,999 個三角面、21 段動畫、4 種材質與 1 張內嵌貼圖，無須額外的角色貼圖目錄。
   [config.js](js/config.js) 的 MISER_SCALE 為 1.30。角色基準倍率由 1.75 調為 2.275，處刑台和牌組同步放大。錢袋的受壓凹陷、袋尾隆起與拖曳動作已烘焙到模型，麻布的法線和環境遮蔽、粗糙度、金屬度合併貼圖也在 GLB 內。第 07 至 10 段由念力拖行，雙鏈自由擺動。第 11 段開始拽上台時才甩鏈，左、右鏈尾分別在第 8、14 幀扣住。
   [MiserGrip7.js](js/creatures/MiserGrip7.js) 在第 13 至 17 段依剩餘張數調整握姿與指腹陰影。抽到鬼牌時，所選牌的位置決定哪隻手主拉，兩次拉回後才鬆手。部署 V12 模型時請保留此腳本。
   第 19 段落刀命中時（從 0 起算第 11 幀），雙臂開始卸力，手腕與手指順勢下垂，手銬和鏈節一起擺動。頭部落入籃中時，下側耳朵受壓彎折，上側耳朵延遲下垂。第 20 段保留落籃姿勢，獨立眼球與頭部同步消融。
   [miser.js](js/creatures/miser.js) 控制骨架動畫和消融，[cmat.js](js/cmat.js) 為原有 PBR 材質加上角色光、受擊閃光和石化，[env.js](js/env.js) 產生共用環境反射。卡牌與處刑台由 [cards.js](js/cards.js) 和 [scaffold.js](js/scaffold.js) 建立。
-- **黑袍幽魂 V4** 使用獨立的 [Wraith_v4.glb](assets/models/wraith/Wraith_v4.glb)。由 V3 的 14,584 面減到 7,901 個三角面（斗篷的貼圖重新攤平、細節烤進同樣大小的貼圖），檔內有 154 根骨骼、9 段動畫、8 組材質與 7 張貼圖。袖口和下襬的分片擺動已烘焙在動畫內。
-  兜帽、袖口和下襬的深藍灰色來自 GLB 內的 `CinderWool` 材質，`baseColorFactor` 為 `[0.475, 0.715, 1, 1]`。重新匯出時請保留這組線性 RGBA 值。
+- **黑袍幽魂 V5** 使用獨立的 [Wraith_v5.glb](assets/models/wraith/Wraith_v5.glb)。由 V3 的 14,584 面減到 7,901 個三角面（斗篷的貼圖重新攤平、細節烤進同樣大小的貼圖），檔內有 154 根骨骼、9 段動畫、4 種材質與 1 張貼圖。袖口和下襬的分片擺動已烘焙在動畫內。
+  兜帽、袖口和下襬的深藍灰色已經乘進貼圖（原本是 `CinderWool` 材質的倍率）。改顏色直接改貼圖。
   [wraith.js](js/creatures/wraith.js) 為每隻幽魂建立獨立骨架和動畫播放器。靈魂鎖鏈從提燈掛點出發，依 [shows.js](js/shows.js) 的出鏈、收鏈和引爆時間播放動作。
-- **古樹人 V3** 使用獨立的 [Treant_v3.glb](assets/models/treant/Treant_v3.glb)。檔內有 14,662 個三角面、59 根骨骼、10 段動畫、8 組材質與 4 張貼圖。眼部由 `Watchfire` 材質直接發光，沒有眼球或瞳孔。
+- **古樹人 V5** 使用獨立的 [Treant_v5.glb](assets/models/treant/Treant_v5.glb)。由 V3 的 14,662 面減到 7,960 個三角面，檔內有 59 根骨骼、10 段動畫、4 種材質與 1 張貼圖。眼部由 `Watchfire` 材質直接發光，沒有眼球或瞳孔。
   [treant.js](js/creatures/treant.js) 用第 04 段播放巡場砸地。擊殺時切到第 05 段，在 0.95 秒張開雙掌貼地，接第 06 段持續施法。[shows.js](js/shows.js) 從兩掌中心放出魔藤，處理牽引與派彩。
   魔藤一根短的 116 面、高的 142 面（原本 1,036／1,328 面），發光的紋路由著色器直接畫在藤身上。3D 血珠（[blood.js](js/blood.js)）最多 1,224 顆、約 7.8 萬面，預設關掉（`config.js` 的 `bloodDrops`）；藤上裹的血照樣有。
-- **樹精** 使用 [Treant_v4.glb](assets/models/dryad/Treant_v4.glb)，含 14,978 個三角面、107 個骨架節點、10 段動畫與 3 張貼圖。02 由十條根交替蠕行，04 與 05 站直、右手前伸半握，雙手分指施力。眼睛與笑口分開發光。
+- **樹精 V6** 使用 [Treant_v6.glb](assets/models/dryad/Treant_v6.glb)，由 V4 的 14,978 面減到 7,708 個三角面（遊戲裡畫 7,982 面），含 107 個骨架節點、10 段動畫、3 種材質與 1 張貼圖。02 由十條根交替蠕行，04 與 05 站直、右手前伸半握，雙手分指施力。眼睛與笑口分開發光。
   樹精和古樹人共用「根脈纏繞」的倍率表與演出。樹精在巡場 1.32 秒取 `groundCast`、擊殺 0.95 秒取 `groundShow` 的地面座標，手掌位置獨立。吸收完成才從 06 轉入 09 或 10 倒地。
-- **石像鬼 V3** 使用 [Gargoyle_v3.glb](assets/models/gargoyle/Gargoyle_v3.glb)，內含 11,046 個三角面、31 根骨骼、6 段動畫與 4 張貼圖。
+- **石像鬼 V4** 使用 [Gargoyle_v4.glb](assets/models/gargoyle/Gargoyle_v4.glb)，內含 11,046 個三角面、31 根骨骼、6 段動畫、2 種材質與 1 張貼圖。裂紋與眼睛的藍光藏在這張圖的透明度裡。
   [gargoyle.js](js/creatures/gargoyle.js) 混合振翼、滑翔、咆哮、受擊與墜地動作。遊戲依鏡頭位置即時計算回首角度，預錄的 03_Gaze 留給模型檢視器。
   [gargoyle_light.js](js/gargoyle_light.js) 讓翼膜裂紋以 3.2 秒為週期明暗交替，每隻各有相位。雙眼維持藍光，與裂紋一起在墜地時熄滅。
-- **雞蛇 V2** 使用 [Cockatrice_v2.glb](assets/models/cockatrice/Cockatrice_v2.glb)，含 11,366 個三角面、36 根動作骨、4 個掛點、8 段動畫與 3 張貼圖。
+- **雞蛇 V4** 使用 [Cockatrice_v4.glb](assets/models/cockatrice/Cockatrice_v4.glb)，由 V2 的 11,366 面減到 5,966 個三角面，含 36 根動作骨、4 個掛點、8 段動畫、2 種材質與 1 張貼圖。
   用 `?showcase=cockatrice&act=1&sway=0` 查看展翼啼叫，或用 `?only=cockatrice` 查看行走。石化凝視在第 1 秒從 `gazeSocket` 發射，動作由 `06_Gaze` 銜接左右倒地。目標選擇、定身時間與派彩仍由 [shows.js](js/shows.js) 控制。
-- **小雪怪 V2** 使用 [Snowling_v2.glb](assets/models/snowling/Snowling_v2.glb)，含 7,498 個三角面、28 根骨骼、6 段動畫、4 種材質與 4 張內嵌貼圖。
-- **南瓜小怪 V3** 使用 [Pumpkin_v3.glb](assets/models/pumpkin/Pumpkin_v3.glb)，含 2,992 個三角面、23 根骨骼、6 段動畫、3 種材質與 5 張內嵌貼圖。
+- **小雪怪 V4** 使用 [Snowling_v4.glb](assets/models/snowling/Snowling_v4.glb)，由 V2 的 7,498 面減到 3,668 個三角面（遊戲裡畫 3,960 面），含 28 根骨骼、6 段動畫、3 種材質與 1 張內嵌貼圖。
+- **南瓜小怪 V4** 使用 [Pumpkin_v4.glb](assets/models/pumpkin/Pumpkin_v4.glb)，含 2,992 個三角面、23 根骨骼、6 段動畫、2 種材質與 1 張內嵌貼圖。
   [pumpkin.js](js/creatures/pumpkin.js) 按模型內的 `rollingDistance` 逐幀計算位移。往左側滾時反向播放，讓笑臉朝向玩家。擊倒時從當下的姿勢銜接 `06_Burst`，沿用 GLB 的 fragments 資料與骨架動畫。14 塊帶切面的瓜皮和 6 顆瓜籽先散開彈跳（比 GLB 烘好的飛得更快、更遠、更高：`blast`、`FAR`、`HIGH`），同時用粒子噴出汁霧、汁液、碎瓜肉和火星（`spray`，一次約 260 顆，被石化的改噴石屑），0.95 秒後由材質消融，1.6 秒後回收。
-- **布朗尼家精 V3** 使用 [Brownie_v3.glb](assets/models/brownie/Brownie_v3.glb)，由 V2 的 14,826 面減到 6,933 個三角面，含 34 根骨骼、6 段動畫、6 種材質與 13 張內嵌貼圖。頭、含脖子與四肢的身體、衣服、燈籠各自獨立。
+- **布朗尼家精 V5** 使用 [Brownie_v5.glb](assets/models/brownie/Brownie_v5.glb)，由 V2 的 14,826 面減到 3,953 個三角面，含 34 根骨骼、6 段動畫、3 種材質與 1 張內嵌貼圖。頭、含脖子與四肢的身體、衣服、燈籠各自獨立。
   [brownie.js](js/creatures/brownie.js) 依行程取樣碎步，在步態上疊加張望與受擊。提燈暖光跟隨火焰骨骼，跪倒時與燈芯一起熄滅。
 
-- **月夜狼人 V2** 使用 [Werewolf_v2.glb](assets/models/werewolf/Werewolf_v2.glb)，含 7,966 個三角面、35 根骨骼、11 段動畫、8 組材質與 3 張內嵌貼圖。尾巴是獨立網格，由六節骨骼帶動。
+- **月夜狼人 V4** 使用 [Werewolf_v4.glb](assets/models/werewolf/Werewolf_v4.glb)，由 V2 的 7,966 面減到 5,417 個三角面（遊戲裡畫 5,989 面），含 35 根骨骼、11 段動畫、3 種材質與 1 張內嵌貼圖。尾巴是獨立網格，由六節骨骼帶動。
   [werewolf.js](js/creatures/werewolf.js) 依移動距離控制潛行，在步態上疊加嗅探與受擊。模型在遊戲中等比放大 6%，使壓低肩背後的高度接近原版。
   月下狂獵沿用 [shows.js](js/shows.js) 的選敵和派彩，取 11_Hunt 的開場及收尾，在中間依每個目標身高銜接撲擊、跳躍與左右揮爪。08_Leap 的預覽跳高曲線會在載入時扣掉，實際高度由場上目標決定。
 - **玩家巫師 V6** 使用 [PlayerWizard_v6.glb](assets/models/wizard/PlayerWizard_v6.glb)，由 V5 的 14,918 面減到 3,911 個三角面，細節烤進同樣大小的貼圖，含 41 根骨骼與 512 PBR 貼圖。

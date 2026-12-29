@@ -20,17 +20,17 @@ const GAME_FILES = [
   /^\/(?:js\/(?:creatures\/)?|lib\/)[\w-]+(?:\.min)?\.js$/,
   /^\/assets\/(?:pack_\w+\.js|audio\/bgm\.mp3|help\/\w+\.jpg)$/,
   /^\/assets\/ui\/(?:fonts\.js|\w+\.png)$/,
-  /^\/assets\/models\/miser\/Miser_v12\.glb$/,
-  /^\/assets\/models\/wraith\/Wraith_v4\.glb$/,
-  /^\/assets\/models\/treant\/Treant_v3\.glb$/,
-  /^\/assets\/models\/dryad\/Treant_v4\.glb$/,
-  /^\/assets\/models\/gargoyle\/Gargoyle_v3\.glb$/,
-  /^\/assets\/models\/werewolf\/Werewolf_v2\.glb$/,
-  /^\/assets\/models\/snowling\/Snowling_v2\.glb$/,
-  /^\/assets\/models\/pumpkin\/Pumpkin_v3\.glb$/,
+  /^\/assets\/models\/miser\/Miser_v13\.glb$/,
+  /^\/assets\/models\/wraith\/Wraith_v5\.glb$/,
+  /^\/assets\/models\/treant\/Treant_v5\.glb$/,
+  /^\/assets\/models\/dryad\/Treant_v6\.glb$/,
+  /^\/assets\/models\/gargoyle\/Gargoyle_v4\.glb$/,
+  /^\/assets\/models\/werewolf\/Werewolf_v4\.glb$/,
+  /^\/assets\/models\/snowling\/Snowling_v4\.glb$/,
+  /^\/assets\/models\/pumpkin\/Pumpkin_v4\.glb$/,
   /^\/assets\/models\/wizard\/PlayerWizard_v6\.glb$/,
-  /^\/assets\/models\/brownie\/Brownie_v3\.glb$/,
-  /^\/assets\/models\/cockatrice\/Cockatrice_v2\.glb$/
+  /^\/assets\/models\/brownie\/Brownie_v5\.glb$/,
+  /^\/assets\/models\/cockatrice\/Cockatrice_v4\.glb$/
 ];
 
 // 只允許遊戲頁面和執行時資源。先驗證原始路徑，避免 URL 正規化吃掉 ../。

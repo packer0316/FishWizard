@@ -1,4 +1,4 @@
-/* 黑袍幽魂 V4。從 Wraith_v4.glb 讀取角色、PBR 材質與九段骨架動畫。
+/* 黑袍幽魂 V5。從 Wraith_v5.glb 讀取角色、PBR 材質與九段骨架動畫。
  * 遊戲負責世界位置、命中、獎勵、停格、鎖鏈和爆炸。此處只更新骨架、材質與局部發光。 */
 (function () {
   'use strict';
@@ -253,7 +253,7 @@
     anchors:{eyes:['eyes',[0,0,0]],lantern:['lantern',[0,0,0]],chest:['chest',[0,-.05,.15]]},
     build() {
       const glb=SG.assets.models.wraith;
-      if (!glb) throw Error('缺少 assets/models/wraith/Wraith_v4.glb');
+      if (!glb) throw Error('缺少 assets/models/wraith/Wraith_v5.glb');
       def.model=glb.scene;
       def.actions=[null];
       for (const name of clipNames) {

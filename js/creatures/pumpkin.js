@@ -7,7 +7,7 @@
 
   function build() {
     const glb = SG.assets.models.pumpkin;
-    if (!glb) throw Error('缺少 Pumpkin_v3.glb');
+    if (!glb) throw Error('缺少 Pumpkin_v4.glb');
     def.model = glb.scene;
     def.clips = names.map(name => {
       const clip = T.AnimationClip.findByName(glb.animations, name);

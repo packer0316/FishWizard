@@ -8,13 +8,13 @@
 
   function build() {
     const glb = SG.assets.models.cockatrice;
-    if (!glb) throw Error('缺少 assets/models/cockatrice/Cockatrice_v2.glb');
+    if (!glb) throw Error('缺少 assets/models/cockatrice/Cockatrice_v4.glb');
     def.model = glb.scene;
     // 材質合併之後就讀不到眼睛原本的琥珀色，先在原始模型上記下來。
     def.model.traverse(o => { if (o.isMesh && o.material.name === 'Basilisk_Amber') def.amber = o.material.emissive.clone(); });
     def.clips = names.map(name => {
       const clip = T.AnimationClip.findByName(glb.animations, name);
-      if (!clip || !clip.duration) throw Error('Cockatrice_v2.glb 缺少動作 ' + name);
+      if (!clip || !clip.duration) throw Error('Cockatrice_v4.glb 缺少動作 ' + name);
       return clip;
     });
     // 以待機首格為基準，側頭和受擊時腳爪仍然沿著步態交替落地。

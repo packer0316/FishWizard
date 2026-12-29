@@ -82,7 +82,7 @@
       tan: meshes.some(m => m.geometry.attributes.tangent && m.material.normalMap) };   // 有的模型附切線、有的沒有：法線貼圖的算法不同，兩種都要跟原本一樣
     set.col = new Float32Array(N * 4);                        // 顏色 rgb、粗糙度
     set.pbr = new Float32Array(N * 4);                        // 金屬、法線強度、環境遮蔽強度、鏤空門檻
-    set.emi = new Float32Array(N * 4);                        // 自發光 rgb、旗標（1 不受光、2 不投影、4 法線貼圖的 y 反向、8 只有單面、16 熄掉就消失、32 半透明、64 不接收影子）
+    set.emi = new Float32Array(N * 4);                        // 自發光 rgb、旗標（1 不受光、2 不投影、4 法線貼圖的 y 反向、8 只有單面、16 熄掉就消失、32 半透明、64 不接收影子、128 發光藏在顏色圖的透明度裡）
     set.ext = cfg.pick ? new Float32Array(N * 4) : null;      // 場景才有：環境反射強度、編號
     set.lay = new Float32Array(N * 4).fill(-1);               // 顏色、法線、粗糙金屬、自發光各用哪一張（單元 × 64 + 層）；-1 = 沒有
     const srgb = [], linear = [];
@@ -101,9 +101,10 @@
       set.col.set([c.r, c.g, c.b, m.roughness === undefined ? 1 : m.roughness], k);
       set.pbr.set([m.metalness || 0, nor ? m.normalScale.x : 0, orm && m.aoMap ? m.aoMapIntensity : 0, m.alphaTest || 0], k);
       const e = m.emissive, ei = e ? m.emissiveIntensity : 0;
-      set.emi.set([e ? e.r * ei : 0, e ? e.g * ei : 0, e ? e.b * ei : 0, (flat ? 1 : 0) + ((cast && !cast(m)) || blend.indexOf(m.name) >= 0 ? 2 : 0) + (blend.indexOf(m.name) >= 0 ? 32 : 0) + (flipY ? 4 : 0) + (m.side !== T.DoubleSide ? 8 : 0) + (fade.indexOf(m.name) >= 0 ? 16 : 0) + (cfg.pick && !meshes.find(o => o.material === m).receiveShadow ? 64 : 0)], k);
+      set.emi.set([e ? e.r * ei : 0, e ? e.g * ei : 0, e ? e.b * ei : 0, (flat ? 1 : 0) + ((cast && !cast(m)) || blend.indexOf(m.name) >= 0 ? 2 : 0) + (blend.indexOf(m.name) >= 0 ? 32 : 0) + (flipY ? 4 : 0) + (m.side !== T.DoubleSide ? 8 : 0) + (fade.indexOf(m.name) >= 0 ? 16 : 0) + (cfg.pick && !meshes.find(o => o.material === m).receiveShadow ? 64 : 0) + (m.userData.glow ? 128 : 0)], k);
+      if (m.userData.glow) set.glow = m.userData.glow;
       if (set.ext) set.ext.set([m.envMapIntensity, cfg.tag ? cfg.tag(m) : 0], k);
-      set.lay.set([layer(srgb, m.map), layer(linear, nor), layer(linear, orm), layer(srgb, m.emissiveMap)], k);
+      set.lay.set([layer(srgb, m.map), layer(linear, nor), layer(linear, orm), layer(srgb, m.userData.glow ? null : m.emissiveMap)], k);
       // 只有環境遮蔽、沒有粗糙金屬圖（或反過來）的情形：目前的模型沒有，遇到就擋下來，不要默默畫錯
       if (orm && !m.roughnessMap) throw Error('slotmat：只有環境遮蔽圖 ' + m.name);
       if (m.alphaTest > 0) set.masked = true;
@@ -182,7 +183,7 @@
         `\nvec4 tex${p}(float code) {\n  int c = int(code + 0.5), u = c >> 6;\n` + U.map((t, i) => i < U.length - 1 ? `  if (u == ${i}) return ${one(t, i)};\n` : `  return ${one(t, i)};\n`).join('') + '}';
     }).join('\n');
   }
-  const kindKey = set => ['S', 'L'].map(p => set.pool[p].map(t => t.isDataArrayTexture ? 'a' : 't').join('')).join('_') + Object.keys(set.has).map(k => set.has[k] ? 1 : 0).join('') + set.n + (set.masked ? 'm' : '') + (set.tan ? 'T' : '') + (set.cull ? 'c' : '') + (set.fade ? 'f' : '') + (set.blend ? 'b' : '') + (set.ext ? 'e' : '') + (set.vc ? '' : 'n') + (set.recv ? 'r' : '');
+  const kindKey = set => ['S', 'L'].map(p => set.pool[p].map(t => t.isDataArrayTexture ? 'a' : 't').join('')).join('_') + Object.keys(set.has).map(k => set.has[k] ? 1 : 0).join('') + set.n + (set.masked ? 'm' : '') + (set.tan ? 'T' : '') + (set.cull ? 'c' : '') + (set.fade ? 'f' : '') + (set.blend ? 'b' : '') + (set.ext ? 'e' : '') + (set.vc ? '' : 'n') + (set.recv ? 'r' : '') + (set.glow ? 'g' + set.glow : '');
   function common(set) {
     return `
 varying vec2 vSUv;
@@ -193,6 +194,10 @@ uniform vec4 uSlotCol[${set.n}], uSlotPbr[${set.n}], uSlotEmi[${set.n}], uSlotLa
   // slots.double = 'cull'：單面的部位丟掉看不到的那一面。放在 main 的第一行，後面的光照都不用算
   const cull = (set, sh, face) => { if (set.cull) sh.fragmentShader = sh.fragmentShader.replace('void main() {', `void main() {
 if (${face} && (int(uSlotEmi[int(vSlot + 0.5) >> 2].w + 0.5) & 8) != 0) discard;`); };
+
+  /* 發光藏在顏色圖的透明度裡（石像鬼的裂紋，tools/cut_maps.js 做的）：少一張跟身體一樣大的發光圖。
+   * 透明度 1 = 不發光、0.4 = 最亮（不用到 0，有的瀏覽器會把全透明的顏色清成黑的）。a = [紅的倍率, 次方, 綠的倍率, 次方]，藍 = 原值 */
+  S.glow = (a, alpha) => `{ float g = pow(clamp((1.0 - ${alpha}) / 0.6, 0.0, 1.0), 2.2); totalEmissiveRadiance *= vec3(${a[0].toFixed(3)} * pow(g, ${a[1].toFixed(3)}), ${a[2].toFixed(3)} * pow(g, ${a[3].toFixed(3)}), g); }`;
 
   S.bind = function (mat) {
     const set = S.sets[mat.userData && mat.userData.slotKey];
@@ -237,7 +242,7 @@ if (${face} && (int(uSlotEmi[int(vSlot + 0.5) >> 2].w + 0.5) & 8) != 0) discard;
         .replace('#include <common>', `#include <common>${common(set)}
 ${decl(set, ['S', 'L'])}
 ${set.tan ? 'varying vec3 vSTan, vSBit;' : ''}
-vec4 sC, sP, sE, sL; vec3 sBase, sORM = vec3(1.0); float sFace = 1.0; int sFlag = 0, sCode = 0;${set.ext ? ' float sEnv = 1.0, sTag = 0.0;' : ''}
+vec4 sC, sP, sE, sL; vec3 sBase, sORM = vec3(1.0); float sFace = 1.0${set.glow ? ', sGlow = 1.0' : ''}; int sFlag = 0, sCode = 0;${set.ext ? ' float sEnv = 1.0, sTag = 0.0;' : ''}
 vec3 slotNormal(vec3 eye, vec3 N, vec3 mapN, float face) {      // 同 three.js 的 perturbNormal2Arb
   vec3 q0 = dFdx(eye), q1 = dFdy(eye);
   vec2 st0 = dFdx(vSUv), st1 = dFdy(vSUv);
@@ -252,7 +257,7 @@ vec3 slotNormal(vec3 eye, vec3 N, vec3 mapN, float face) {      // 同 three.js 
   sFace = (sCode & 1) == 1 ? -1.0 : 1.0;
   sC = uSlotCol[i]; sP = uSlotPbr[i]; sE = uSlotEmi[i]; sL = uSlotLay[i]; sFlag = int(sE.w + 0.5);${set.ext ? ' sEnv = uSlotExt[i].x; sTag = uSlotExt[i].y;' : ''}${set.fade ? '\n  if ((sFlag & 16) != 0 && sE.r + sE.g + sE.b < 0.002) discard;' : ''}
   diffuseColor.rgb *= sC.rgb;
-  ${set.has.map ? 'if (sL.x >= 0.0) diffuseColor *= texS(sL.x);' : ''}
+  ${!set.has.map ? '' : set.glow ? 'if (sL.x >= 0.0) { vec4 t = texS(sL.x); if ((sFlag & 128) != 0) { sGlow = t.a; t.a = 1.0; } diffuseColor *= t; }' : 'if (sL.x >= 0.0) diffuseColor *= texS(sL.x);'}
   sBase = diffuseColor.rgb${set.vc ? ' * vColor' : ''};                          // 調色、石化之前的顏色，給不受光的部位用
   ${set.has.orm ? 'if (sL.z >= 0.0) sORM = texL(sL.z).rgb;' : ''}
 }`)
@@ -273,7 +278,7 @@ if (sL.y >= 0.0) {
 }` : '')
         .replace('#include <emissivemap_fragment>', `
 totalEmissiveRadiance = sE.rgb;
-${set.has.emissive ? 'if (sL.w >= 0.0) totalEmissiveRadiance *= texS(sL.w).rgb;' : ''}`)
+${set.has.emissive ? 'if (sL.w >= 0.0) totalEmissiveRadiance *= texS(sL.w).rgb;' : ''}${set.glow ? 'if ((sFlag & 128) != 0) ' + S.glow(set.glow, 'sGlow') : ''}`)
         .replace('#include <aomap_fragment>', `
 if (sP.z > 0.0) {
   float ambientOcclusion = (sORM.r - 1.0) * sP.z + 1.0;

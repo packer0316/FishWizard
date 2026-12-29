@@ -78,9 +78,10 @@
       if (materials.has(src)) return materials.get(src);
       const mat = src.clone();
       mat.userData.u = u;
-      mat.customProgramCacheKey = () => 'glb-character-' + mat.type;
+      mat.customProgramCacheKey = () => 'glb-character-' + mat.type + (mat.userData.glow || '');
       mat.onBeforeCompile = sh => {
         if (mat.isMeshStandardMaterial) SG.cmat.importedPBR(sh, u);
+        if (mat.userData.glow && !mat.slotU) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', SG.slotmat.glow(mat.userData.glow, 'sampledDiffuseColor.a'));   // 不合併材質時（?merge=0）
         dissolve(sh, u, false);
       };
       SG.slotmat.bind(mat);

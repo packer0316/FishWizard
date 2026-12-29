@@ -51,7 +51,7 @@
   }
 
   /* ---------- 燙金圖樣（畫布）：左半 = 封面（羅盤星紋章＋雙框），右半 = 封底（雙框＋菱形）
-   *   map = 金箔（透明底），emis = 只有紋章會發光 ---------- */
+   *   map = 金箔（透明底）。只有封面的紋章會發光：著色器照位置圈出來，不用另外一張圖；emis 只有 ?merge=0 用 ---------- */
   var TW = 256, TH = 400;
   function drawCover(g, ox, front, glowOnly) {
     var cx = ox + TW / 2, cy = TH / 2;
@@ -249,17 +249,17 @@
 
     spawn: function () {
       var inst = kit.instance(def.model, { detA: 'leather', detB: 'linen', scaleA: 10, scaleB: 14, bumpA: 0.0024, bumpB: 0.0006, rim: [0.09, 0.06, 0.05, 3.0] });
-      if (!TEX) TEX = { map: makeTex(false), emis: makeTex(true), glow: glowTex() };
+      if (!TEX) TEX = { map: makeTex(false), glow: glowTex() };
       if (SG.slotmat.on) {
-        var foil = inst.foil = { uFoilMap: { value: TEX.map }, uFoilEmi: { value: TEX.emis }, uFoil: { value: new THREE.Vector2(3, 1) } };      // 自發光強度、不透明度
-        SG.slotmat.over(inst, { key: 'book', uniforms: foil, head: 'uniform sampler2D uFoilMap, uFoilEmi;\nuniform vec2 uFoil;', lift: 0.006, rough: '0.36', metal: '0.85',
-          color: 'diffuseColor = texture2D(uFoilMap, vM.xy);\ndiffuseColor.a *= uFoil.y;\nif (diffuseColor.a < 0.01) discard;\ntotalEmissiveRadiance = vec3(1.0, 0.58, 0.2) * uFoil.x * texture2D(uFoilEmi, vM.xy).rgb;',
+        var foil = inst.foil = { uFoilMap: { value: TEX.map }, uFoil: { value: new THREE.Vector2(3, 1) } };      // 自發光強度、不透明度
+        SG.slotmat.over(inst, { key: 'book', uniforms: foil, head: 'uniform sampler2D uFoilMap;\nuniform vec2 uFoil;', lift: 0.006, rough: '0.36', metal: '0.85',
+          color: 'diffuseColor = texture2D(uFoilMap, vM.xy);\nfloat glow = pow(diffuseColor.a, 2.2) * step(length((vM.xy - vec2(0.25, 0.5)) * vec2(' + TW * 2 + '.0, ' + TH + '.0)), 105.2);\ndiffuseColor.a *= uFoil.y;\nif (diffuseColor.a < 0.01) discard;\ntotalEmissiveRadiance = vec3(1.0, 0.440, 0.087) * uFoil.x * glow;',
           out: 'gl_FragColor = vec4(outgoingLight * diffuseColor.a, diffuseColor.a);' });
         inst.decal = null;
         inst.aura = halo(inst);
         return inst;
       }
-      var dm = new THREE.MeshStandardMaterial({ map: TEX.map, emissiveMap: TEX.emis, emissive: new THREE.Color(1.0, 0.58, 0.2), emissiveIntensity: 3,
+      var dm = new THREE.MeshStandardMaterial({ map: TEX.map, emissiveMap: TEX.emis || (TEX.emis = makeTex(true)), emissive: new THREE.Color(1.0, 0.58, 0.2), emissiveIntensity: 3,
         metalness: 0.85, roughness: 0.36, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       var dec = new THREE.SkinnedMesh(def.decal, dm);
       inst.mesh.add(dec);
