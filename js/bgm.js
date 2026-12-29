@@ -1,5 +1,5 @@
-/* 背景音樂：assets/audio/bgm.mp3（AI 生成的配樂；已裁掉頭尾的靜音、響度拉到約 -18 LUFS，原檔在專案外）。
- *   用 <audio> 串流播放，不解成 PCM（2 分半的立體聲解開來要五十多 MB）。
+/* 背景音樂：assets/audio/bgm.mp3（AI 生成的配樂；已裁掉頭尾的靜音、混成單聲道、響度拉到約 -18 LUFS，原檔在專案外）。
+ *   用 <audio> 串流播放，不解成 PCM（2 分半的單聲道解開來要將近 30 MB）。
  *   兩個 <audio> 輪流：快播完、結尾還在自然淡出時，就從頭開始另一個，循環的接縫聽不到空白。
  *   音量：用 http(s) 開（平台上）時接進音效引擎的 AudioContext 用增益控制（iOS 的 audio.volume 改不動）；
  *         用 file:// 開時 <audio> 接進 Web Audio 會被當成跨來源而變成無聲，所以直接設 audio.volume。

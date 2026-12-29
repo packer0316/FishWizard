@@ -264,7 +264,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - **引擎**：[js/sfx.js](js/sfx.js)。開頭的混音表（`cue(...)`）就是每個聲音的音量、分組、同時幾個、最短間隔、音高隨機幅度；要調大小聲改這裡。
   分組是介面／施法／怪物／表演／贏分，最後經過限制器，疊再多也不會破音。大獎與表演的高潮會把施法、命中聲暫時壓低（閃避），重點才聽得清楚。
   聲音依畫面上的位置分左右、依距離衰減；同一種聲音有好幾個變體輪流挑、音高也會小幅隨機，連續施法不會像機關槍一樣單調。
-- **素材**：`assets/pack_sfx.js`（約 4 MB，mp3 以 base64 內嵌，雙擊 `index.html` 也能用），由 [tools/sfx_build.py](tools/sfx_build.py) 產生：
+- **素材**：`assets/pack_sfx.js`（約 4 MB，單聲道 mp3 以 base64 內嵌，雙擊 `index.html` 也能用），由 [tools/sfx_build.py](tools/sfx_build.py) 產生：
   從網路上的 CC0 素材取段落、修剪、變速、濾波、加殘響、多層疊合（例如龍吼是三段吼聲移調疊起來，再加合成的低頻），
   再把每個變體的響度對齊（最大瞬時響度 −14 LUFS、峰值 −1.5 dBFS）。持續音（龍焰、收鍊、石輪轉動、全場定身…）都做成無縫循環。
 - **滾分**：`SG.sfx.roll(id, dt, 進度, 級數)` 每幀呼叫，金額停下時呼叫 `SG.sfx.rollEnd(id)`。底是老虎機掉硬幣的循環（`roll.loop`），上面一枚一枚落下大金幣（`roll.tick`，越滾越密），
@@ -273,7 +273,8 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - **重做**：`python tools/sfx_build.py --fetch`（下載原始素材到 `tools/raw/sfx/`），再 `python tools/sfx_build.py`；
   只重做某幾個：`python tools/sfx_build.py ui.click hit`。需要 Python 3、numpy、scipy、ffmpeg。
 - **背景音樂**：`assets/audio/bgm.mp3`（AI 生成的配樂，約 2 分 28 秒），由 [js/bgm.js](js/bgm.js) 循環播放。
-  檔案是從原始的 BGM.mp4 轉的：裁掉頭尾的靜音、整體加大 15 dB（原檔只有 −33 LUFS，現在約 −18 LUFS），沒有其他處理。
+  檔案是從原始的 BGM.mp4 轉的：裁掉頭尾的靜音、左右混成單聲道、加大到約 −18 LUFS（原檔只有 −33），約 1.1 MB：
+  `ffmpeg -ss 0.63 -t 147.72 -i BGM.mp4 -vn -af "pan=mono|c0=0.5*c0+0.5*c1,volume=16.5dB,afade=t=in:d=0.015,afade=t=out:st=147.42:d=0.3" -c:a libmp3lame -q:a 5 -map_metadata -1 bgm.mp3`。
   快播完、結尾還在自然淡出時就從頭接上，循環聽不到空白。跟音效共用喇叭鈕／`M` 鍵；音量是 `js/bgm.js` 開頭的 `vol`（主控台改 `SG.bgm.vol` 可以即時試聽，
   `SG.bgm.seek(140)` 跳到結尾前聽接縫）。換曲子：覆蓋 `assets/audio/bgm.mp3` 即可，長度不限。
 
