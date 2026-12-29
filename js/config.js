@@ -60,6 +60,7 @@
        *   dir = 主光方向（鏡頭座標：x 右、y 上、z 朝鏡頭；跟著鏡頭走，電影運鏡時怪物的正面一樣有光）
        *   spec = 主光的高光留幾成：全留的話深色的鱗片、皮毛會被一層灰白的反光蓋住，看不出原本的顏色
        *   amb = 補光（rgb, 強度）：中性、沒有方向，讓背光面的顏色看得出來，但不要把暗部洗平
+       * 這裡是預設值；場景的火盆、吊燈照不到怪物，各場景另外給牠們的主光、補光與正面補光（呼叫 env.bakeLamps 的地方）。
        * 網址加 ?char=0 關掉角色光比較 */
       charLight: { key: [0.95, 0.97, 1.0, 1.1], dir: [-0.45, 0.55, 0.7], spec: 0.5, amb: [1.0, 1.0, 1.0, 0.3] }
     },
@@ -88,7 +89,8 @@
       { key: 'giant', name: '山丘巨人', odds: 40, size: 1.0, speed: 0.55, fly: null, target: 1, cd: 12, cd0: 6, tier: 2, ui: '#e8b48a', special: true },
       { key: 'miser', name: '鐵鍊守財奴', odds: 60, size: 1.75 * MISER_SCALE, speed: 0.7, fly: null, target: 1, cd: 30, cd0: 15, tier: 2, ui: '#e0a84a', special: true },
       { key: 'dragon', name: '古龍', odds: 100, size: 1.12, speed: 0.75, fly: null, target: 1, cd: 40, cd0: 25, tier: 3, ui: '#ff7a3a', special: true },
-      { key: 'hydra', name: '九頭蛇', odds: 200, size: 1.28, speed: 0.6, fly: null, target: 1, cd: 75, cd0: 50, tier: 3, ui: '#62e0a4', special: true }
+      { key: 'hydra', name: '九頭蛇', odds: 200, size: 1.28, speed: 0.6, fly: null, target: 1, cd: 75, cd0: 50, tier: 3, ui: '#62e0a4', special: true },
+      { key: 'hippogriff', name: '鷹嘴獸', odds: 150, size: 1.35, speed: 0.95, fly: null, target: 1, cd: 60, cd0: 38, tier: 3, ui: '#c9d6ea', special: true }
     ],
 
     CREATURES: {}            // key → 外形與動畫（js/creatures/*.js 註冊）
@@ -103,7 +105,7 @@
   cam.fxTarget = new THREE.Vector3();
   cam.sway = new THREE.Vector2();
   // 表演的電影鏡頭：pos / target / fov 是表演指定的機位，w = 交給表演掌鏡的比例（0 = 平常視角、1 = 完全由表演掌鏡）
-  cam.shot = { w: 0, pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 40 };
+  cam.shot = { w: 0, pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 40, roll: 0 };     // roll = 鏡頭側傾（弧度）
   // 平常視角（不含電影鏡頭）：場地邊界這類「依畫面算」的東西用它，鏡頭飛去拍特寫時怪物的活動範圍才不會跟著變
   cam.base = new THREE.PerspectiveCamera(40, SG.W / SG.H, 0.5, 600);
   var TG = new THREE.Vector3(), FOV0 = cam.fov;
@@ -119,6 +121,7 @@
     var f = FOV0 + (cam.shot.fov - FOV0) * w;
     if (Math.abs(f - cam.fov) > 1e-4) { cam.fov = f; cam.updateProjectionMatrix(); }
     cam.lookAt(TG);
+    if (w > 0 && cam.shot.roll) cam.rotateZ(cam.shot.roll * w);
     cam.updateMatrixWorld();
   };
   cam.apply();

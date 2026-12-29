@@ -8,8 +8,8 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 1711558], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 4216373], ['assets/pack_portraits.js', 615196], ['assets/pack_sculpt.js', 6494427], ['assets/pack_slim.js', 1024175]];
-  FILES.push(['assets/pack_library.js', 139373]);
+  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 1711558], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187425], ['assets/pack_portraits.js', 659004], ['assets/pack_sculpt.js', 7682647], ['assets/pack_slim.js', 1062508]];
+  FILES.push(['assets/pack_library.js', 229323]);
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
@@ -60,7 +60,7 @@
     { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v3.glb', size: 1043164, loaded: 0 },
     { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v2.glb', size: 521636, loaded: 0 },
     { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v3.glb', size: 1136832, loaded: 0 },
-    { key: 'library', name: '皇家魔法圖書館', path: 'assets/worlds/RoyalLibrary_v1.glb', size: 1627376, loaded: 0 },
+    { key: 'library', name: '皇家魔法圖書館', path: 'assets/worlds/RoyalLibrary_v2.glb', size: 1170860, loaded: 0 },
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v13.glb', size: 6118480, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v5.glb', size: 2859056, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v5.glb', size: 1489176, loaded: 0 },

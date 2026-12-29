@@ -262,17 +262,22 @@
   function select(i) {
     index=i;worlds.current=keys[i];
     roots.forEach((g,j)=>{g.visible=i===j;});
-    const e=SG.env;
+    worlds.refresh();
+    if(worlds.onChange)worlds.onChange();
+  }
+
+  /* 把目前場景的打光重新擺好（主光、天光、補光、霧、背景、環境反射、火光）。演出借走燈光之後用這個還原 */
+  worlds.refresh=function() {
+    if(!roots)return;
+    const i=index,e=SG.env;
     e.moon.shadow.needsUpdate=true;
-    // 祭壇借用第五盞燈補亮巫師像，換到其他場景時恢復原本的火光。
-    e.torchLights[4].L.color.copy(i===2?color(0xffebd8):originals.torchColor);
+    e.fill.intensity=0;                                     // 表演燈，平常不亮
     if (worlds.current==='hall') SG.hall.light(e,scene,originals.map);
     else if (worlds.current==='veilmoor') SG.veilmoor.light(e,scene,originals.map);
     else if (worlds.current==='library') SG.library.light(e,scene,originals.map);
     else outdoorLight(e,i===0,i===2);
     e.flames.n=0;e.flames.geo.instanceCount=0;
-    if(worlds.onChange)worlds.onChange();
-  }
+  };
 
   function outdoorLight(e,night,forest) {
     const a=originals;
@@ -282,19 +287,11 @@
     e.hemi.color.copy(night?a.sky:color(forest?0xa9c5ff:0xb5d9ff));
     e.hemi.groundColor.copy(night?a.earth:color(forest?0x636f99:0xb79477));
     e.hemi.intensity=night?a.ambient:(forest ? .90:1.14);
-    e.fill.color.copy(night?a.fill:color(forest?0xdfe8ff:0xffeed6));
-    e.fill.intensity=night?a.front:(forest ? .91:.32);
-    e.torchLights.forEach((obj,j)=>{
-      obj.L.position.copy(a.torches[j]);
-      obj.L.intensity=0;
-      if(forest&&j<4) {
-        obj.L.position.set((j<2?5.65:11.85)*(j%2?1:-1),2.25,j<2?-19.9:-18.45);
-        obj.L.intensity=7;
-      } else if(forest && j===4) {
-        obj.L.position.set(-2.4,9.7,-20.62);
-        obj.L.intensity=32;
-      }
-    });
+    // 祭壇：四座火缽，加一處補亮巫師像。
+    const altar=[[-5.65,2.25,-19.9,7,25],[5.65,2.25,-19.9,7,25],[-11.85,2.25,-18.45,7,16],[11.85,2.25,-18.45,7,16],[-2.4,9.7,-20.62,32,14,0xffebd8]];
+    if(night)e.bakeLamps(e.castleLamps,[0xffa868,.95],{key:[1,.95,.90,1.4],amb:[1,.84,.70,.68]});
+    else if(forest)e.bakeLamps(altar,[0xdfe8ff,.91]);
+    else e.bakeLamps([],[0xffeed6,.32]);
     scene.fog.color.copy(night?a.fog:color(forest?0x405e93:0xbedafa));
     scene.fog.density=night?a.density:(forest ? .0087:.0029);
     scene.environment=night||forest?a.map:daylight;
@@ -316,7 +313,6 @@
       const x=(j<2?5.65:11.85)*(j%2?1:-1),z=j<2?-19.9:-18.45;
       SG.env.flame(x,1.61,z,1.04,.71,j*1.73,.94);
       SG.env.flame(x+.12,1.62,z,.66,.77,j*.65,.73);
-      SG.env.torchLights[j].L.intensity=7+Math.sin(t*8+j)+.45*Math.sin(t*15);
     }
   };
 
@@ -325,8 +321,7 @@
     const e=SG.env;
     originals={sun:e.moon.color.clone(),pos:e.moon.position.clone(),key:e.moon.intensity,
       sky:e.hemi.color.clone(),earth:e.hemi.groundColor.clone(),ambient:e.hemi.intensity,
-      fill:e.fill.color.clone(),front:e.fill.intensity,map:s.environment,bg:s.background.clone(),
-      torches:e.torchLights.map(o=>o.L.position.clone()),torchColor:e.torchLights[4].L.color.clone(),
+      map:s.environment,bg:s.background.clone(),
       fog:s.fog.color.clone(),density:s.fog.density};
     daylight=makeSkyLight(renderer);
     roots=[court,makeWorld('square',stone),makeWorld('shrine',stone),SG.hall.build(scene),SG.veilmoor.build(scene),SG.library.build(scene)];

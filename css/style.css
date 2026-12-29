@@ -172,8 +172,8 @@ body { display: flex; align-items: center; justify-content: center; font-family:
   background: linear-gradient(105deg, rgba(255, 255, 255, 0) 43%, rgba(255, 255, 255, 0.95) 50%, rgba(255, 255, 255, 0) 57%) 130% 0 / 260% 100% no-repeat,
     linear-gradient(180deg, var(--c0) 6%, var(--c1) 38%, var(--c2) 64%, var(--c3) 96%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: bwSheen 1.9s ease-in-out infinite;
 }
+#bigwin.show .bw-t-fill { animation: bwSheen 1.9s ease-in-out infinite; }     /* 橫幅出現時才動：平常看不到，一直動只是讓瀏覽器每幀重畫這行字 */
 @keyframes bwSheen { 0%, 30% { background-position: 130% 0, 0 0; } 80%, 100% { background-position: -30% 0, 0 0; } }
 /* 最高一級：金色之外再流過一道七彩 */
 #bigwin.t4 .bw-t-fill {
@@ -366,6 +366,20 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #devPanel .ap-cell.off .ap-pic { filter: grayscale(1) brightness(0.45); }
 #devPanel .ap-cell.off .ap-odds, #devPanel .ap-cell.off .ap-name em { opacity: 0.4; }
 #devPanel .dv-hint { flex: 1; text-align: right; font-size: 14px; font-weight: 700; color: #e8c4a0; letter-spacing: 0.5px; white-space: nowrap; }
+/* 後製效果：獨立一塊，開在面板左邊；一列一項，關掉的整列變暗 */
+#devPanel .dv-post {
+  position: absolute; right: calc(100% + 24px); top: -16px; width: 372px; display: none; box-sizing: content-box;
+  border-style: solid; border-width: 16px 16px 18px; border-image: url(../assets/ui/ap_box.png) 30 fill stretch;
+  animation: apIn 0.14s ease-out; transform-origin: 100% 0;
+}
+#devPanel .dv-post.show { display: block; }
+#devPanel .dv-phead { height: 36px; margin-bottom: 4px; padding-right: 40px; }
+#devPanel .dv-phead .dv-label { font-size: 18px; color: #ffc53a; }
+#devPanel .dv-post .ap-close { right: -8px; top: -4px; }
+#devPanel .dv-prow { display: flex; align-items: center; gap: 9px; width: 100%; height: 34px; padding: 0 2px; text-align: left; border-top: 1px solid rgba(255, 214, 176, 0.12); }
+#devPanel .dv-prow em { flex: none; width: 76px; font-size: 16px; }
+#devPanel .dv-prow span { flex: 1; font-size: 14px; color: #e8c4a0; white-space: nowrap; text-shadow: 0 1px 0 #2a0f0e; }
+#devPanel .dv-prow.off em, #devPanel .dv-prow.off span { opacity: 0.45; }
 /* 禁了幾種：標在「開發」鈕的角落，面板收起來也看得到 */
 #btnDev .dv-num {
   position: absolute; right: -6px; bottom: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #a8241c;
@@ -377,7 +391,7 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #devPanel .dv-lhead { display: flex; align-items: center; width: 100%; height: 32px; margin-top: 5px; padding: 6px 2px 0; text-align: left; border-top: 1px solid rgba(255, 214, 176, 0.16); }
 #devPanel .dv-lhead.open .dv-arrow { transform: rotate(180deg); }
 #devPanel .dv-light { display: none; }
-#devPanel .dv-light.show { display: block; }
+#devPanel .dv-light.show { display: block; max-height: 194px; overflow: hidden auto; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #c97a2c transparent; }     /* 超過畫面底部的用捲的 */
 #devPanel .dv-sub { margin: 2px 0 0; font-size: 12px; font-weight: 700; letter-spacing: 2px; color: #b89a80; text-shadow: 0 1px 0 #2a0f0e; }
 #devPanel .dv-sl { display: flex; align-items: center; gap: 7px; height: 20px; }
 #devPanel .dv-sl span { width: 62px; flex: none; font-size: 14px; font-weight: 700; color: #ffe6cc; white-space: nowrap; text-shadow: 0 1px 0 #2a0f0e; user-select: none; }
@@ -406,6 +420,51 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #devPanel .dv-foot .dv-go span { font-size: 15px; letter-spacing: 1px; }
 #devPanel .dv-ban .dv-foot { position: absolute; left: 24px; right: 24px; bottom: 12px; margin: 0; }
 #devPanel .dv-ban .dv-foot .dv-go { flex: none; width: 96px; }
+
+/* ---------- 效能檢測（perfcheck.js）：字要大，手機截圖縮小之後還看得清楚 ---------- */
+#perfCheck { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; display: none; z-index: 9; color: #fff3e2; background: #120c10; }
+#perfCheck.run, #perfCheck.done { display: block; }
+#perfCheck.live { background: none; }
+#perfCheck .pc-run { position: absolute; left: 340px; top: 270px; width: 600px; padding: 22px 30px; border-radius: 12px; background: #2b1a1c; text-align: center; }
+#perfCheck.live .pc-run { top: 16px; padding: 10px 20px; }
+#perfCheck.live.hunt { pointer-events: none; }
+#perfCheck.live.hunt .pc-run { top: 6px; left: 400px; width: 480px; padding: 6px 16px; }
+#perfCheck.live.hunt .pc-run b { font-size: 20px; }
+#perfCheck.live.hunt .pc-run i { height: 6px; margin: 5px 0; }
+#perfCheck.live.hunt .pc-run span { font-size: 19px; }
+#perfCheck .pc-run b { display: block; font-size: 28px; color: #ffc53a; }
+#perfCheck .pc-run i { display: block; height: 10px; margin: 14px 0 10px; border-radius: 5px; background: #120c10; overflow: hidden; }
+#perfCheck .pc-run u { display: block; width: 0; height: 100%; background: #ffc53a; }
+#perfCheck .pc-run span { font-size: 22px; }
+#perfCheck .pc-page { display: none; position: absolute; inset: 0; padding: 20px 44px; font-size: 25px; font-variant-numeric: tabular-nums; }
+#perfCheck.done .pc-run { display: none; }
+#perfCheck.done .pc-page { display: block; }
+#perfCheck h3 { margin: 0 0 10px; font-size: 34px; color: #ffc53a; }
+#perfCheck h3 small { float: right; padding-top: 8px; font-size: 22px; font-weight: 400; color: #e8c4a0; }
+#perfCheck table { width: 100%; border-collapse: collapse; }
+#perfCheck caption { padding: 4px 0; text-align: left; font-size: 22px; color: #e8c4a0; }
+#perfCheck th { width: 310px; text-align: left; font-weight: 400; }
+#perfCheck th, #perfCheck td { padding: 5px 0; }
+#perfCheck td { width: 260px; font-size: 29px; font-weight: 700; }
+#perfCheck td:last-child { width: auto; }
+#perfCheck td.bad { color: #ff8a5c; }
+#perfCheck td.ok { color: #9fe08a; }
+#perfCheck .pc-row { display: flex; align-items: baseline; gap: 21px; min-height: 47px; padding-top: 5px; border-top: 1px solid rgba(255, 214, 176, 0.18); white-space: nowrap; }
+#perfCheck .pc-row em { min-width: 160px; flex: none; font-style: normal; color: #e8c4a0; }
+#perfCheck .pc-row b { margin-left: 9px; font-size: 29px; }
+#perfCheck .pc-row .pc-h { margin-left: 0; font-size: 27px; }
+#perfCheck .pc-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 50px; margin: 6px 0; }
+#perfCheck .pc-grid div { display: flex; align-items: baseline; padding: 4px 0; border-top: 1px solid rgba(255, 214, 176, 0.18); }
+#perfCheck .pc-grid span { flex: 1; }
+#perfCheck .pc-grid b { font-size: 29px; }
+#perfCheck .pc-grid small { width: 118px; text-align: right; font-size: 20px; color: #e8c4a0; }
+#perfCheck .pc-grid .ok { color: #9fe08a; }
+#perfCheck .pc-say { margin: 0 0 6px; font-size: 27px; color: #9fe08a; }
+#perfCheck .pc-say.no { color: #ff8a5c; }
+#perfCheck .pc-foot { position: absolute; left: 44px; right: 44px; bottom: 18px; display: flex; align-items: center; gap: 18px; }
+#perfCheck .pc-foot span { flex: 1; font-size: 24px; color: #ffc53a; }
+#perfCheck button { width: 170px; height: 54px; border: 0; background: url(../assets/ui/ap_btn.png) 0 0 / 100% 100% no-repeat; font-family: inherit; font-size: 24px; font-weight: 800; color: #4a2206; cursor: pointer; }
+#perfCheck button:active { background-image: url(../assets/ui/ap_btn_down.png); }
 
 /* ---------- 載入畫面（js/preload.js）----------
  * 蓋住整個視窗（不跟著場景的尺寸，頁面一打開就看得到）。背景是壓暗的封面，中央一座慢慢轉的魔法陣。
@@ -519,3 +578,7 @@ body.showcase #hud > *:not(#fps) { display: none; }
 .hp-arrow:hover { filter: brightness(1.25); }
 .hp-next:active { transform: scale(0.92); }
 .hp-prev:active { transform: scaleX(-1) scale(0.92); }
+
+/* ---------- 「雲巔鬥法」（hippo_show.js）：整場換到別的地方演，下注欄、按鈕、空位都先退場，畫面下方讓給計分板 ---------- */
+body.duel #seat, body.duel #side, body.duel #hud #btnHelp, body.duel .seat-wait, body.duel #lockIcon { opacity: 0; pointer-events: none; animation: none; }
+body.duel #seat *, body.duel #side * { pointer-events: none !important; }

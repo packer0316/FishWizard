@@ -18,13 +18,19 @@
   const SG = window.SG, T = THREE, on = SG.qs.get('perf') !== '0';
   const perf = SG.perf = { on: on, freed: 0 };
 
-  /* ---------- 著色器：點光源有照射範圍，範圍外的貢獻本來就是 0，直接跳過昂貴的 PBR 計算 ---------- */
+  /* ---------- 著色器：關著的燈（亮度 0，平常的表演燈都是）整盞跳過；點光源照射範圍外的貢獻本來就是 0，也跳過昂貴的 PBR 計算 ---------- */
   perf.shaders = function () {
     if (!on) return;
-    const C = T.ShaderChunk, src = C.lights_fragment_begin, call = 'RE_Direct( directLight, geometry, material, reflectedLight );';
-    const a = src.indexOf('getPointLightInfo('), b = a < 0 ? -1 : src.indexOf(call, a);
+    const C = T.ShaderChunk, call = 'RE_Direct( directLight, geometry, material, reflectedLight );', open = '#pragma unroll_loop_start', shut = '#pragma unroll_loop_end';
+    let src = C.lights_fragment_begin, a = src.indexOf('getPointLightInfo('), b = a < 0 ? -1 : src.indexOf(call, a);
     if (b < 0) return;
-    C.lights_fragment_begin = src.slice(0, b) + 'if ( directLight.visible ) ' + src.slice(b);
+    // 點光源全部是表演燈：顏色加起來是 0 就整段不進去
+    const from = src.lastIndexOf(open, a), to = src.indexOf(shut, a) + shut.length;
+    src = src.slice(0, from) + 'vec3 stage = vec3( 0.0 );\n' + open + '\nfor ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {\n stage += pointLights[ i ].color;\n}\n' + shut +
+      '\nif ( stage != vec3( 0.0 ) ) {\n' + src.slice(from, b) + 'if ( directLight.visible ) ' + src.slice(b, to) + '\n}' + src.slice(to);
+    const sun = 'directionalLight = directionalLights[ i ];';
+    a = src.indexOf(sun) + sun.length; b = src.indexOf(call, a);
+    C.lights_fragment_begin = src.slice(0, a) + ' if ( directionalLight.color != vec3( 0.0 ) ) {' + src.slice(a, b) + call + ' }' + src.slice(b + call.length);
   };
 
   /* ---------- 繪製器 ----------

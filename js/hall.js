@@ -2,8 +2,9 @@
 (function () {
   'use strict';
   const SG = window.SG, T = THREE, hall = SG.hall = {};
-  const lamps = [[-11, 6.8, -13, 62], [11, 6.8, -13, 62], [0, 2.5, -34.15, 86],
-    [0, 8, -6, 58], [0, 4.9, 8, 24]];
+  // 吊燈、壁爐、講台燭火的光：烘進光格，不是真的燈（env.bakeLamps）。
+  const lamps = [[-11, 6.8, -13, 62, 25], [11, 6.8, -13, 62, 25], [0, 2.5, -34.15, 86, 16],
+    [0, 8, -6, 58, 16], [0, 4.9, 8, 24, 14, 0xff8a3a]];
   const candles = [], wicks = [];
   let needle;
   function chandelier(x, y, z, r) {
@@ -207,12 +208,7 @@
     e.hemi.color.setHex(0x8e97bf);
     e.hemi.groundColor.setHex(0x6a4f40);
     e.hemi.intensity = .73;
-    e.fill.color.setHex(0xf8c89e);
-    e.fill.intensity = .84;
-    lamps.forEach(([x,y,z,power],j) => {
-      e.torchLights[j].L.position.set(x,y,z);
-      e.torchLights[j].L.intensity = power;
-    });
+    e.bakeLamps(lamps, [0xf8c89e, .84], {key: [1,.95,.92,1.3], amb: [1,.86,.76,.72]});
     scene.environment = nightMap;
     scene.fog.color.setHex(0x252027);
     scene.fog.density = .0028;
@@ -235,8 +231,5 @@
     }
     e.flame(-1.56,3.81,8.96,.37,.83,4.6,.68);
     e.flame(1.56,3.81,8.96,.37,.83,8.5,.68);
-    for (let i = 0; i < lamps.length; i++) {
-      e.torchLights[i].L.intensity = lamps[i][3]*(1+.038*Math.sin(t*8+i)+.024*Math.sin(t*16.3-i));
-    }
   };
 })();

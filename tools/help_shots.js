@@ -21,6 +21,7 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 /* key：種類；T：總倍率；extra：補在 BOSS 附近的怪；z：BOSS 站的縱深；t：表演開始後第幾秒拍；crop：裁切框；
  * seed：亂數種子（場上其他怪物的站位跟著變；BOSS 被擋住時換一個）。渲染倍率、出怪規則改了，同樣的秒數拍出來也會不一樣，要重挑。 */
 const SHOTS = [
+  { key: 'hippogriff', T: 150, extra: ['book', 'fairy', 'brownie', 'owl'], z: -8, t: 63.6, crop: [0, 0, 1280, 720] },   // 雲巔鬥法：最後一回合，兩道光在中間對撞
   { key: 'hydra', T: 300, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -10, t: 21.6, crop: [0, 0, 1280, 720] },
   { key: 'dragon', T: 150, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -10, t: 34.9, crop: [0, 0, 1280, 720] },   // 龍焰拉霸：最後一轉開出三個烈焰七
   { key: 'miser', T: 60, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -8, t: 21.3, crop: [0, 0, 1280, 720] },   // 斷頭抽牌：特寫翻開一張數字牌

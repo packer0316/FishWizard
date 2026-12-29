@@ -35,7 +35,8 @@
     cockatrice: [10, 12, 15, 20, 25, 30, 40, 50, 60],
     werewolf: [15, 20, 25, 30, 40, 50, 60, 80, 100],
     miser: [20, 25, 30, 40, 50, 60, 80, 100, 120, 150],
-    hydra: [100, 120, 150, 200, 250, 300, 400, 500, 600]
+    hydra: [100, 120, 150, 200, 250, 300, 400, 500, 600],
+    hippogriff: [60, 80, 100, 120, 150, 200, 250, 300, 400, 500]
   };
   TABLE.dryad = TABLE.treant;
   var DIST = {};
@@ -366,7 +367,7 @@ if (vBle.g + vBle.b > 0.0) {
       rootMat.userData.u.uTime.value = SG.time || 0;                 // 藤上靈質的螢光點閃爍
     }
   }
-  S.init = function () { initRoots(); if (SG.dice) SG.dice.init(); if (SG.wheel) SG.wheel.init(); if (SG.slots) SG.slots.init(); if (SG.scaffold) SG.scaffold.init(); if (SG.cards) SG.cards.init(); };                               // 啟動時先建好，著色器才會跟其他東西一起預先編譯
+  S.init = function () { initRoots(); if (SG.duel) { SG.duel.init(SG.gfx.scene, SG.gfx.renderer); S.hippoInit(SG.gfx.scene); } if (SG.dice) SG.dice.init(); if (SG.wheel) SG.wheel.init(); if (SG.slots) SG.slots.init(); if (SG.scaffold) SG.scaffold.init(); if (SG.cards) SG.cards.init(); };                               // 啟動時先建好，著色器才會跟其他東西一起預先編譯
   /* 古樹人平常砸地：手邊竄出幾根小魔藤 */
   S.rootBurst = function (x, z, s) {
     if (!rootMesh || !SG.fx) return;
@@ -3542,6 +3543,13 @@ if (vBle.g + vBle.b > 0.0) {
     }
   };
 
+  /* 給獨立檔案的表演用（hippo_show.js「雲巔鬥法」）。那種「換到另一個地方」的表演還會用到：
+   *   S.solo  = 正在別的場景演的那一場：場上其他表演、石化的倒數都停在原地，回來再繼續
+   *   S.timeK = 整個遊戲的時間倍率（慢動作）；S.late(dt) = 這一幀的鏡頭定案之後才呼叫（第一人稱的手要貼著鏡頭）
+   *   S.wiz   = 接管主角站的位置與看不看得到 { show, x, y, z, yaw }；沒有就照平常 */
+  S.tools = { center: center, anchor: anchor, finish: finish, sumUp: sumUp, popK: popK, hudText: hudText, fmtCoin: fmtCoin, camSpring: camSpring, hideOthers: msHide };
+  S.solo = null; S.timeK = 1; S.late = null; S.wiz = null;
+
   S.trigger = function (m, bet, T) {
     var def = SHOWS[m.def.key];
     if (!def || !SG.fx || m.held || m.state !== 0) return false;
@@ -3563,6 +3571,7 @@ if (vBle.g + vBle.b > 0.0) {
     if (!G) return;
     for (i = S.list.length - 1; i >= 0; i--) {
       var sh = S.list[i];
+      if (S.solo && S.solo !== sh) continue;
       sh.t += dt;
       var done = false;
       if (sh.epi) done = SHOWS[sh.key].update(sh, dt);        // 主角已經由表演自己結清、送走了（古龍燃盡）：表演繼續把落幕演完
@@ -3578,7 +3587,7 @@ if (vBle.g + vBle.b > 0.0) {
     if (SG.slots) SG.slots.update(dt);
     if (SG.scaffold) SG.scaffold.update(dt);              // 守財奴的處刑台與撲克牌：表演結束後還要把崩解演完
     if (SG.cards) SG.cards.update(dt);
-    stepStones(dt);
+    if (!S.solo) stepStones(dt);
     stepSums(dt);
     // 調色、鏡頭、閃光：往目前表演的設定靠過去，表演結束後回復
     var top = S.list.length ? S.list[S.list.length - 1] : null, tg = top ? top.grade || SHOWS[top.key].grade : S.field ? S.field.grade : [1, 1, 1, 0], r = Math.min(1, dt * 3.5);
@@ -3595,7 +3604,7 @@ if (vBle.g + vBle.b > 0.0) {
     }
     if (own && !lastOwn) sfx.play('whoosh.cine'); else if (!own && lastOwn) sfx.play('whoosh.cine', { gain: 0.6, pitch: 0.85 });   // 電影鏡頭接手／交還
     lastOwn = own;
-    if (cs && CS) { CS.pos.copy(cs.pos); CS.target.copy(cs.tgt); CS.fov = cs.fov; CS.w = Math.min(1, CS.w + dt * 3); }
+    if (cs && CS) { CS.pos.copy(cs.pos); CS.target.copy(cs.tgt); CS.fov = cs.fov; CS.roll = cs.roll || 0; CS.w = Math.min(1, CS.w + dt * 3); }
     else if (CS && CS.w > 0) CS.w = Math.max(0, CS.w - dt * 1.6);
     G.cinema = !!cs || S.summing();          // 電影鏡頭掌鏡中、總結面板滾分中：玩家暫停施法（game.js）
     if (flashA > 0.001) { flashA *= Math.exp(-dt * 8); SG.gfx.mComp.uniforms.uFlash.value.w = flashA; }

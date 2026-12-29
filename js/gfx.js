@@ -66,6 +66,7 @@ uniform float uTime;
 uniform float uVignette;
 uniform float uGamma;           // 中間調：> 1 提亮暗部與中間調，白色不動（1 = 不調）
 uniform vec2 uRes;
+uniform float uAces, uDither;     // 1 = 開（gfx.post 的開關）
 uniform float uFxaa;             // 1 = 場景沒有多重取樣，改在這裡做 FXAA
 uniform float uSharp;            // 銳利化的強度（0 = 不做）：手機的畫面要放大到螢幕的解析度，會變軟
 varying vec2 vUv;
@@ -78,6 +79,7 @@ vec3 aces(vec3 x){
   vec3 b = x * (0.983729 * x + 0.4329510) + 0.238081;
   return clamp(OUT * (a / b), 0.0, 1.0);
 }
+vec3 film(vec3 x){ return uAces > 0.5 ? aces(x) : clamp(x, 0.0, 1.0); }
 vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 vec3 bl; float vig;
 // 場景的一個取樣點 → 加泛光、曝光、調色、暗角、色調映射（FXAA 要在映射後的顏色上做，所以每個取樣點都走一遍）
@@ -86,7 +88,7 @@ vec3 look(vec2 uv){
   c *= uExposure;
   c = mix(c, c * uGrade.rgb, uGrade.a);
   c += uFlash.rgb * uFlash.a;
-  return aces(c * vig);
+  return film(c * vig);
 }
 float luma(vec3 c){ return sqrt(dot(c, vec3(0.299, 0.587, 0.114))); }
 void main(){
@@ -122,7 +124,7 @@ void main(){
   c = toSRGB(c);
   // 抖色（不到一個色階，只為了讓暗部漸層不出現色階斷層；肉眼看不到顆粒）
   float g = texture2D(tNoise, vUv * uRes / 256.0 + vec2(fract(uTime * 13.7), fract(uTime * 7.3))).b - 0.5;
-  c += g * 0.006;
+  c += g * 0.006 * uDither;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -143,6 +145,60 @@ void main() {
   float lim = second * 1.05 + 0.005;
   gl_FragColor = vec4(m > lim ? c.rgb * (lim / m) : c.rgb, c.a);
 }`;
+
+  /* 手機的後製：電腦版的合成要在調色後的顏色上找邊緣，每個像素為了比較四周，要把同一套調色算 5～9 次。
+   * 這裡拆成兩步：先整張調色一次、存成一般的 8 位元圖（TONE），再拿存好的圖抗鋸齒、銳利化（EDGE），每個像素只調色一次。
+   * 去孤立亮點（跟 CLEAN_FS 同一套判斷）也併進第一步，不必另外存一張
+   * 泛光從 1/4 解析度開始，每一層都先平均再取亮部，孤立的一點平均之後就低於門檻，不必先清 */
+  var TONE_FS = COMP_FS.slice(0, COMP_FS.indexOf('vec3 bl; float vig;')).replace('uniform float uFxaa;', 'uniform float uClean;') + `
+float peak(ivec2 p){ vec3 c = texelFetch(tScene, p, 0).rgb; return max(c.r, max(c.g, c.b)); }
+void main(){
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec3 c = texelFetch(tScene, p, 0).rgb;
+  if (uClean > 0.5){
+    float m = max(c.r, max(c.g, c.b)), first = 0.0, second = 0.0, v;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      if (x == 0 && y == 0) continue;
+      v = peak(p + ivec2(x, y)); second = max(second, min(first, v)); first = max(first, v);
+    }
+    float lim = second * 1.05 + 0.005;
+    if (m > lim) c *= lim / m;
+  }
+  vec2 q = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+  c = (c + texture2D(tBloom, vUv).rgb * uBloom) * uExposure;
+  c = mix(c, c * uGrade.rgb, uGrade.a);
+  c += uFlash.rgb * uFlash.a;
+  c = film(c * (1.0 - uVignette * smoothstep(0.35, 1.05, length(q))));
+  float l = sqrt(dot(c, vec3(0.299, 0.587, 0.114)));
+  c = toSRGB(pow(c, vec3(1.0 / uGamma)));
+  c += (texture2D(tNoise, vUv * uRes / 256.0 + vec2(fract(uTime * 13.7), fract(uTime * 7.3))).b - 0.5) * 0.006 * uDither;
+  gl_FragColor = vec4(c, l);       // 亮度放在透明度，下一步直接拿來找邊緣
+}`;
+  var EDGE_FS = `
+uniform sampler2D tSrc;
+uniform vec2 uRes;
+uniform float uSharp, uFxaa;
+varying vec2 vUv;
+void main(){
+  vec2 px = 1.0 / uRes, uv = vUv;
+  vec4 M = texture2D(tSrc, uv);
+  vec4 NW = texture2D(tSrc, uv + vec2(-0.5, -0.5) * px), NE = texture2D(tSrc, uv + vec2(0.5, -0.5) * px);
+  vec4 SW = texture2D(tSrc, uv + vec2(-0.5, 0.5) * px), SE = texture2D(tSrc, uv + vec2(0.5, 0.5) * px);
+  vec3 c = M.rgb;
+  float lMin = min(M.a, min(min(NW.a, NE.a), min(SW.a, SE.a))), lMax = max(M.a, max(max(NW.a, NE.a), max(SW.a, SE.a)));
+  if (uFxaa > 0.5 && lMax - lMin > max(0.03, lMax * 0.10)){
+    vec2 dir = vec2(-((NW.a + NE.a) - (SW.a + SE.a)), (NW.a + SW.a) - (NE.a + SE.a));
+    float red = max((NW.a + NE.a + SW.a + SE.a) * 0.03125, 0.0078125);
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), -8.0, 8.0) * px;
+    vec4 A = 0.5 * (texture2D(tSrc, uv + dir * (1.0 / 3.0 - 0.5)) + texture2D(tSrc, uv + dir * (2.0 / 3.0 - 0.5)));
+    vec4 B = A * 0.5 + 0.25 * (texture2D(tSrc, uv - dir * 0.5) + texture2D(tSrc, uv + dir * 0.5));
+    c = (B.a < lMin || B.a > lMax) ? A.rgb : B.rgb;
+  }
+  vec3 lo = min(M.rgb, min(min(NW.rgb, NE.rgb), min(SW.rgb, SE.rgb))), hi = max(M.rgb, max(max(NW.rgb, NE.rgb), max(SW.rgb, SE.rgb)));
+  gl_FragColor = vec4(clamp(c + (c - 0.25 * (NW.rgb + NE.rgb + SW.rgb + SE.rgb)) * uSharp, lo, hi), 1.0);
+}`;
+  // 手機的第一層泛光：一次縮成 1/4，四個取樣點剛好蓋住 4×4 個像素
+  var DOWN4_FS = DOWN_FS.replace(/vec3 A = tap[\s\S]*?I \* 0\.125;/, 'vec3 c = (tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))) * 0.25;');
 
   var gfx = SG.gfx = {};
 
@@ -214,10 +270,47 @@ void main() {
       uniforms: {
         tScene: { value: null }, tBloom: { value: null }, tNoise: { value: null },
         uExposure: { value: 1.65 }, uBloom: { value: 0.11 }, uGrade: { value: new THREE.Vector4(1, 1, 1, 0) },
-        uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uTime: { value: 0 }, uVignette: { value: 0.15 }, uGamma: { value: 0.99 }, uRes: { value: new THREE.Vector2(1280, 720) }, uFxaa: { value: 0 }, uSharp: { value: +(SG.qs.get('sharp') || (gfx.mobile ? SG.CFG.mobileSharp : 0)) }
+        uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uTime: { value: 0 }, uVignette: { value: 0.15 }, uGamma: { value: 0.99 }, uRes: { value: new THREE.Vector2(1280, 720) }, uAces: { value: 1 }, uDither: { value: 1 }, uFxaa: { value: 0 }, uSharp: { value: +(SG.qs.get('sharp') || (gfx.mobile ? SG.CFG.mobileSharp : 0)) }
       } });
+    // 手機走兩步的後製（?post=old 可以換回電腦的做法對照）。uniform 跟 mComp 共用同一份，表演、開發面板照樣改 mComp 就好
+    gfx.slim = gfx.mobile && SG.qs.get('post') !== 'old';
+    if (gfx.slim) {
+      var U = gfx.mComp.uniforms;
+      gfx.mTone = new THREE.ShaderMaterial({ vertexShader: FS_VS, fragmentShader: TONE_FS, depthTest: false, depthWrite: false, uniforms: Object.assign({ uClean: { value: 1 } }, U) });
+      gfx.mEdge = new THREE.ShaderMaterial({ vertexShader: FS_VS, fragmentShader: EDGE_FS, depthTest: false, depthWrite: false,
+        uniforms: { tSrc: { value: null }, uRes: U.uRes, uSharp: U.uSharp, uFxaa: U.uFxaa } });
+      gfx.mDown4 = new THREE.ShaderMaterial({ vertexShader: FS_VS, fragmentShader: DOWN4_FS, depthTest: false, depthWrite: false, uniforms: gfx.mDown.uniforms });
+      gfx.bloomShift = 2;
+    }
     gfx.bloomThreshold = 1.15; gfx.bloomKnee = 0.6;
     gfx.levels = [];
+    postInit();
+  };
+
+  /* ---------- 後製的開關（開發面板的「後製效果」） ----------
+   * 只列現在真的有用到的。關掉的項目：整道處理跳過，或在畫的那一刻把數值換成「沒有作用」、畫完換回來，
+   * 所以亮度拉桿、開獎表演照樣改它們自己的數值，重新打開就是原本的樣子。不會記住，重新整理就全開 */
+  var post = gfx.post = { items: [], off: {} };
+  function postInit() {
+    var U = gfx.mComp.uniforms, w = function (v) { var was = v.w; v.w = 0; return function () { v.w = was; }; };
+    var num = function (u, to) { return function () { var was = u.value; u.value = to; return function () { u.value = was; }; }; };
+    post.items = [
+      { key: 'bloom', name: '泛光', info: '亮的地方往外暈開一圈光', mute: num(U.uBloom, 0) },
+      { key: 'clean', name: '去亮點', info: '壓掉一閃一閃的單點雜訊' },
+      { key: 'aa', name: '抗鋸齒', info: '把邊緣的階梯狀抹平', mute: num(U.uFxaa, 0) },
+      { key: 'sharp', name: '銳利化', info: '畫面放大後補回清晰度', mute: num(U.uSharp, 0) },
+      { key: 'exposure', name: '曝光', info: '整張畫面提亮', mute: num(U.uExposure, 1) },
+      { key: 'aces', name: '電影色調', info: '太亮的地方收成柔和的白', mute: num(U.uAces, 0) },
+      { key: 'gamma', name: '中間調', info: '微調暗部的深淺', mute: num(U.uGamma, 1) },
+      { key: 'vignette', name: '暗角', info: '畫面四周壓暗', mute: num(U.uVignette, 0) },
+      { key: 'dither', name: '抖色', info: '避免漸層出現一圈一圈', mute: num(U.uDither, 0) },
+      { key: 'grade', name: '表演調色', info: '開獎時的冷暖色調', mute: function () { return w(U.uGrade.value); } },
+      { key: 'flash', name: '表演閃光', info: '開獎時的閃白', mute: function () { return w(U.uFlash.value); } }
+    ].filter(function (o) { return (o.key !== 'clean' || gfx.despeckle) && (o.key !== 'sharp' || U.uSharp.value > 0); });
+  }
+  post.set = function (key, on) {
+    if (on) delete post.off[key]; else post.off[key] = true;
+    if (key === 'aa' && gfx.samples) gfx.resize(gfx.w, gfx.h, gfx.samples);      // 電腦的抗鋸齒是畫 3D 時的多重取樣，緩衝要重建
   };
 
   gfx.resize = function (w, h, msaa) {
@@ -227,8 +320,8 @@ void main() {
     if (gfx.hdr) { gfx.hdr.dispose(); gfx.clean.dispose(); }
     // msaa：true / 4 = 四倍多重取樣；false / 0 = 不做，改由合成階段的 FXAA 抗鋸齒（內顯上便宜很多）
     var samples = msaa === false || msaa === 0 ? 0 : (typeof msaa === 'number' ? msaa : 4);
-    gfx.hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true, samples: samples });
-    gfx.clean = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+    gfx.hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true, samples: post.off.aa ? 0 : samples });
+    gfx.clean = new THREE.WebGLRenderTarget(w, h, gfx.slim ? { depthBuffer: false } : { type: THREE.HalfFloatType, depthBuffer: false });      // 手機放調好色的圖
     gfx.samples = samples;
     gfx.mComp.uniforms.uFxaa.value = samples ? 0 : 1;
     gfx.levels.forEach(function (t) { t.dispose(); });
@@ -251,22 +344,40 @@ void main() {
   };
 
   gfx.render = function (camera, time) {
-    var R = gfx.renderer, L = gfx.levels, i, lit = gfx.hdr, warp = SG.warp.on ? SG.warp : null;
+    var R = gfx.renderer, L = gfx.levels, lit = gfx.hdr, warp = SG.warp.on ? SG.warp : null;
     if (warp) warp.before();
     if (!warp || warp.needScene()) {
       R.setRenderTarget(gfx.hdr);
       SG.perf.render(function () { R.render(gfx.scene, camera); });
     }
     if (warp) lit = warp.render(camera);
-    if (gfx.despeckle) { gfx.mClean.uniforms.tSrc.value = lit.texture; pass(gfx.mClean, gfx.clean); lit = gfx.clean; }
+    var clean = gfx.despeckle && !post.off.clean, back = [];
+    if (clean && !gfx.slim) { gfx.mClean.uniforms.tSrc.value = lit.texture; pass(gfx.mClean, gfx.clean); lit = gfx.clean; }
 
-    // Bloom：降採樣
+    if (!post.off.bloom) bloom(lit);
+
+    var c = gfx.mComp.uniforms;
+    c.tScene.value = lit.texture; c.tBloom.value = L[0].texture; c.uTime.value = time;
+    c.tNoise.value = SG.assets.tex.noise;
+    post.items.forEach(function (o) { if (post.off[o.key] && o.mute) back.push(o.mute()); });
+    if (gfx.slim) {
+      gfx.mTone.uniforms.uClean.value = clean ? 1 : 0;
+      var edge = c.uFxaa.value > 0 || c.uSharp.value > 0;    // 抗鋸齒、銳利化都關掉：第二步整個省掉
+      pass(gfx.mTone, edge ? gfx.clean : null);
+      if (edge) { gfx.mEdge.uniforms.tSrc.value = gfx.clean.texture; pass(gfx.mEdge, null); }
+    } else pass(gfx.mComp, null);
+    back.forEach(function (f) { f(); });
+  };
+
+  function bloom(lit) {
+    var R = gfx.renderer, L = gfx.levels, i;
+    // 降採樣
     var d = gfx.mDown.uniforms, th = gfx.bloomThreshold, kn = th * gfx.bloomKnee + 1e-4;
     d.uThresh.value.set(th, th - kn, 2 * kn, 0.25 / kn);
     var src = lit.texture, sw = gfx.w, sh = gfx.h;
     for (i = 0; i < L.length; i++) {
       d.tSrc.value = src; d.uTexel.value.set(1 / sw, 1 / sh); d.uPrefilter.value = i === 0 ? 1 : 0;
-      pass(gfx.mDown, L[i]);
+      pass(gfx.slim && i === 0 ? gfx.mDown4 : gfx.mDown, L[i]);
       src = L[i].texture; sw = L[i].width; sh = L[i].height;
     }
     // 升採樣：由小到大，加色疊回上一層
@@ -277,10 +388,5 @@ void main() {
       pass(gfx.mUp, L[i - 1]);
     }
     R.autoClear = true;
-
-    var c = gfx.mComp.uniforms;
-    c.tScene.value = lit.texture; c.tBloom.value = L[0].texture; c.uTime.value = time;
-    c.tNoise.value = SG.assets.tex.noise;
-    pass(gfx.mComp, null);
-  };
+  }
 })();

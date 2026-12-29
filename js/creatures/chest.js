@@ -259,15 +259,17 @@
     m.onBeforeCompile = function (sh) {
       for (var k in u) sh.uniforms[k] = u[k];
       sh.uniforms.uNoiseT = { value: SG.assets.tex.noise };
+      sh.uniforms.uCharFill = SG.cmat.charLight().uCharFill;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform sampler2D uNoiseT;\nuniform vec4 uHit;\nuniform vec4 uDiss;\nuniform vec4 uTint;\nuniform vec4 uRim;\nuniform float uStone;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform sampler2D uNoiseT;\nuniform vec4 uHit;\nuniform vec4 uDiss;\nuniform vec4 uTint;\nuniform vec4 uRim, uCharFill;\nuniform float uStone;')
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + G_DISCARD)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + G_TINT)
         .replace('#include <roughnessmap_fragment>', 'float boxIron = (1.0 - sampledDiffuseColor.a) / 0.6, roughnessFactor = mix(mix(' + src.userData.metal[0].toFixed(3) + ', ' + src.userData.metal[1].toFixed(3) + ', boxIron), 0.88, uStone);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = boxIron * (1.0 - uStone);')
+        .replace('#include <aomap_fragment>', SG.cmat.FILL + '#include <aomap_fragment>')
         .replace('#include <output_fragment>', G_OUT);
     };
     return m;
@@ -331,7 +333,8 @@
         '}'].join('\n'));
       f = swap(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vD.w > 2.5) geometryNormal = normal = -normal;');
       f = swap(f, '#include <normal_fragment_maps>', 'if (!BOX) {\n#include <normal_fragment_maps>\n}');
-      ['emissivemap_fragment', 'aomap_fragment'].forEach(function (n) { f = swap(f, '#include <' + n + '>', 'if (!BOX) {\n#include <' + n + '>\n}'); });       // 木箱沒有自發光、角色光、環境遮蔽
+      f = swap(f, '#include <emissivemap_fragment>', 'if (!BOX) {\n#include <emissivemap_fragment>\n}');       // 木箱沒有自發光、角色主光、環境遮蔽，只有正面補光
+      f = swap(f, '#include <aomap_fragment>', 'if (!BOX) {\n#include <aomap_fragment>\n} else {\n' + SG.cmat.FILL + '}');
       f = swap(f, '#include <output_fragment>', 'if (!BOX) {\n#include <output_fragment>\n} else {\n' + G_OUT.replace(/uRim/g, 'uBoxRim') + '\n}');
       sh.fragmentShader = f;
       base.call(mat, sh, r);

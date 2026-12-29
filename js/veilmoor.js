@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 const T=THREE, S=window.SG, U={}, veilmoor=S.veilmoor={};
-const lamps=[[3.78,1.93,-21.62,2.7],[7.61,1.94,-19.94,2.7],[6.15,1.94,-21.39,3.35],
-             [-9.33,1.52,-27.8,2.4],[-1.94,1.43,-27.8,2.25]];
+// 燭火的光：烘進光格，不是真的燈（env.bakeLamps）。
+const lamps=[[3.78,1.93,-21.62,2.7,25],[7.61,1.94,-19.94,2.7,25],[6.15,1.94,-21.39,3.35,16],
+             [-9.33,1.52,-27.8,2.4,16],[-1.94,1.43,-27.8,2.25,14,0xff8a3a]];
 const fogDensity=.0035;
 const terrace=new T.Group();
 let showTerrace=null;
@@ -407,12 +408,7 @@ veilmoor.light=function(e,scene,nightMap){
  e.moon.color.setHex(0xe9cdff);e.moon.intensity=2.11;
  e.moon.position.set(-11.2,23,-47);
  e.hemi.color.setHex(0xdac4ff);e.hemi.groundColor.setHex(0x897aa1);e.hemi.intensity=1.07;
- e.fill.color.setHex(0xb6ccff);e.fill.intensity=.35;
- e.torchLights.forEach(({L},i)=>{
-  const lamp=lamps[i];
-  if(lamp)L.position.fromArray(lamp);
-  L.intensity=lamp?lamp[3]:0;
- });
+ e.bakeLamps(lamps,[0xb6ccff,.35]);
  scene.environment=nightMap;
  scene.background.setHex(0x261433);
  scene.fog.color.setHex(0x765694);
@@ -421,12 +417,9 @@ veilmoor.light=function(e,scene,nightMap){
 
 veilmoor.update=function(t){
  // 跟巫師同步進出鏡。古龍落在拉霸機時，低機位會退進階梯下方。
- const near=!(S.cam.shot.w>.02 && S.cam.position.z<S.CFG.wizard.z+2.6);
+ const near=!(S.cam.shot.w>.02 && S.cam.position.z<S.CFG.wizard.z+2.6)||!!(S.shows&&S.shows.wiz);
  if(showTerrace)showTerrace(near);else terrace.visible=near;
  U.clockWind.value=t;U.clockTime.value=t;U.screenY.value=S.gfx.h;
  U.mistStrength.value=Math.min(2.5,S.gfx.scene.fog.density/fogDensity);
- S.env.torchLights.forEach(({L},i)=>{
-  if(lamps[i])L.intensity=lamps[i][3]*(1+.047*Math.sin(6*t+i*2.1)+.039*Math.sin(10*t+.834*i));
- });
 };
 })();

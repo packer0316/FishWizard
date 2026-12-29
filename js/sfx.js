@@ -240,6 +240,45 @@
   cue('miser.no', { v: -5, b: 'show', max: 1 });
   cue('miser.gasp', { v: -5, b: 'show', max: 1 });
   cue('show.coin', { a: 'coins.m', v: -10, b: 'show', max: 3, gap: 0.05, pv: 0.7 });   // 表演中小把金幣灑出來（素材跟噴金幣的 coins.m 共用）
+  // 鷹嘴獸「雲巔鬥法」：牠自己的聲音與動作 → 鬥法（鑽進視角、風、魔杖、對撞、雷）→ 財寶、卷軸、計分板
+  cue('act.hippogriff', { v: -8, b: 'voice', max: 1, gap: 2, pv: 0.5 });
+  cue('die.hippogriff', { v: -4, b: 'voice', max: 1 });
+  cue('hippo.screech', { v: -2, b: 'show', max: 1 });
+  cue('hippo.snort', { v: -9, b: 'show', max: 2, gap: 0.15, pv: 1 });
+  cue('hippo.hurt', { v: -5, b: 'show', max: 2, gap: 0.1, pv: 0.8 });
+  cue('hippo.bow', { v: -6, b: 'show', max: 1 });
+  cue('hippo.wing', { v: -9, b: 'show', max: 3, gap: 0.12, pv: 1.2 });
+  cue('hippo.wingbig', { v: -4, b: 'show', max: 2, pv: 0.6 });
+  cue('hippo.flyby', { v: -3, b: 'show', max: 1 });
+  cue('hippo.hoof', { v: -9, b: 'show', max: 6, gap: 0.03, pv: 1.5 });
+  cue('hippo.claw', { v: -10, b: 'show', max: 4, gap: 0.03, pv: 1.5 });
+  cue('hippo.scrape', { v: -7, b: 'show', max: 2, pv: 1 });
+  cue('hippo.land', { v: -3, b: 'show', max: 2, pv: 0.5 });
+  cue('hippo.jingle', { v: -14, b: 'show', max: 3, gap: 0.08, pv: 1 });
+  cue('duel.enter', { v: -3, b: 'show', max: 1 });
+  cue('duel.wind', { v: -13, b: 'show', max: 1 });
+  cue('duel.bow', { v: -9, b: 'show', max: 1 });
+  cue('duel.charge', { v: -8, b: 'show', max: 1 });
+  cue('duel.full', { v: -6, b: 'show', max: 1 });
+  cue('duel.cast', { v: -3, b: 'show', max: 2, pv: 0.5 });
+  cue('duel.clash', { v: -5, b: 'show', max: 1 });
+  cue('duel.push', { v: -5, b: 'show', max: 2, gap: 0.1, pv: 0.8 });
+  cue('duel.win', { v: -2, b: 'show', max: 1 });
+  cue('duel.lose', { v: -3, b: 'show', max: 1 });
+  cue('duel.gust', { v: -4, b: 'show', max: 2, pv: 0.8 });
+  cue('duel.dodge', { v: -7, b: 'show', max: 2, pv: 1 });
+  cue('duel.storm', { v: -6, b: 'show', max: 1 });
+  cue('duel.thunder', { v: -3, b: 'show', max: 2, pv: 0.6 });
+  cue('duel.bag', { v: -4, b: 'show', max: 2, pv: 0.4 });
+  cue('duel.gems', { v: -8, b: 'show', max: 4, gap: 0.05, pv: 1 });
+  cue('scroll.fly', { v: -7, b: 'show', max: 2, pv: 0.8 });
+  cue('scroll.open', { v: -5, b: 'show', max: 2, pv: 0.5 });
+  cue('scroll.ink', { v: -8, b: 'show', max: 2 });
+  cue('scroll.burn', { v: -10, b: 'show', max: 2 });
+  cue('duel.board', { v: -6, b: 'show', max: 1 });
+  cue('duel.score', { v: -6, b: 'win', max: 3, gap: 0.06, pv: 0.5 });
+  cue('duel.mult', { v: -3, b: 'win', max: 2, pv: 0.3 });
+  cue('duel.merge', { v: -2, b: 'win', max: 1 });
   var DEF = { v: -8, b: 'show', max: 4 };
   X.cues = C;
 
@@ -399,7 +438,7 @@
     snowling: ['fall.light', 0.5],
     pumpkin: ['fall.light', 0.38],
     cockatrice: ['fall.heavy', 0.55], treant: ['fall.huge', 0.79], dryad: ['fall.huge', 1 / 2.4], werewolf: ['fall.heavy', 0.92], giant: ['fall.huge', 0.9],
-    dragon: ['fall.huge', 0.6], hydra: ['fall.huge', 0.5], miser: ['fall.heavy', 0.72] };
+    dragon: ['fall.huge', 0.6], hydra: ['fall.huge', 0.5], miser: ['fall.heavy', 0.72], hippogriff: ['fall.huge', 0.43] };
   /* 擊殺：魔法爆散（依體型）＋ 這種怪物的叫聲 ＋ 晚一點倒地（game.js 的 kill 設好 dieDur 之後呼叫） */
   X.kill = function (m) {
     if (!live()) return;
@@ -477,10 +516,11 @@
     dryad: [[0.16, 'root.grow'], [0.6, 'root.sprout']],         // 樹根在地底下鑽過來 → 破土
     treant: [[0.03, 'act.treant'], [0.6, 'act.treant.slam']], werewolf: [[0.3, 'act.werewolf']],
     dragon: [[0.02, 'act.dragon']], hydra: [[0.3, 'act.hydra']],
-    miser: [[0.28, 'act.miser'], [0.57, 'act.miser.shake']]   // 錢袋往上一顛、接著左右晃（creatures/miser.js 的特殊動作）
+    miser: [[0.28, 'act.miser'], [0.57, 'act.miser.shake']],  // 錢袋往上一顛、接著左右晃（creatures/miser.js 的特殊動作）
+    hippogriff: [[0.1, 'hippo.wingbig'], [0.2, 'act.hippogriff'], [0.76, 'hippo.land']]      // 人立、張翅長嘯、前腳落地
   };
   var STEP = { giant: [0, 1.0], treant: [0, 0.85], dragon: [Math.PI / 2, 1.15], hydra: [Math.PI / 2, 1.0] };   // [腳落地的相位, 音量]
-  var ARRIVE = { giant: 1, dragon: 1, hydra: 1 };
+  var ARRIVE = { giant: 'arrive.giant', dragon: 'arrive.dragon', hydra: 'arrive.hydra', hippogriff: 'hippo.screech' };
   var seen = false;
   function observe() {
     var G = SG.game;
@@ -491,7 +531,7 @@
       var k = m.def.key, a = m.data._snd;
       if (!a || a.id !== m.id) {
         a = m.data._snd = { id: m.id, at: 0, ph: null, fire: null, look: false, fp: null };
-        if (seen && ARRIVE[k] && m.state === 0 && m.u < 0.25) X.play('arrive.' + k, { x: m.x, y: 2, z: m.z });
+        if (seen && ARRIVE[k] && m.state === 0 && m.u < 0.25) X.play(ARRIVE[k], { x: m.x, y: 2, z: m.z });
       }
       if (m.state !== 0 || m.show || m.data.frozen) {
         if (a.fire) { a.fire.stop(0.35); a.fire = null; }
@@ -513,6 +553,11 @@
         var f = Math.floor((m.ph - S[0]) / Math.PI);
         if (a.ph !== null && f !== a.ph && m.moveK > 0.3) X.play('step.heavy', { x: m.x, y: 0, z: m.z, gain: S[1] * Math.min(1.2, m.size) });
         a.ph = f;
+      }
+      if (k === 'hippogriff') {                  // 四拍的走路：後蹄、前爪輪流
+        var q = Math.floor(m.ph / (Math.PI / 2));
+        if (a.ph !== null && q !== a.ph && m.moveK > 0.3) X.play(q & 1 ? 'hippo.claw' : 'hippo.hoof', { x: m.x, y: 0, z: m.z, gain: 0.6 });
+        a.ph = q;
       }
       if (k === 'owl') {                         // 偶爾轉頭看鏡頭時叫一聲
         if (m.data.lookOn && !a.look && Math.random() < 0.3) X.play('act.owl', at(m));

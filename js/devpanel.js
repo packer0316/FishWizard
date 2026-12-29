@@ -9,12 +9,13 @@
  *              怕忘了，禁了幾種會標在「開發」鈕的角落。只有開著開發工具時才會套用
  *   關閉陰影   開關。開 = 場景與怪物都不投影子（gfx.js 的 gfx.setShadows），用來比較陰影吃多少效能；切換當下不會卡。
  *              不會記住，重新整理就恢復有陰影
+ *   效能檢測   按「開始」就停格約 20 秒，在這台機器上量出時間花在哪裡，結果排成一頁給人截圖（perfcheck.js）。覺得卡的時候再按
  *   召喚怪物   下拉選單挑種類（分兩欄，依倍率由低到高；會記得上次選的），按「召喚」立刻在場中央放一隻（G.summon），可以連按
  *   切換場景   古堡／廣場／祭壇／宴廳／墓園／圖書館，按了就開始轉場、切過去（worlds.js 的 SG.worlds.go、warp.js）；亮的是目前的場景。
  *              表演進行中先記著（那顆會閃，標題右邊寫「演完切換」），演完才切；再按目前的場景 = 取消。切過去之後自動輪替重新計時
  *   轉場效果   換場時要演哪一種：黑洞（warp.js）或裂縫（rift.js），亮的是目前選的。只是選擇，按上面的場景就看得到；自動輪替也用同一種。
  *              正在播的那一次照原來的播完。選擇存在 localStorage，只有開著開發工具時才會套用；預設看 config.js 的 CFG.warp
- *   畫面亮度   可收合，每次開遊戲都是收起來的。拉桿即時調整後製（曝光、中間調、泛光、暗角）與場景燈光（月光、天光、暖補光、火盆燈、霧、角色光）。
+ *   畫面亮度   可收合，每次開遊戲都是收起來的。拉桿即時調整後製（曝光、中間調、泛光、暗角）與場景燈光（月光、天光、火盆燈、霧、角色光）。
  *              調過的那一列變金色；雙擊名稱回到預設值，「全部重設」全部回去。調過的值存在 localStorage（重新整理還在）。
  *              「複製數值」把整組數值複製成一行文字，貼給開發者寫回各自的預設值（gfx.js、env.js、config.js）。頭像卡片不受影響
  * 顯示與否：config.js 的 CFG.devTools；網址 ?dev=1 / ?dev=0 可以蓋過它。
@@ -77,6 +78,7 @@
       c.el.setAttribute('aria-checked', live ? 'true' : 'false');
       setPic(c.img, t.key);
     });
+    postUI();
     ban.classList.toggle('show', banOpen);
     banBtn.setAttribute('aria-expanded', banOpen ? 'true' : 'false');
     banState.textContent = bans ? bans + ' 種' : '無'; banState.classList.toggle('on', bans > 0);
@@ -139,7 +141,7 @@
     if (i < 0) keys.push(key); else keys.splice(i, 1);
     setBan(keys, i < 0 ? 'ui.off' : 'ui.on');
   }
-  function openBan(on) { banOpen = on; SG.sfx.play(on ? 'ui.open' : 'ui.close'); refresh(); }
+  function openBan(on) { banOpen = on; if (on) fxOpen = false; SG.sfx.play(on ? 'ui.open' : 'ui.close'); refresh(); }
   function banUI() {
     ban = el('div', 'dv-ban', root);
     el('div', 'ap-title', ban, '有勾的怪物才會生');
@@ -192,10 +194,58 @@
     refresh();
   }
 
+  /* ---------- 後製效果 ----------
+   * 獨立的一塊，開在面板左邊：現在有用到的後製（gfx.post）一項一個勾選框，當場生效，用來看每一項的樣子和吃多少效能。
+   * 不會記住，重新整理就全開。跟「禁生特定怪物」的清單在同一個位置，只會開一個 */
+  var fxBox, fxBtn, fxState, fxOpen = false, fxRow = {};
+  function openPost(on) {
+    fxOpen = !!on && DP.isOpen;
+    if (fxOpen) banOpen = false;
+    SG.sfx.play(fxOpen ? 'ui.open' : 'ui.close');
+    refresh();
+  }
+  function setPost(keys, on) { keys.forEach(function (k) { SG.gfx.post.set(k, on); }); SG.sfx.play(on ? 'ui.on' : 'ui.off'); refresh(); }
+  function postUI() {
+    var P = SG.gfx.post, off = P.items.filter(function (o) { return P.off[o.key]; }).length;
+    P.items.forEach(function (o) {
+      var r = fxRow[o.key], on = !P.off[o.key];
+      r.el.classList.toggle('off', !on); r.chk.classList.toggle('on', on);
+      r.el.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    fxBox.classList.toggle('show', fxOpen);
+    fxBtn.setAttribute('aria-expanded', fxOpen ? 'true' : 'false');
+    fxState.textContent = off ? '關 ' + off + ' 項' : '全開'; fxState.classList.toggle('on', off > 0);
+  }
+  function buildPost() {
+    var P = SG.gfx.post, keys = P.items.map(function (o) { return o.key; }), r = el('div', 'dv-row dv-toggle', root);
+    el('span', 'dv-label', r, '後製效果');
+    fxState = el('span', 'dv-state', r);
+    fxBtn = button('dv-go dv-pick', r);
+    el('span', '', fxBtn, '展開');
+    r.addEventListener('click', function () { openPost(!fxOpen); });
+    fxBox = el('div', 'dv-post', root);
+    var h = el('div', 'dv-row dv-phead', fxBox);
+    el('span', 'dv-label', h, '後製效果');
+    [['全部開', true], ['全部關', false]].forEach(function (b) {
+      var o = button('dv-go dv-pick', h);
+      el('span', '', o, b[0]);
+      o.addEventListener('click', function () { setPost(keys, b[1]); });
+    });
+    var x = button('ap-close', h, '關閉');
+    x.addEventListener('click', function () { openPost(false); });
+    P.items.forEach(function (o) {
+      var row = fxRow[o.key] = { el: button('dv-prow', fxBox) };
+      row.el.setAttribute('role', 'checkbox');
+      row.chk = el('i', 'dv-chk', row.el);
+      el('em', '', row.el, o.name); el('span', '', row.el, o.info);
+      row.el.addEventListener('click', function () { setPost([o.key], !!P.off[o.key]); });
+    });
+  }
+
   /* ---------- 畫面亮度 ----------
    * 每一項：get / set 直接讀寫遊戲裡的值，預設值 = 面板建立時讀到的值（也就是程式裡寫的預設）。localStorage 只存調過的項目 */
   var LKEY = 'starlight.light.v2';
-  var lhead, lsec, lightOpen = false, torchK = 1;
+  var lhead, lsec, lightOpen = false;
   function comp() { return SG.gfx.mComp.uniforms; }
   function fog() { return SG.gfx.scene.fog; }
   function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -208,11 +258,9 @@
     { head: '場景燈光' },
     { k: 'moon', name: '月光', min: 0, max: 10, step: 0.05, get: function () { return SG.env.moon.intensity; }, set: function (v) { SG.env.moon.intensity = v; } },
     { k: 'hemi', name: '天光', min: 0, max: 4, step: 0.05, get: function () { return SG.env.hemi.intensity; }, set: function (v) { SG.env.hemi.intensity = v; } },
-    { k: 'fill', name: '暖補光', min: 0, max: 4, step: 0.05, get: function () { return SG.env.fill.intensity; }, set: function (v) { SG.env.fill.intensity = v; } },
-    { k: 'torch', name: '火盆燈', min: 0, max: 3, step: 0.05, get: function () { return torchK; },
-      set: function (v) { torchK = v; SG.env.torchLights.forEach(function (o) { if (o.base0 === undefined) o.base0 = o.base; o.base = o.base0 * v; }); } },   // 倍率：火光閃爍是拿 base 去乘
     { k: 'fog', name: '霧', min: 0, max: 0.03, step: 0.0005, dp: 4, get: function () { return fog() ? fog().density : 0; }, set: function (v) { if (fog()) fog().density = v; } },
     { k: 'charKey', name: '角色主光', min: 0, max: 4, step: 0.05, get: function () { return SG.cmat.charLight().uCharKey.value.w; }, set: function (v) { SG.cmat.charLight().uCharKey.value.w = v; } },
+    { k: 'charFill', name: '角色正面光', min: 0, max: 4, step: 0.05, get: function () { return SG.cmat.charLight().uCharFill.value.w; }, set: function (v) { SG.cmat.charLight().uCharFill.value.w = v; } },
     { k: 'charAmb', name: '角色補光', min: 0, max: 1.5, step: 0.01, get: function () { return SG.cmat.charLight().uCharAmb.value.w; }, set: function (v) { SG.cmat.charLight().uCharAmb.value.w = v; } }
   ];
   function fmt(p, v) { return v.toFixed(p.dp || 2); }
@@ -297,7 +345,7 @@
     root.id = 'devPanel';
     // 滑鼠點完不留鍵盤焦點：不然接著按住空白鍵施法，放開時會再按到一次剛才點的那一個（拉桿要能拖，除外）
     [btn, root].forEach(function (p) { p.addEventListener('mousedown', function (e) { if (e.target.tagName !== 'INPUT') e.preventDefault(); }); });
-    // 1. 出獎模式、禁生怪物、禁生特定怪物、關閉陰影
+    // 1. 出獎模式、禁生怪物、禁生特定怪物、關閉陰影、效能檢測、找掉幀原因、後製效果
     swWin = toggleRow('出獎模式', toggleWin);
     swSpawn = toggleRow('禁生怪物', toggleSpawn);
     var r1 = el('div', 'dv-row dv-toggle', root);
@@ -308,6 +356,15 @@
     r1.addEventListener('click', function () { openBan(!banOpen); });
     banUI();
     swShadow = toggleRow('關閉陰影', toggleShadow);
+    var rc = el('div', 'dv-row dv-toggle', root);
+    el('span', 'dv-label', rc, '效能檢測');
+    el('span', '', button('dv-go dv-pick', rc), '開始');
+    rc.addEventListener('click', function () { SG.sfx.play('ui.click'); DP.close(); SG.perfcheck.run(); });
+    var rh = el('div', 'dv-row dv-toggle', root);
+    el('span', 'dv-label', rh, '找掉幀原因');
+    el('span', '', button('dv-go dv-pick', rh), '開始');
+    rh.addEventListener('click', function () { SG.sfx.play('ui.click'); DP.close(); SG.perfcheck.hunt(); });
+    buildPost();
     // 2. 召喚怪物：下拉選單 + 召喚
     el('div', 'dv-label dv-head', root, '召喚怪物');
     var r2 = selRow = el('div', 'dv-row', root);
@@ -357,7 +414,7 @@
     }, true);
     window.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape' || !DP.isOpen) return;
-      if (listOpen) setList(false); else if (banOpen) openBan(false); else DP.close();
+      if (listOpen) setList(false); else if (banOpen) openBan(false); else if (fxOpen) openPost(false); else DP.close();
     });
     refresh();
   };
@@ -371,7 +428,7 @@
   };
   DP.close = function () {
     if (!root || !DP.isOpen) return;
-    DP.isOpen = false; listOpen = banOpen = false;
+    DP.isOpen = false; listOpen = banOpen = fxOpen = false;
     SG.sfx.play('ui.close');
     root.classList.remove('show');
     refresh();

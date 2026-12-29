@@ -32,7 +32,7 @@
     if (!e.g) a.volume = 0;
     return e;
   }
-  function vol(v) { els.forEach(function (e) { if (e.g) e.g.gain.value = v; else e.a.volume = v; }); }
+  function vol(v) { els.forEach(function (e) { if (e.v === v) return; e.v = v; if (e.g) e.g.gain.value = v; else e.a.volume = v; }); }     // 有變才設：每幀設一次就要跟聲音的執行緒溝通一次
   function play(e, from) {
     if (from !== undefined) try { e.a.currentTime = from; } catch (err) { /* 還沒載到也沒關係 */ }
     var p = e.a.play();

@@ -12,9 +12,11 @@
   var fieldA = 0, fieldLast = null, fieldT = 0;
 
   /* 這一層蓋滿整個畫面，只要動過（包括清空）瀏覽器就要重新合成一次。大部分時候上面什麼都沒有，所以記下有沒有畫過東西，沒畫就不清 */
-  var inked = true;
+  var inked = true, wide = 0;               // wide = 畫布在畫面上的寬度
   ov.init = function (canvas) {
     cv = canvas; g = cv.getContext('2d');
+    // 每幀去問寬度，瀏覽器就得每幀先把版面算一遍；改成有變才通知
+    if (window.ResizeObserver) new ResizeObserver(function (e) { wide = e[0].contentRect.width; }).observe(cv);
     ['drawImage', 'fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText'].forEach(function (k) {
       var f = g[k];
       g[k] = function () { inked = true; return f.apply(g, arguments); };
@@ -65,7 +67,7 @@
   }
 
   function fit() {
-    var k = Math.min(2, Math.max(SG.CFG.renderW / 1280, (cv.clientWidth || 1280) / 1280 * (window.devicePixelRatio || 1)));   // 跟 3D 的預設一樣：至少 FHD
+    var k = Math.min(2, Math.max(SG.CFG.renderW / 1280, (wide || cv.clientWidth || 1280) / 1280 * (window.devicePixelRatio || 1)));   // 跟 3D 的預設一樣：至少 FHD
     k = Math.round(k * 4) / 4;
     if (k !== K || cv.width !== Math.round(1280 * k)) { K = k; cv.width = Math.round(1280 * k); cv.height = Math.round(720 * k); }
   }
@@ -135,7 +137,7 @@
    * （表演標題與大獎橫幅都在它下面，不會互相蓋到）。
    * 場上的怪物全都停住時，玩家要一眼看出「這是技能效果、還剩幾秒」，而不是以為畫面卡住了。最後 1.5 秒讀條轉紅並閃爍。 */
   function fieldBar(dt) {
-    var fd = SG.shows && SG.shows.field;
+    var fd = SG.shows && !SG.shows.solo && SG.shows.field;
     if (fd) { fieldLast = fd; fieldT += dt; } else if (fieldA < 0.02) { fieldLast = null; fieldT = 0; fieldA = 0; return; }
     fieldA += ((fd ? 1 : 0) - fieldA) * Math.min(1, dt * (fd ? 9 : 6));
     var f = fieldLast, a = fieldA, left = Math.max(0, f.left), k = SG.clamp(left / f.dur, 0, 1), end = !!fd && left < 1.5;

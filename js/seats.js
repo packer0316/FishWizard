@@ -54,7 +54,5 @@
       KEYS.forEach(function (n) { now[n] = SG.lerp(from[n], to[n], k); });
       place();
     }
-    // 露台火盆那盞燈（換場景時會被放回中間）跟著主角，坐哪裡身上都有暖光
-    SG.env.torchLights.forEach(function (o) { if (o.L.position.z > 5) o.L.position.x = now.x; });
   };
 })();

@@ -8,7 +8,7 @@
  *   uTint  = 狀態調色（rgb, 強度），例如被幽魂的寒氣凍住、被龍焰燒焦
  *   uStone = 石化（0..1）：顏色褪成灰白的石頭、表面變粗糙、金屬感與自發光（眼睛、提燈）消失
  *   uCharK = 角色光的強度倍率（1 = 怪物；0 = 跟環境一起打光的道具，例如城牆石塊拼成的拉霸機）。
- *            角色光本身（主光＋補光，SG.CFG.charLight）是所有怪物共用的 uniform，只加在這個材質上，場景的燈不動
+ *            角色光本身（主光＋補光，SG.CFG.charLight，每個場景可以另外給）是所有怪物共用的 uniform，只加在這個材質上，場景不受影響
  *   選項 footShadow：腳踩在地上的怪物用，貼近地面的影子補回陰影偏移量，影子才會接在腳底（見 depthMat）
  *   選項 wave：布料飄動（模型座標 y 在 y0 以下開始擺動）；tatter：下擺破爛的鏤空；
  *   charLight：角色光的倍率（預設 1；false = 不吃角色光，跟環境一起打光） */
@@ -61,6 +61,7 @@ uniform vec4 uCharKey;           // 角色主光 rgb, 強度
 uniform vec3 uCharDir;           // 主光方向（鏡頭座標，指向光源）
 uniform float uCharSpec;         // 主光高光的比例
 uniform vec4 uCharAmb;           // 角色補光 rgb, 強度
+uniform vec4 uCharFill;          // 場景的正面補光 rgb, 強度（從鏡頭方向來）
 vec3 triW(vec3 n){ vec3 w = pow(abs(n), vec3(4.0)); return w / (w.x + w.y + w.z); }
 vec3 triS(sampler2D t, vec3 p, vec3 w){
   return texture2D(t, p.yz).rgb * w.x + texture2D(t, p.zx).rgb * w.y + texture2D(t, p.xy).rgb * w.z;
@@ -135,6 +136,12 @@ if (uDiss.a > 0.0){
   var F_BUMP = F_BUMP_HEIGHT + F_AA;
   var F_EMIS = `totalEmissiveRadiance += vColor.rgb * vM.z * (1.0 - uStone);`;
 
+  // 正面補光：從鏡頭這一側（露台）照過來。每個角色材質都要有，自己寫著色器的（寶箱的木箱）也要接 SG.cmat.FILL
+  var FILL = `if (uCharFill.a > 0.0) {
+  IncidentLight cf; cf.direction = vec3(0.081, 0.044, 0.996); cf.color = uCharFill.rgb * uCharFill.a; cf.visible = true;
+  RE_Direct( cf, geometry, material, reflectedLight );
+}
+`;
   // 角色光：走 three.js 同一套 PBR 光照（漫射＋高光），所以鱗片、皮革的光澤跟場景的燈一致；放在環境遮蔽之前，凹處一樣會暗
   var F_AO = `
 if (uCharK > 0.0) {
@@ -147,7 +154,7 @@ if (uCharK > 0.0) {
   reflectedLight.directSpecular = mix(sp0, reflectedLight.directSpecular, uCharSpec);
   RE_IndirectDiffuse( uCharAmb.rgb * (uCharAmb.a * uCharK), geometry, material, reflectedLight );
 }
-reflectedLight.indirectDiffuse *= gAO;
+${FILL}reflectedLight.indirectDiffuse *= gAO;
 reflectedLight.indirectSpecular *= gAO * gAO;
 reflectedLight.directDiffuse *= mix(1.0, gAO, 0.45);
 reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
@@ -176,16 +183,27 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
   var shared = null;
   function sharedUniforms() {
     if (!shared) {
-      var c = SG.CFG.charLight, on = SG.qs.get('char') !== '0' ? 1 : 0;
+      var c = SG.CFG.charLight;
       shared = {
         uNoiseT: { value: SG.assets.tex.noise },
-        uCharKey: { value: new THREE.Vector4(c.key[0], c.key[1], c.key[2], c.key[3] * on) },
+        uCharKey: { value: new THREE.Vector4() },
         uCharDir: { value: new THREE.Vector3().fromArray(c.dir).normalize() },
         uCharSpec: { value: c.spec },
-        uCharAmb: { value: new THREE.Vector4(c.amb[0], c.amb[1], c.amb[2], c.amb[3] * on) }
+        uCharAmb: { value: new THREE.Vector4() },
+        uCharFill: { value: new THREE.Vector4() }
       };
+      charLight();
     }
     return shared;
+  }
+  /* 每個場景的角色光：o = { key, amb, fill }，格式都是 [r, g, b, 強度]，省略的用 SG.CFG.charLight（補光預設沒有）。
+   * 場景的火光、補光不是真的燈，照不到怪物；這裡給的就是怪物在這個場景裡收到的光 */
+  function charLight(o) {
+    var s = sharedUniforms(), c = SG.CFG.charLight, on = SG.qs.get('char') !== '0' ? 1 : 0;
+    [['uCharKey', 'key'], ['uCharAmb', 'amb'], ['uCharFill', 'fill']].forEach(function (k) {
+      var v = o && o[k[1]] || c[k[1]] || [0, 0, 0, 0];
+      s[k[0]].value.set(v[0], v[1], v[2], v[3] * on);
+    });
   }
 
   /* o = { detA, detB（細節貼圖名稱：bark/burlap/linen/leather/rock/skin/scales/feather/flat）,
@@ -247,7 +265,7 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
       var su = sharedUniforms();
       for (var k in u) sh.uniforms[k] = u[k];
       sh.uniforms.uNoiseT = su.uNoiseT;
-      sh.uniforms.uCharKey = su.uCharKey; sh.uniforms.uCharDir = su.uCharDir; sh.uniforms.uCharSpec = su.uCharSpec; sh.uniforms.uCharAmb = su.uCharAmb;
+      sh.uniforms.uCharKey = su.uCharKey; sh.uniforms.uCharDir = su.uCharDir; sh.uniforms.uCharSpec = su.uCharSpec; sh.uniforms.uCharAmb = su.uCharAmb; sh.uniforms.uCharFill = su.uCharFill;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\n' + V_HEAD)
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + V_BODY);
@@ -335,7 +353,7 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
     sh.vertexShader = centroid(sh.vertexShader); sh.fragmentShader = centroid(sh.fragmentShader);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform vec4 uHit, uTint, uRim, uCharKey, uCharAmb;
+        uniform vec4 uHit, uTint, uRim, uCharKey, uCharAmb, uCharFill;
         uniform vec3 uCharDir;
         uniform float uStone, uCharK, uCharSpec;
         const float gTone = 1.0, gAO = 1.0;
@@ -359,5 +377,5 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
       `);
   }
 
-  SG.cmat = { make: make, depth: depthMat, importedPBR: importedPBR, charLight: function () { return sharedUniforms(); } };
+  SG.cmat = { FILL: FILL, make: make, depth: depthMat, importedPBR: importedPBR, charLight: function () { return sharedUniforms(); }, light: charLight };
 })();

@@ -46,6 +46,9 @@ function plates(board, keep) {
  * 2. 薄片（翅膀、骨刺、牙、爪）：grid = [{ nu, nv, u: [要留的欄], v: [要留的列] }]，nu × nv 照抄 M.sheet 的格數
  *      翅膀攤平的時候幾乎是平的，用 1 的做法會被減到只剩幾面，一收起來就破；小牙齒則會整顆不見
  * 3. 道具（寶箱的木箱、骰子、命輪、拉霸石機）：有寫 crease 或 parts 的就是，欄位說明在下面的 hard()。處刑台是方塊組成的，直接在 js/scaffold.js 裡少切幾面 */
+/* 埋在地面下的面丟掉 */
+const buried = p => { const out = []; for (let i = 0; i < p.index.length; i += 3) { const t = [p.index[i], p.index[i + 1], p.index[i + 2]]; if (Math.max(...t.map(v => p.position[v * 3 + 1])) > -0.13) out.push(...t); } return Uint32Array.from(out); };
+
 const RECIPE = {
   'hydra.body': { faces: 3310, weight: { normal: 0.03, color: 0, ao: 0.02 } },                                              // 顏色、腹甲、嘴巴都由著色器逐點算，減面只要顧形狀
   'hydra.feet': { faces: 690, weight: { normal: 0.02, color: 0.05, ao: 0.02 } },
@@ -54,12 +57,21 @@ const RECIPE = {
   'hydra.skullNear': { faces: 1100, weight: { normal: 0.03, color: 0, ao: 0.02 } },                                         // 斬落後拉近看的那一顆
   'hydra.jawNear': { faces: 500, weight: { normal: 0.03, color: 0, ao: 0.02 } },
 
-  'giant.body': { faces: 3300, weight: { normal: 0.01, color: 1, ao: 0.01 } },
-  'giant.head': { faces: 3100, weight: { normal: 0.01, color: 0.35, ao: 0.01 }, keep: v => v.rough < 0.56 },               // 眼睛、嘴唇、牙齒
-  'giant.hands': { faces: 1300, weight: { normal: 0.02, color: 0.3, ao: 0.02 } },
-  'giant.feet': { faces: 1000, weight: { normal: 0.02, color: 0.1, ao: 0.03 } },
-  'giant.nails': { grid: [{ nu: 16, nv: 10, u: [0, 2, 4, 6, 8, 12, 16], v: [0, 3, 6, 9, 10] }] },
-  'giant.club': { faces: 800, weight: { normal: 0.02, color: 0.3, ao: 0.02 } },
+  // 鷹嘴獸：花紋（羽、毛、鱗、皮革、金飾）都由著色器逐點算，減面只要顧形狀；布塊、羽片、金飾是直接寫頂點的，不在這裡
+  'hippogriff.body': { faces: 1700, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'hippogriff.skull': { faces: 760, weight: { normal: 0.03, color: 0, ao: 0.02 } },                                        // 臉會拉得很近
+  'hippogriff.jaw': { faces: 170, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'hippogriff.feet': { faces: 620, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'hippogriff.hoof': { faces: 330, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'hippogriff.saddle': { faces: 520, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'hippogriff.bag': { faces: 190, times: 2, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+
+  'giant.body': { faces: 1900, weight: { normal: 0.01, color: 1, ao: 0.01 } },
+  'giant.head': { faces: 1950, weight: { normal: 0.01, color: 0.35, ao: 0.01 }, keep: v => v.rough < 0.56 },               // 眼睛、嘴唇、牙齒
+  'giant.hands': { faces: 750, weight: { normal: 0.02, color: 0.3, ao: 0.02 } },
+  'giant.feet': { faces: 500, weight: { normal: 0.02, color: 0.1, ao: 0.03 } },
+  'giant.nails': { grid: [{ nu: 16, nv: 10, u: [0, 2, 4, 6, 8, 16], v: [0, 4, 8, 10] }] },
+  'giant.club': { faces: 500, weight: { normal: 0.02, color: 0.3, ao: 0.02 } },
 
   'dragon.body': { faces: 3200, weight: { normal: 0.02, color: 0.25, ao: 0.02 } },                                           // 腹甲由著色器逐點算，減面主要顧形狀
   'dragon.head': { faces: 2500, weight: { normal: 0.02, color: 0.35, ao: 0.02, emis: 0.3 }, pose: { bone: 12, at: [0, 4.739, 3.648], angle: 0.45 }, keep: v => v.emis > 0.5 },
@@ -117,7 +129,15 @@ const RECIPE = {
       if (c.faces !== 1248) return false;
       const y = p.position[v * 3 + 1] - 2.55, z = p.position[v * 3 + 2] + 0.22, r = Math.hypot(y, z), a = Math.atan2(y, z) / Math.PI * 6;
       return r > 0.15 && r < 0.34 && Math.abs(a - Math.round(a)) < 0.06;
-    } }
+    } },
+
+  // 對決場景（js/duel.js）：石頭的細節都在著色器裡，減面只顧輪廓與稜線；手離鏡頭最近，形狀多留一點
+  'duel.arch': { trim: buried, faces: 640, crease: 38, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'duel.monoA': { trim: buried, faces: 300, times: 3, crease: 38, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'duel.monoB': { trim: buried, faces: 235, times: 4, crease: 38, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'duel.fallen': { trim: buried, faces: 160, times: 2, crease: 38, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'duel.kerb': { trim: buried, faces: 30, times: 15, crease: 38, weight: { normal: 0.02, color: 0, ao: 0.01 } },
+  'duel.hand': { faces: 1240, weight: { normal: 0.02, color: 0, ao: 0.02 } }
 };
 
 const TYPES = { skinIndex: Uint16Array, index: Uint32Array };                       // 其餘的欄位都是 Float32Array

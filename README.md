@@ -10,7 +10,7 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十七個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/worlds/RoyalLibrary_v1.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb`、`assets/models/cockatrice/Cockatrice_v4.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十七個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/worlds/RoyalLibrary_v2.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb`、`assets/models/cockatrice/Cockatrice_v4.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
@@ -57,7 +57,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 ## 空座位
 
 一桌三個座位，玩家一開始坐中間；另外兩個還沒有人，顯示「等待加入」，用透明度慢慢呼吸（1.2 秒淡出、1.2 秒淡入，數值照 TMDC_Zombie）。
-點空位就換過去：主角、座位面板、金幣飛回的位置、獎圈、露台的火光一起滑到那一邊，鏡頭不動；表演中點的話先記著，演完自動換過去。
+點空位就換過去：主角、座位面板、金幣飛回的位置、獎圈、主角身上的暖光一起滑到那一邊，鏡頭不動；表演中點的話先記著，演完自動換過去。
 目前是單機，所以空位一直是空的。程式在 [js/seats.js](js/seats.js)，三個座位的位置在 [js/config.js](js/config.js) 的 `CFG.seats`，樣式在 [css/style.css](css/style.css) 的 `.seat-wait`。
 
 ## 獎圈與入帳
@@ -92,7 +92,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
     調亮度時注意著色器裡寫的是**線性值**：過了色調映射 0.45 就已經接近白，球身要壓在 0.1～0.3，不然整顆會被洗成一片白。
   - 閃電是程式算出來的**折線**（`fx.arc()`：中點位移、會分岔、沿同一條路徑反覆放電），用面向鏡頭的帶狀網格（`strip()`）畫，
     有遠近、會被前面的東西擋住；打到地面會貼著地面竄。被電到的怪物身上有電流爬（`fx.electrify()`）並整隻閃紫。
-  - 能量球把命中特效那盞點光源帶在身上飛，地板的反光與路過的怪物都跟著亮；命中時像閃電一樣連閃幾下。
+  - 能量球不照亮地板，也不照亮路過的怪物；只有被打中的怪物自己變色（牠的著色器，`uHit`）。
   - 實測（Intel 內顯、1920×1080、FXAA）連續開火時每幀耗時跟改之前沒有可分辨的差別。
 - 音效是 `spread.charge`（集氣）、`spread.cast`（出手）、`spread.hit`（命中）、`zap`（電弧）四組：低頻厚實的能量爆破＋雷擊的爆裂聲，
   整組刻意不用帶音高的素材（鈴聲、合成器滑音），4 kHz 以上幾乎不留 —— 每 0.4 秒一發，高頻的音階一直響會很吵。
@@ -104,7 +104,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。遊戲畫面上不顯示積分。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
-- **上傳包**需保留 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/worlds/RoyalLibrary_v1.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb` 和 `assets/models/cockatrice/Cockatrice_v4.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/worlds/RoyalLibrary_v2.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb` 和 `assets/models/cockatrice/Cockatrice_v4.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。
 - **更新平台上的版本**：點兩下「上傳平台.bat」。選版本（目前的資料夾或 main）→ 打包試開 → 確認 → 輸入平台密碼 → 上傳並核對線上版本。平台不用審核，傳完立刻上線。
   密碼不會寫進專案；選擇記住的話由 Windows 加密存在 `%LOCALAPPDATA%\ChineseFish`，執行 `上傳平台.bat --forget` 清除。平台一個帳號只能登入一處，上傳後瀏覽器要重新登入。
@@ -132,6 +132,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 | 山丘巨人 | 平均 ×40 | 擊殺觸發「巨石骰寶」：砸出兩顆點數骰與一顆倍數骰，點數合計 × 倍數 = 總倍率；全程電影運鏡，期間暫停玩家施法 |
 | 鐵鍊守財奴 | 平均 ×60 | 駝背的老守財奴，揹著比自己還大的錢袋、手銬拖著鐵鍊。擊殺觸發「斷頭抽牌」：錢袋裡藏著五張牌，抽到數字牌拿走獎金的倍數，抽到鬼牌斷頭刀落下 |
 | 古龍 | 平均 ×100 | 四足有翼的西方龍。擊殺觸發全場表演「龍焰拉霸」：升空飛到中庭上空朝地面噴火（燒到的怪物當場派彩）→ 盤旋 → 俯衝重擊地面，四周城牆崩落的石塊與建材被魔力托起、一塊一塊拼成一座石造拉霸機 → 古龍落在機台頂上，每朝爐口噴一次火轉一次（預設三次，3×1 牌面），牠剩下的倍率全部從拉霸派出來；全程電影運鏡、暫停玩家施法 |
+| 鷹嘴獸 | 平均 ×150 | 鷹首、鷹爪、馬身的有翼獸，鞍旁插著卷軸、掛著兩大袋珠寶。擊殺觸發「雲巔鬥法」：鏡頭鑽進巫師的眼睛變成第一人稱，換到雲海上的石臺，按住蓄力、放開對轟，四到八回合；打贏就掉錢或掉卷軸（金額或乘倍），最後分數 × 乘倍 = 總贏分 |
 | 九頭蛇 | 平均 ×200 | 希臘神話的多頭蛇。擊殺觸發全場表演「九首輪噬」：九顆頭輪流出擊、逐一被落雷斬落，每顆頭石化、重鑄成一塊石板，嵌進露台前升起的石輪；九格嵌滿後轉大獎轉盤「星輝命輪」（預設轉三次）。全程電影運鏡，期間暫停玩家施法 |
 
 標「平均」的是**特殊生物**：擊殺的那一刻抽出這場表演的總倍率（分佈的平均值剛好等於表列倍率），
@@ -159,6 +160,14 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
     石輪順時針轉，火花逆著轉動的方向往後甩（指針那裡往左、左側往下、右側往上）。
   - 從石輪升起到轉完，玩家都不能施法（`G.noFire`）。剩下的倍率太少（低於 ×6）就不升石輪，剩下的在九頭蛇倒下時一次派完。
 
+- **鷹嘴獸**的「雲巔鬥法」（[js/hippo_show.js](js/hippo_show.js)；石臺、雲海、第一人稱的手與魔杖、卷軸、財寶在 [js/duel.js](js/duel.js)）：
+  - 錢：總倍率一開始就抽好，再拆成各回合的金額與卷軸的乘倍（`plan`），`金額合計 × 乘倍 = 押注 × 總倍率`，一毛不差。
+    玩家什麼時候按、什麼時候放開只影響節奏，不影響輸贏；沒按的話 1.2 秒後自動蓄力，自動施法也一樣。偶爾有一回合平手（被震退、沒有掉東西），不會排在第一或最後一回合。
+  - 牠有四招：風刃（振翅，兩股力道對頂）、俯衝（先從牠背後往下看，再切回眼前撲來）、奔馳（貼地側拍後迎面衝來）、暴風（雷光對轟拉鋸）。第一回合一定是風刃，最後一回合一定是暴風。
+  - 掉錢：袋子被打破，金幣寶石拋到腳邊，金額浮出來飛進計分板；掉卷軸：巫師用杖把卷軸勾到眼前，攤開、墨字燒亮、再燒成餘燼飛進計分板。地上的財寶會留到最後，一起吸進計分板合成總贏分。
+  - 對決時原本的場地整個藏起來不畫（`SG.duel.on`），其他怪物停在原地，結束後從巫師的眼睛退回來、場上照舊。開場夾一段慢動作時只有演出變慢（`SG.shows.timeK`），鏡頭與介面照真實時間走。
+  - 要調節奏：`HOME`（站位）、`TELL`（預備動作多久）、`CHARGE`（蓄滿要幾秒）、`IDLE`（多久沒按就自動）都在檔頭。
+
 ## 數值在哪裡改
 
 全部在 [js/config.js](js/config.js)：`rtp`、押注級距、每種生物的倍率／速度／場上數量／大小、擴散彈（`spread`）。
@@ -175,9 +184,9 @@ assets/worlds/Square_v2.glb  老城廣場的場景模型
 assets/worlds/Shrine_v3.glb  月桂祭壇的場景模型
 assets/worlds/AstrolabeHall_v2.glb  星盤宴會廳的場景模型
 assets/worlds/Veilmoor_v3.glb  紫霧墓園的場景模型
-assets/worlds/RoyalLibrary_v1.glb  皇家魔法圖書館、懸浮魔法書與 PBR 貼圖
+assets/worlds/RoyalLibrary_v2.glb  皇家魔法圖書館、懸浮魔法書與 PBR 貼圖
 assets/pack_veilmoor.js  墓園天空、月面、遠山、地表與風場貼圖
-assets/pack_library.js   皇家魔法圖書館的四幅手稿合併貼圖
+assets/pack_library.js   皇家魔法圖書館的四幅手稿合併貼圖、浮書的書皮花紋
 assets/models/miser/Miser_v13.glb  鐵鍊守財奴 V13 模型、骨架、動畫與 PBR 貼圖
 assets/models/wraith/Wraith_v5.glb  黑袍幽魂 V5 模型、骨架、動畫與 PBR 貼圖
 assets/models/treant/Treant_v5.glb  古樹人 V5 模型、骨架、動畫與 PBR 貼圖
@@ -203,7 +212,7 @@ js/creatures/*.js   每種生物的外形與動畫
 js/wizard.js        玩家巫師的場景背光、即時瞄準、揮杖與衣料擺動
 js/warp.js          換場的轉場：兩種共用的時間軸與切換，以及黑洞（全螢幕 shader；只在換場那 4.1 秒執行）
 js/rift.js          換場的第二種轉場：裂縫（把舊場景變成書頁撕開；只在換場那 3.2 秒執行）
-js/env.js           場景：城堡中庭、遠景、天空、火盆、燈光
+js/env.js           場景：城堡中庭、遠景、天空、火盆、燈光（平常只有兩盞）、火光的烘焙（光格）
 js/castle.js        古堡的模型材質與火盆位置
 js/hall.js          星盤宴會廳的石板、燭火、星盤指針與室內照明
 js/veilmoor.js      紫霧墓園的動態雲影、滿月、低霧、草地與燭火
@@ -214,6 +223,8 @@ js/fx.js            粒子、光束、金幣、擴散彈的電漿球與閃電
 js/shows.js         特殊生物的表演
 js/dice.js          巨石骰寶的骰子（模型、發光貼花、翻滾的劇本）
 js/wheel.js         九頭蛇的大獎轉盤「星輝命輪」（石輪模型、鎏金刻字、頭變成石板的過程、轉動與摩擦特效）
+js/duel.js          「雲巔鬥法」的石臺、雲海與夕陽、第一人稱的手與魔杖、卷軸、財寶、羽毛
+js/hippo_show.js    鷹嘴獸的特殊表演「雲巔鬥法」（分鏡、回合、鏡頭、計分板、派彩）
 js/uikit.js         點陣數字的排字、介面圖片快取
 js/wincircle.js     獎圈：座位上方的六宮格
 js/overlay.js       2D 疊加層（鎖定準星、贏分飄字、表演標題）
@@ -224,6 +235,7 @@ js/platform.js      金碟遊樂場 SDK：積分、雲端存檔、送排行榜
 js/rankpanel.js     排行榜面板（目前沒有載入）
 js/helppanel.js     BOSS 說明頁（開獎畫面在 assets/help/，由 tools/help_shots.js 從遊戲裡拍）
 js/devpanel.js      開發人員面板（右上角的「開發」鈕：出獎模式、召喚怪物）
+js/perfcheck.js     效能檢測（開發面板的「效能檢測」「找掉幀原因」兩個鈕：在手機上量出時間花在哪裡）
 js/sfx.js           音效引擎（Web Audio：混音表、分組與閃避、左右聲道、持續音；怪物動作與腳步在這裡看狀態自動配音）
 js/bgm.js           背景音樂（assets/audio/bgm.mp3 無縫循環、跟著音效開關）
 js/main.js          啟動、輸入、主迴圈
@@ -234,12 +246,21 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 開發用網址參數：`?showcase=all`（所有生物排排站）、`?showcase=giant`（單看一種）、`?demo=dragon`（開場直接觸發表演，可加 `&T=300` 指定總倍率）、
 `?only=hydra`（場上只出這一種）、
-`?lod=1`（生物用原始雕塑精度）、`?low=0`（九頭蛇、山丘巨人、古龍、林地妖精、咒語飛書、灰林鴞、貪婪寶箱，以及骰子、星輝命輪、龍焰石機、處刑台用回原本的面數；預設是低面數版：前三隻不到 1 萬面、妖精、飛書、灰林鴞不到 4 千面、寶箱不到 7 千面，三顆骰子合計與處刑台各不到 7 千面、命輪不到 1 萬面、石機約 3.3 萬面，由 `node tools/bake_slim.js` 產生，改了形體要重做；黑袍幽魂與布朗尼家精的減面版直接就是 GLB，由 `node tools/slim_glb.js` 產生；古樹人、樹精技能的魔藤和金幣也一起用回原本的，金幣現在一枚 80 面、原本 504 面）、`?blood=1`（打開 3D 血珠，見下面古樹人那一段）、`?scale=1`（固定解析度）、`?level=0..3`（固定畫質階梯）、`?gpu=high|low|mobile`（強制獨顯／內顯／手機設定）、`?despeckle=0`（關掉去孤立亮點濾鏡，用來對照）、`?merge=0`（怪物、主角、場景的材質都不合併，用來對照）、`?sharp=0`（手機的銳利化強度，0 = 關掉）、`?warp=rift`（換場用裂縫，`hole` = 黑洞）、
+`?lod=1`（生物用原始雕塑精度）、`?low=0`（九頭蛇、山丘巨人、古龍、鷹嘴獸、林地妖精、咒語飛書、灰林鴞、貪婪寶箱，以及骰子、星輝命輪、龍焰石機、處刑台用回原本的面數；預設是低面數版：前四隻不到 1 萬面、妖精、飛書、灰林鴞不到 4 千面、寶箱不到 7 千面，三顆骰子合計與處刑台各不到 7 千面、雲巔石臺整個不到 9 千面、命輪不到 1 萬面、石機約 3.3 萬面，由 `node tools/bake_slim.js` 產生，改了形體要重做；黑袍幽魂與布朗尼家精的減面版直接就是 GLB，由 `node tools/slim_glb.js` 產生；古樹人、樹精技能的魔藤和金幣也一起用回原本的，金幣現在一枚 80 面、原本 504 面）、`?blood=1`（打開 3D 血珠，見下面古樹人那一段）、`?scale=1`（固定解析度）、`?level=0..3`（固定畫質階梯）、`?gpu=high|low|mobile`（強制獨顯／內顯／手機設定）、`?despeckle=0`（關掉去孤立亮點濾鏡，用來對照）、`?merge=0`（怪物、主角、場景的材質都不合併，用來對照）、`?sharp=0`（手機的銳利化強度，0 = 關掉）、`?warp=rift`（換場用裂縫，`hole` = 黑洞）、
 `?char=0`（關掉怪物的角色光，對照用）。
 
-**角色光**（`SG.CFG.charLight`，[js/config.js](js/config.js)）：場景照月光與火光，怪物另外補一盞鏡頭左上前方的主光和一點中性補光，
+**燈光：平常只有兩盞**——月光（平行光，影子靠它）與天光（半球光）。其他的光都不是燈：
+
+- **場景的火盆、吊燈、燭火、正面補光**：烘焙。換場景時 `env.bakeLamps(位置清單, 補光, 角色光)` 把場景切成一公尺一格，算好每一格六個方向的光，存進兩張立體貼圖（共 1.3 MB，算一次約 5 毫秒），
+  建築與地板查表就好（[js/env.js](js/env.js)）。火光不閃爍。單一材質最多用 12 張貼圖，加上影子、反射與這兩張剛好 16 張，是手機的上限。
+- **怪物、主角的光**：寫在自己的著色器裡（下面的角色光、[js/wizard.js](js/wizard.js) 的暖光），火盆與燭火照不到牠們。自己寫著色器的角色材質要接 `SG.cmat.FILL`（例如寶箱的木箱），不然正面會是黑的。
+- **子彈、粒子、爆炸**：不照亮任何東西。
+- **表演燈**（`env.fill`、`torchLights`、`spellLight`、`hitLight`）：只有開獎表演會點亮，平常亮度 0，著色器一次判斷就整段跳過（[js/perf.js](js/perf.js)）。`fx.hitFlash` 在沒有表演時不會有作用。
+  不要在平常的玩法裡使用，也不要增減燈的數量（全場的著色器會重新編譯，畫面會卡住）。
+
+**角色光**（`SG.CFG.charLight`，[js/config.js](js/config.js)；各場景的值在呼叫 `env.bakeLamps` 的地方）：怪物補一盞鏡頭左上前方的主光、一點沒有方向的補光，加上場景的正面補光，
 只加在怪物的材質上（[js/cmat.js](js/cmat.js)），所以牆、地板、天空的夜景明暗完全不變，怪物原本的顏色看得出來。
-巫師、拉霸機、石輪、骰子這些道具不吃角色光（材質選項 `charLight: false`）。黑袍幽魂 V2 使用 0.78 倍角色光，提燈的冷光只照亮持燈的幽魂。
+巫師、拉霸機、石輪、骰子這些道具只吃正面補光（材質選項 `charLight: false`）。黑袍幽魂 V2 使用 0.78 倍角色光，提燈的冷光只照亮持燈的幽魂。
 
 **開發人員面板**（[js/devpanel.js](js/devpanel.js)）：畫面右上角的「開發」鈕，按一下展開、再按一下或 Esc 收起來，開著照樣可以施法。
 
@@ -250,6 +271,18 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - **禁生特定怪物**：按「選擇」打開勾選清單（格子跟自動面板一樣，每隻一個勾選框），有勾的才會生。取消勾選，那一種就不再出現、場上的也馬上清掉（表演中等演完才清），其他照常；勾回來馬上補滿。
   用來量某一種怪物的效能：看右上角資訊列在勾與不勾之間差多少，或按「全不選」再勾一種，就只出那一種。清單會記住（重新整理還在），目前禁了幾種標在「開發」鈕的角落。
 - **關閉陰影**：開關。開著時場景與怪物都不投影子，用來比較陰影吃多少效能（看右上角資訊列的 FPS、draws 與 tris）。切換當下不會卡；不會記住，重新整理就恢復有陰影。
+- **效能檢測**（[js/perfcheck.js](js/perfcheck.js)）：覺得卡的時候按「開始」，遊戲停格約 20 秒，在那一台手機上量出時間花在哪裡，結果排成一頁，截圖就能回報。
+  手機的瀏覽器不提供顯示卡計時，所以是把同一格畫面連畫幾次、等全部畫完再看錶，再輪流拿掉怪物、場景、特效，看各少掉多少（在電腦上跟顯示卡計時器對過，差在一成左右）。
+  - 「開場」和「低谷」記錄實際遊戲的連續三秒。低谷從開場五秒後、最近一分鐘的完整取樣中挑平均 FPS 最低的一段。停格、開發面板與背景分頁不計入。
+  - 更新、送繪、介面都是主執行緒平均每幀耗時，單位為毫秒。更新含怪物動作和特效準備，送繪含 WebGL 指令與可能的等待，介面含 2D 特效和 HUD。「超過 25ms」統計畫面間隔超過 25 毫秒的比例。面數是實際每幀送出的平均值，含陰影。GPU 和瀏覽器的工作可能重疊，無法用幀距扣除這三項來推算 GPU 時間。
+  - 固定測試分別在載入結束、檢測開始和結束時執行。耗時增加表示當下執行相同工作較慢，單靠這項無法確定手機溫度或時脈。「停格重繪一幀」會省略遊戲更新。
+- **找掉幀原因**（同一個檔案的 `hunt()`）：遊戲不停格，照常玩就好。等 FPS 掉到 50 以下（最多等 3 分鐘），就一次關掉一樣東西約 2.5 秒，前後都恢復原狀當對照，約 1 分鐘輪完 13 項，最後排成一頁。
+  關掉哪一項 FPS 會回來，原因就在那一項；「全部」也救不回來，就是瀏覽器或系統不給畫。輪流關的那 1 分鐘不進開獎表演，打到特殊怪物直接照倍率派彩。按「關閉」後全部恢復原狀。
+  - 改寫著色器：同一格換成改寫過的著色器再量，看 iPhone 是不是特別怕那兩種寫法（全域變數、鏤空）。只在檢測時編，量完就刪掉。
+  - 停格 FPS 包含瀏覽器把畫面、2D 畫布、介面疊在一起的時間。「什麼都不畫」可作為當時瀏覽器回呼頻率的參考。
+- **後製效果**：按「展開」在面板左邊開一塊，列出現在有用到的後製，一項一個開關，當場生效：泛光、去亮點、抗鋸齒、銳利化（只有手機在用）、曝光、電影色調、中間調、暗角、抖色、表演調色、表演閃光。
+  關掉的項目真的不算，所以可以同時看畫面差多少、右上角的 FPS 差多少。不會記住，重新整理就全開。清單在 [js/gfx.js](js/gfx.js) 的 `gfx.post`；「畫面亮度」的拉桿和開獎表演改的是它們自己的數值，不受開關影響。
+  手機的後製跟電腦不同（`gfx.slim`）：先把整張圖調色一次存起來，再抗鋸齒、銳利化，每個像素只調色一次；泛光從 1/4 解析度開始。網址加 `?gpu=mobile&post=old` 可以換回電腦的做法對照。
 - **召喚怪物**：下拉選單挑種類（會記得上次選的），按「召喚」立刻在場中央放一隻，可以連按。
 - **切換場景**：「古堡／廣場／祭壇／宴廳／墓園／圖書館」六顆按鈕，按了就開始轉場、切過去，亮的是目前的場景。表演進行中先記著，演完才切；切過去之後自動輪替重新計時。
   換過去之前再按目前的場景 = 取消，轉場會倒著收回去。
@@ -259,12 +292,12 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 ## 音效
 
-一首背景音樂，加上音效：介面、施法與命中、13 種怪物的叫聲與倒地、大傢伙的腳步、金幣與贏分、8 段特殊表演與大獎轉盤的每一個動作、換場的黑洞與裂縫，約 190 種、303 個變體。
+一首背景音樂，加上音效：介面、施法與命中、14 種怪物的叫聲與倒地、大傢伙的腳步、金幣與贏分、9 段特殊表演與大獎轉盤的每一個動作、換場的黑洞與裂縫，約 230 種、375 個變體。
 
 - **引擎**：[js/sfx.js](js/sfx.js)。開頭的混音表（`cue(...)`）就是每個聲音的音量、分組、同時幾個、最短間隔、音高隨機幅度；要調大小聲改這裡。
   分組是介面／施法／怪物／表演／贏分，最後經過限制器，疊再多也不會破音。大獎與表演的高潮會把施法、命中聲暫時壓低（閃避），重點才聽得清楚。
   聲音依畫面上的位置分左右、依距離衰減；同一種聲音有好幾個變體輪流挑、音高也會小幅隨機，連續施法不會像機關槍一樣單調。
-- **素材**：`assets/pack_sfx.js`（約 4 MB，單聲道 mp3 以 base64 內嵌，雙擊 `index.html` 也能用），由 [tools/sfx_build.py](tools/sfx_build.py) 產生：
+- **素材**：`assets/pack_sfx.js`（約 5 MB，單聲道 mp3 以 base64 內嵌，雙擊 `index.html` 也能用），由 [tools/sfx_build.py](tools/sfx_build.py) 產生：
   從網路上的 CC0 素材取段落、修剪、變速、濾波、加殘響、多層疊合（例如龍吼是三段吼聲移調疊起來，再加合成的低頻），
   再把每個變體的響度對齊（最大瞬時響度 −14 LUFS、峰值 −1.5 dBFS）。持續音（龍焰、收鍊、石輪轉動、全場定身…）都做成無縫循環。
 - **滾分**：`SG.sfx.roll(id, dt, 進度, 級數)` 每幀呼叫，金額停下時呼叫 `SG.sfx.rollEnd(id)`。底是老虎機掉硬幣的循環（`roll.loop`），上面一枚一枚落下大金幣（`roll.tick`，越滾越密），
@@ -288,9 +321,9 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 載入與繪製的加速都在 [js/perf.js](js/perf.js)：
 
-- **雕塑網格預先烤好**（在 [js/sdf.js](js/sdf.js)，不在 perf.js）：飛書、妖精、貓頭鷹、寶箱、巨人、古龍、九頭蛇，以及骰子與轉盤的石件，共 31 塊，存在 `assets/pack_sculpt.js`（6.5 MB，gzip 傳輸約 2.5 MB）。
+- **雕塑網格預先烤好**（在 [js/sdf.js](js/sdf.js)，不在 perf.js）：飛書、妖精、貓頭鷹、寶箱、巨人、古龍、九頭蛇，鷹嘴獸，以及骰子、轉盤與雲巔石臺的石件，共 44 塊，存在 `assets/pack_sculpt.js`（7.7 MB，gzip 傳輸約 3.0 MB）。
   讀檔時用形體的指紋比對，改了形體忘了重烤也不會顯示舊外形，那幾塊會退回現場雕，只是載入變慢，主控台會提醒。`?bake=0` 可以全部現場雕，用來對照。
-- **怪物頭像預先拍好**（在 [js/portraits.js](js/portraits.js)）：16 張存在 `assets/pack_portraits.js`（約 0.6 MB）。再次開啟約快 0.4 秒；第一次開啟幾乎沒差（貼圖上傳顯示卡的工作移到後面的「準備各個場景」）。
+- **怪物頭像預先拍好**（在 [js/portraits.js](js/portraits.js)）：18 張存在 `assets/pack_portraits.js`（約 0.7 MB）。再次開啟約快 0.4 秒；第一次開啟幾乎沒差（貼圖上傳顯示卡的工作移到後面的「準備各個場景」）。
   取景、模型檔或雕塑外形改過的，那幾隻會退回載入時現場拍，主控台會提醒；只改材質、貼圖內容（檔案大小沒變）或姿勢時遊戲看不出來，要自己重拍。`?portraits=live` 可以全部現場拍，用來對照。
 - **每隻怪物只有一張貼圖**：十隻 GLB 怪物與貪婪寶箱的木箱，由 `node tools/cut_maps.js` 把顏色圖拼成一張，凹凸畫進顏色，粗糙與金屬改成每種材質一個值，材質只留看起來真的不同的（共 68 → 31 種、貼圖 69 → 11 張、約 33 → 17 MB）。配方在 [cut_maps.json](tools/cut_maps.json)；重做時會自動先跑減面工具。
 - **怪物材質合併**（[js/slotmat.js](js/slotmat.js)）：一隻怪物身上的好幾種材質用同一支著色器一次畫完，每隻只要 2 次繪製（畫面、影子）。貼圖維持原尺寸，不放大。`?merge=0` 可以關掉對照。省到的主要是程式送資料的時間，顯示卡的時間跟不合併差不多。
@@ -315,8 +348,8 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   石輪上的符文是古日耳曼的如尼字母與鍊金術記號（皆為公有領域），排列沒有意義、純裝飾。
   不使用任何既有影視／小說作品的名稱、角色、建築或設計。
 - **鐵鍊守財奴 V13** 使用獨立的 [Miser_v13.glb](assets/models/miser/Miser_v13.glb)。檔內有 14,999 個三角面、21 段動畫、4 種材質與 1 張內嵌貼圖，無須額外的角色貼圖目錄。
-  [config.js](js/config.js) 的 MISER_SCALE 為 1.30。角色基準倍率由 1.75 調為 2.275，處刑台和牌組同步放大。錢袋的受壓凹陷、袋尾隆起與拖曳動作已烘焙到模型，麻布的法線和環境遮蔽、粗糙度、金屬度合併貼圖也在 GLB 內。第 07 至 10 段由念力拖行，雙鏈自由擺動。第 11 段開始拽上台時才甩鏈，左、右鏈尾分別在第 8、14 幀扣住。
-  [MiserGrip7.js](js/creatures/MiserGrip7.js) 在第 13 至 17 段依剩餘張數調整握姿與指腹陰影。抽到鬼牌時，所選牌的位置決定哪隻手主拉，兩次拉回後才鬆手。部署 V12 模型時請保留此腳本。
+  [config.js](js/config.js) 的 MISER_SCALE 為 1.30。角色基準倍率由 1.75 調為 2.275，處刑台和牌組同步放大。錢袋的受壓凹陷、袋尾隆起與拖曳動作已烘焙到模型，麻布的皺褶直接畫在顏色圖裡。第 07 至 10 段由念力拖行，雙鏈自由擺動。第 11 段開始拽上台時才甩鏈，左、右鏈尾分別在第 8、14 幀扣住。
+  [MiserGrip7.js](js/creatures/MiserGrip7.js) 在第 13 至 17 段依剩餘張數調整握姿與指腹陰影。抽到鬼牌時，所選牌的位置決定哪隻手主拉，兩次拉回後才鬆手。部署 V13 模型時請保留此腳本。
   第 19 段落刀命中時（從 0 起算第 11 幀），雙臂開始卸力，手腕與手指順勢下垂，手銬和鏈節一起擺動。頭部落入籃中時，下側耳朵受壓彎折，上側耳朵延遲下垂。第 20 段保留落籃姿勢，獨立眼球與頭部同步消融。
   [miser.js](js/creatures/miser.js) 控制骨架動畫和消融，[cmat.js](js/cmat.js) 為原有 PBR 材質加上角色光、受擊閃光和石化，[env.js](js/env.js) 產生共用環境反射。卡牌與處刑台由 [cards.js](js/cards.js) 和 [scaffold.js](js/scaffold.js) 建立。
 - **黑袍幽魂 V5** 使用獨立的 [Wraith_v5.glb](assets/models/wraith/Wraith_v5.glb)。由 V3 的 14,584 面減到 7,901 個三角面（斗篷的貼圖重新攤平、細節烤進同樣大小的貼圖），檔內有 154 根骨骼、9 段動畫、4 種材質與 1 張貼圖。袖口和下襬的分片擺動已烘焙在動畫內。
@@ -342,7 +375,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   [werewolf.js](js/creatures/werewolf.js) 依移動距離控制潛行，在步態上疊加嗅探與受擊。模型在遊戲中等比放大 6%，使壓低肩背後的高度接近原版。
   月下狂獵沿用 [shows.js](js/shows.js) 的選敵和派彩，取 11_Hunt 的開場及收尾，在中間依每個目標身高銜接撲擊、跳躍與左右揮爪。08_Leap 的預覽跳高曲線會在載入時扣掉，實際高度由場上目標決定。
 - **玩家巫師 V6** 使用 [PlayerWizard_v6.glb](assets/models/wizard/PlayerWizard_v6.glb)，由 V5 的 14,918 面減到 3,911 個三角面，細節烤進同樣大小的貼圖，含 41 根骨骼與 512 PBR 貼圖。
-  [wizard.js](js/wizard.js) 以 `01_Idle` 為底，按目標、連發和集氣狀態即時計算持杖姿勢及圍巾、兜帽和袖擺的慣性。光彈和光痕使用 `wandTip` 的世界座標。玩家沿用場景背光及紫灰輪廓光，角色補光 `uCharK` 設為 0。
+  [wizard.js](js/wizard.js) 以 `01_Idle` 為底，按目標、連發和集氣狀態即時計算持杖姿勢及圍巾、兜帽和袖擺的慣性。光彈和光痕使用 `wandTip` 的世界座標。玩家沿用場景背光及紫灰輪廓光，角色主光 `uCharK` 設為 0；古堡與宴會廳另有一點胸前的暖火光，寫在他自己的著色器裡（`WARM`）。
 - **其他生物**主要由程式雕塑（SDF）。貪婪寶箱的木箱本體使用下方 Poly Haven 的 `treasure_chest`（CC0），嘴、牙、舌頭、眼睛與四條腿由程式雕塑。
   貪婪寶箱的腿先決定腳掌踩在哪裡，再反推髖、膝、踝的角度（[chest.js](js/creatures/chest.js) 的 `legs`），箱身怎麼搖都不會把腳壓進地面。調步伐改 `stride`（一個週期前進幾公尺）、`DUTY`（著地的比例）、`STEP`（抬腳高度）；`stride` 太大腿會搆不到地。
 - **場景模型與貼圖**：[Poly Haven](https://polyhaven.com)，授權 **CC0**（可商用、可修改、不需標示）。
@@ -361,20 +394,20 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   - [Kenney](https://kenney.nl)：Interface Sounds、Impact Sounds、Casino Audio、RPG Audio、Sci-fi Sounds、UI Audio
   - [OpenGameArt](https://opengameart.org)：rubberduck 的 100 CC0 SFX、80 CC0 RPG SFX、80 CC0 creature SFX、75 CC0 breaking/falling/hit SFX；artisticdude 的 RPG Sound Pack
   - [Freesound](https://freesound.org)（只用授權為 Creative Commons 0 的，編號即 `freesound.org/s/<編號>`）：
-    1bob（831929）、999999990（320345）、_bliind（524584, 524589）、adamgryu（336023）、ani_music（167916）、Anthousai（336567–336571）、AslakHostaker（395038）、Assetsmith（876167）、BaggoNotes（785380）、Bertsz（500904, 500905, 500908）、
-    bevibeldesign（366096）、bone666138（274121）、boynet（877909, 877910）、Breviceps（447941, 457531, 465697）、bspiller5（157616）、C_Sander（733608）、CHallSmith（870838）、choomaque-crispydinner（577408）、Comradar（797993）、craigsmith（481863, 486285）、
-    Dasgoat（361704）、dominictreis（334969）、doudar41（535952–535954）、DustyWind（715784）、ecfike（132874）、Elandre01（594401）、Elenalostale（545479）、Fenodyrie（565928）、florianreichelt（683096, 683101）、fotoshop（90801）、Greg_Surr（590154, 590155, 590157）、Hano_van_Dalen（767310）、
-    IBarona（621103）、Imp_sounds（840566）、ironcross32（582631）、jack126guy（361346，剪自 DisasterServices 的 320006）、jameswrowles（207397）、jawbutch（344415, 344416）、JoelAudio（85568）、Jorgemaca（669293, 669294）、Kastenfrosch（521956）、ketamineface（242195）、keweldog（181772）、Khrinx（565024）、kinglseyzissou（435780）、Kinoton（760212）、kovrov（105302, 105303, 105307）、kyles（450381, 453769, 454381, 637910）、LampEight（402465）、ldezem（386174）、loganzsound（840628）、Logicogonist（264532, 545748）、
-    LookIMadeAThing（260555）、magnuswaker（522169, 563315）、MickBoere（276577）、miguelab1998（408613）、minituffy（385966）、MissloonerVoiceOver255（577613）、
+    1bob（831929）、15GKovacovaJulie（461075）、999999990（320345）、_stubb（389633, 389634）、_bliind（524584, 524589）、adamgryu（336023）、ani_music（167916）、Anthousai（336567–336571）、AslakHostaker（395038）、Assetsmith（876167）、BaggoNotes（785380）、Bertsz（500904, 500905, 500908）、
+    bevibeldesign（366096）、Bidone（69572）、BMacZero（96137）、bone666138（274121）、boynet（877909, 877910）、Breviceps（447941, 457531, 465697）、bspiller5（157616）、C_Sander（733608）、CHallSmith（870838）、choomaque-crispydinner（577408）、clairinski（184372）、cognito perceptu（17015）、coolernow123（547980）、Comradar（797993）、craigsmith（437103, 437968, 479610, 479792, 481863, 486285）、
+    Dasgoat（361704）、DBlover（405601）、dominictreis（334969）、doudar41（535952–535954）、Dredile（112579）、dslrguide（321488）、DustyWind（715784）、ecfike（132874）、Elandre01（594401）、Elenalostale（545479）、Fenodyrie（565928）、florianreichelt（683096, 683101）、fotoshop（90801）、GJ55GB（488348）、Greg_Surr（590154, 590155, 590157）、Hano_van_Dalen（767310）、
+    IBarona（621103）、Imp_sounds（840566）、ironcross32（582631）、jack126guy（361346，剪自 DisasterServices 的 320006）、jameswrowles（207397）、jawbutch（344415, 344416）、JoelAudio（85568）、Jorgemaca（669293, 669294）、Kastenfrosch（521956）、ketamineface（242195）、juliansmart（345511）、keweldog（181772）、Khrinx（565024）、kinglseyzissou（435780）、Kinoton（760212）、kovrov（105302, 105303, 105307）、Kubuzz（347036）、kyles（450381, 453769, 454381, 637910）、LampEight（402465）、ldezem（386174）、loganzsound（840628, 875513）、Logicogonist（264532, 545748）、
+    LookIMadeAThing（260555）、LPA134（329514）、magnuswaker（522169, 563315）、michael_grinnell（512475）、MickBoere（276577）、miguelab1998（408613）、minituffy（385966）、MissloonerVoiceOver255（577613）、
     modusmogulus（787866, 791469）、Mr._Fritz_（545238）、Mrthenoronha（405417）、NahuelMartinez（844329）、NearTheAtmoshphere（683182, 683183）、NeoSpica（512243）、
     newagesoup（351408）、NicknameLarry（514578）、Norman_Hittle（395824）、Oddworld（75329）、patchytherat（530988）、QuantumFellow（734841）、
     qubodup（60011, 60025, 211624, 442816, 442964, 739487, 743243, 743244, 743246, 814044）、
     Qvantor（877978, 877981, 877983, 878619, 879797, 879801, 880767, 880768, 880769, 880771, 880778, 881263）、
-    ralph.whitehead（565699, 565700）、Reitanna（217657）、Roxis_Boy（401621）、Rudmer_Rotteveel（591527）、Sadiquecat（724074, 801386）、Selector（385011）、sgossner（373267, 373936, 373941, 374000, 374032, 374248, 374271）、shatterstars（572216）、SignatureSoundsOrg（873019）、SirBedlam（329519）、
-    slamaxu（509880）、SnowFightStudios（643741）、SoundEffectsForAll（840719）、soundmast123（532155）、SpaceJoe（485768, 485773, 485776）、Splashdust（84322）、steprock（771164）、SuddenDice（558600, 643892）、superEGsonic（784596）、SyntaxSeed（244230）、
-    The_Elementus（873741–873744, 873746, 873747）、TheEndOfACycle（674291）、TheWoodlandNomad（363089）、Tmd17（411753）、tony_bear（274007）、uagadugu（222521）、Vrymaa（770116）、WalliumVA（790713）、xkeril（685680）、xoiziox（553374）、YvesSch（143565）、
+    ralph.whitehead（565699, 565700）、RavenWolfProds（503668）、Reitanna（217657）、Roxis_Boy（401621）、Rudmer_Rotteveel（591527）、Sadiquecat（724074, 801386）、Selector（385011）、sgossner（373267, 373936, 373941, 374000, 374032, 374248, 374271）、Sheyvan（475221）、shatterstars（572216）、SignatureSoundsOrg（873019, 876000）、SirBedlam（329519）、
+    slamaxu（509880）、SnowFightStudios（643741）、SoundEffectsForAll（840719）、soundmast123（532155）、SpaceJoe（485768, 485773, 485776）、Splashdust（84322）、spookymodem（202107）、steprock（771164）、SuddenDice（558600, 643892）、superEGsonic（784596）、SyntaxSeed（244230）、
+    The_Elementus（873741–873744, 873746, 873747）、TheEndOfACycle（674291）、TheWoodlandNomad（363089）、Tmd17（411753）、tothrec2（596541）、tony_bear（274007）、uagadugu（222521）、Vrymaa（770116）、WalliumVA（790713）、xkeril（685680）、xoiziox（553374）、xUMR（486557）、YvesSch（143565）、
     zombieallen（725210）、zouzmusic（414671）
-  - 低頻衝擊、噪音上升音、夜風、轉盤的風切聲、心跳、斷頭台升起時的低沉魔法湧起、翻牌的魔法沙沙聲是程式合成的。
+  - 低頻衝擊、噪音上升音、夜風、轉盤的風切聲、心跳、斷頭台升起時的低沉魔法湧起、翻牌的魔法沙沙聲，以及鷹嘴獸對決的蓄力低鳴、風切與魔法劈啪是程式合成的。
 - **渲染引擎**：[three.js](https://threejs.org) r147（MIT），`lib/three.min.js` 有兩處本專案的修改，見檔頭。
 - **字型**：Cinzel（SIL Open Font License）。
 
@@ -426,7 +459,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 六份場景模型在 assets/worlds。
 
-用 `?world=library&cycle=0` 固定在皇家魔法圖書館。Tripo 魔法書和書座已拆成獨立節點。用 `node tools/library/build.js assets/worlds/RoyalLibrary_v1.glb` 重建遊戲版，會依運鏡範圍剔除看不到的背面。加上 `--full` 可保留這些面，供編輯或新增鏡位時檢查。遊戲版模型有 14,432 個三角面，三張可動紙頁增加 768 面，加上燈暈與浮塵共 15,360 面。紙頁由 `js/library.js` 的 `loosePages` 在遊戲內建立，與書脊一起浮動。左右兩頁各自捲曲，中間頁來回翻動。四幅插畫共用一張 512 × 640 的 WebP，三頁合併繪製一次。建置時會檢查合計不超過 18,000 面。後牆立柱的木條與黃銅嵌線是著色器畫的（room.js 的 post、library.js 的 cover），因為那個距離 3 公分才 1 個像素，做成模型會斷成一段一段的亮點。兩盞吊燈自成一批（lamps.js、library.js 的 lantern）：古銅殼、拋光黃銅飾圈、乳白玻璃燈泡，法線是平滑的；燈的光暈移到燈的前面，不然面片會切過燈身，留下一條硬邊。
+用 `?world=library&cycle=0` 固定在皇家魔法圖書館。Tripo 魔法書和書座已拆成獨立節點。用 `node tools/library/build.js assets/worlds/RoyalLibrary_v2.glb` 重建遊戲版：任何鏡頭都看不到的面會刪掉，魔法書與書座依畫面像素誤差減面（slim.js）。加上 `--full` 可保留全部的面，供編輯時檢查。鏡位錄在 tools/library/cams.json；**新增或改了開獎運鏡，要先跑 `node tools/library/record.js` 重錄、再重建**，否則新鏡位可能看到破洞。遊戲版模型有 4,346 個三角面，三張可動紙頁 192 面，加上燈暈與浮塵共 4,622 面。紙頁由 `js/library.js` 的 `loosePages` 在遊戲內建立，與書脊一起浮動。左右兩頁各自捲曲，中間頁來回翻動。四幅插畫共用一張 512 × 640 的 WebP，三頁合併繪製一次。建置時會檢查合計不超過 5,500 面。線板、嵌線、石階的凸唇都是著色器畫在同一片面上的飾條（bands.js 是顏色與寬度的表，寫在模型的材質裡；後牆立柱另外用 room.js 的 post、library.js 的 cover），因為後牆那個距離 3 公分才 1 個像素，做成模型會斷成一段一段的亮點。一格書櫃只有一片面，書排、層板的厚度與遮擋由 library.js 的 stacks 沿視線算。欄杆柱是一片面，兩側法線往外撇，看起來是圓的。浮書一本六片面，紙口與銅箍也是畫的。四本浮書共用一次繪製（library.js 的 `folios`）：皮革紋路借怪物用的實拍皮革 `det_leather`，燙金花紋、壓痕與黃銅包角是 640 × 426 的 `tex_covers`，每本一款（太陽、藤葉、羅盤星、新月），由 `node tools/library/covers.js [預覽.png]` 畫好寫進 assets/pack_library.js，重畫後要把新的檔案大小填回 js/preload.js。兩盞吊燈自成一批（lamps.js、library.js 的 lantern）：古銅殼、拋光黃銅飾圈、乳白玻璃燈泡，法線是平滑的；燈的光暈移到燈的前面，不然面片會切過燈身，留下一條硬邊。
 
 圖書館的地板是緞面拋光的淺色大理石，光影是烘焙的：載入時 js/main.js 呼叫一次 js/library.js 的 `library.bake`，把房間從地板下方映一次、上下拉長再糊開，連同柱腳與石階邊的陰影、窗光、燈光合成一張 512×341 的小貼圖（內顯約 0.05 秒），之後每幀地板只查一次圖。所以地板只有柔和的反光，看不出清楚的倒影，怪物也不會映在地上，只留影子與法術的反光。怪物的影子取陰影貼圖緊鄰的 5×5 格平均，邊緣是連續的漸層。1080p、Intel 內顯、39 隻怪物時，每幀比即時鏡面倒影省約 1.4 毫秒。改了房間、燈光或開場鏡位後不用另外處理，下次載入會重烘。石材與木紋是 ambientCG 的 CC0 材質（Marble014、Wood026），縮小後放在 tools/library。
 

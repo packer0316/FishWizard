@@ -166,6 +166,36 @@
     M.add(P.cone([s * 0.48, 0.52, -0.115], [s * 0.48, 0.28, -0.138], 0.055, 0.042), o(0.06));                                // 跟腱
   }
 
+  /* 手臂垂著的時候緊貼著腰、皮帶、獸皮，照這個姿勢雕會連成一片，一舉手就在腋下拉出一片蹼。
+   * 所以雕的時候手臂以肩關節為軸往外張開 SPREAD，雕完再由 lower() 轉回身側；骨架、動作、雙手都還是照原本的靜止姿勢 */
+  var SPREAD = 0.6;
+  function swing(s, a, fn) {                              // fn 收到的座標先繞著 s 側的肩關節轉 a
+    var c = Math.cos(s * a), n = Math.sin(s * a), px = s * SH[0], py = SH[1];
+    return function (x, y, z, out) { x -= px; y -= py; return fn(px + x * c - y * n, py + x * n + y * c, z, out); };
+  }
+  function raised(s, prim, o) {
+    var b = prim.bb, X = [], Y = [], put = swing(s, SPREAD, function (x, y) { X.push(x); Y.push(y); });
+    [b[0], b[3]].forEach(function (x) { put(x, b[1], 0); put(x, b[4], 0); });
+    if (o.disp) o.disp = swing(s, -SPREAD, o.disp);
+    o.color = swing(s, -SPREAD, o.color);
+    return { d: swing(s, -SPREAD, prim.d), bb: [Math.min.apply(null, X), Math.min.apply(null, Y), b[2], Math.max.apply(null, X), Math.max.apply(null, Y), b[5]] };
+  }
+  function lower(M) {
+    var A = M.geometry.attributes, P3 = A.position.array, N = A.normal.array, I = A.skinIndex.array, W = A.skinWeight.array;
+    [-1, 1].forEach(function (s) {
+      var k = s < 0 ? 'L' : 'R', sh = M.boneIdx['sh' + k], el = M.boneIdx['el' + k], px = s * SH[0], py = SH[1];
+      for (var v = 0; v < A.position.count; v++) {
+        var w = 0, i = v * 3, q;
+        for (q = v * 4; q < v * 4 + 4; q++) if (I[q] === sh || I[q] === el) w += W[q];
+        if (!w) continue;
+        var c = Math.cos(s * SPREAD * w), n = -Math.sin(s * SPREAD * w), x = P3[i] - px, y = P3[i + 1] - py;
+        P3[i] = px + x * c - y * n; P3[i + 1] = py + x * n + y * c;
+        x = N[i]; y = N[i + 1]; N[i] = x * c - y * n; N[i + 1] = x * n + y * c;
+      }
+    });
+    M.geometry.computeBoundingSphere();
+  }
+
   /* ==================================================================== 身體 */
   function buildBody() {
     var M = mats(rig(new SG.SDF.Model({ cell: 0.036, soft: 0.06, matSoft: 0.02, aoScale: 0.3, dispMax: 0.05 })));
@@ -214,13 +244,15 @@
     [-1, 1].forEach(function (s) {
       var k = s < 0 ? 'L' : 'R', sh = 'sh' + k, el = 'el' + k;
       var W = [s * WR[0], WR[1], WR[2]], E = [s * EL[0], EL[1], EL[2]], f = unit(sub(W, E));
-      M.add(P.ellipsoid([s * 0.845, 3.20, 0.08], [0.26, 0.32, 0.28], [0, 0, s * 0.3]), sk(sh, 0.12, { disp: muscle }));       // 三角肌
-      M.add(P.cone([s * 0.83, 3.12, 0.08], [s * 0.98, 2.40, 0.06], 0.22, 0.18), sk(sh, 0.12, { disp: muscle }));
-      M.add(P.ellipsoid([s * 0.92, 2.80, 0.19], [0.15, 0.27, 0.15], [0.1, 0, s * 0.2]), sk(sh, 0.09));                       // 二頭肌
-      M.add(P.ellipsoid([s * 0.94, 2.86, -0.08], [0.14, 0.28, 0.14], [0, 0, s * 0.2]), sk(sh, 0.1));                        // 三頭肌
-      M.add(P.sphere([s * 0.99, 2.38, -0.10], 0.10), sk(el, 0.08));                                                          // 肘尖
-      M.add(P.cone(E, add(W, f, -0.12), 0.19, 0.14), sk(el, 0.1, { disp: muscle }));
-      M.add(P.ellipsoid([s * 1.02, 2.14, 0.16], [0.15, 0.26, 0.16], [0.24, 0, s * 0.08]), sk(el, 0.09));                     // 前臂肌
+      var arm = function (prim, o) { M.add(raised(s, prim, o), o); };
+      var tuck = function (x, y, z) { return -0.045 * sm(-0.34, -0.20, (x - W[0]) * f[0] + (y - W[1]) * f[1] + (z - W[2]) * f[2]); };      // 伸進腕帶以後收細，減面後才不會戳出來
+      arm(P.ellipsoid([s * 0.845, 3.20, 0.08], [0.26, 0.32, 0.28], [0, 0, s * 0.3]), sk(sh, 0.12, { disp: muscle }));       // 三角肌
+      arm(P.cone([s * 0.83, 3.12, 0.08], [s * 0.98, 2.40, 0.06], 0.22, 0.18), sk(sh, 0.12, { disp: muscle }));
+      arm(P.ellipsoid([s * 0.92, 2.80, 0.19], [0.15, 0.27, 0.15], [0.1, 0, s * 0.2]), sk(sh, 0.09));                       // 二頭肌
+      arm(P.ellipsoid([s * 0.94, 2.86, -0.08], [0.14, 0.28, 0.14], [0, 0, s * 0.2]), sk(sh, 0.1));                        // 三頭肌
+      arm(P.sphere([s * 0.99, 2.38, -0.10], 0.10), sk(el, 0.08));                                                          // 肘尖
+      arm(P.cone(E, add(W, f, -0.12), 0.19, 0.14), sk(el, 0.1, { disp: function (x, y, z) { return muscle(x, y, z) + tuck(x, y, z); } }));
+      arm(P.ellipsoid([s * 1.02, 2.14, 0.16], [0.15, 0.26, 0.16], [0.24, 0, s * 0.08]), sk(el, 0.09, { disp: tuck }));                     // 前臂肌
     });
 
     // ---- 腿：短而粗，膝蓋略彎。小腿下半與腳在細格點的模型裡 ----
@@ -258,12 +290,12 @@
     // ---- 斜背的皮帶：右肩 → 左腰，貼著身體繞一圈（兩條並排成一條扁帶）；上半段跟胸、下半段跟腰 ----
     var SC = [-0.05, 2.86, 0.04], su = unit([-0.74, -0.67, 0]), sw = [0, 0, 1], sn = cross(su, sw), NS = 22;
     var worn = kit.bumpy(14, 0.008, 4);
-    [-0.062, 0.062].forEach(function (off) {
-      var pts = [], j;
+    [[-0.062, 0.056], [0.062, 0.056], [0, 0.044]].forEach(function (e) {              // 中間那條細芯：補住兩條之間的縫，舉手時肩後才不會透光
+      var off = e[0], pts = [], j;
       for (j = 0; j <= NS; j++) {
         var q = Math.PI + j / NS * TAU, dir = add(mul(su, Math.cos(q)), sw, Math.sin(q));
         var p = hit(T, add(add(SC, sn, off), dir, 2.2), mul(dir, -1), 2.2);
-        pts.push(pr(add(p, dir, 0.008), 0.056));
+        pts.push(pr(add(p, dir, 0.008), e[1]));
       }
       var run = [pts[0]], cur = pts[0][1] > 2.62;
       for (j = 1; j <= NS; j++) {
@@ -276,6 +308,7 @@
       }
     });
     M.build();
+    lower(M);
     return M;
   }
 

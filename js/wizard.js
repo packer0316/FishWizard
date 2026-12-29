@@ -72,14 +72,33 @@
     }
   }
 
+  /* 主角自己的暖光：露台的火盆在身前，照亮袖子內側、手與肩線。火盆不是真的燈（env.js），這點光只寫在巫師的著色器裡，照不到別的東西。
+   * WARM = 場景：[高度, 前後位置, 燭光]，沒寫的場景沒有；左右跟著他站的位置。輪廓邊緣淡掉，頭髮、布料才不會有一閃一閃的亮點（同 cmat.js 的 EDGE_CLEAN） */
+  var WARM = { castle: [4.45, 9.2, 27], hall: [4.9, 8, 23] }, NONE = [0, 0, 0], warm = { value: new THREE.Vector4(0, 0, 9.2, 0) };
+  function warmLight(m) {
+    var base = m.onBeforeCompile, key = m.customProgramCacheKey();
+    m.customProgramCacheKey = function () { return key + '|warm'; };
+    m.onBeforeCompile = function (sh, r) {
+      base.call(m, sh, r);
+      sh.uniforms.uWarmAt = warm;
+      sh.fragmentShader = 'uniform vec4 uWarmAt;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `
+if (uWarmAt.w > 0.0) {
+  vec3 wl = (viewMatrix * vec4(uWarmAt.xyz, 1.0)).xyz - geometry.position; float d2 = dot(wl, wl); wl *= inversesqrt(d2);
+  float edge = mix(1.0, smoothstep(0.05, 0.25, dot(geometryNormal, geometry.viewDir)) * edgeSoft, smoothstep(0.0, 0.35, -dot(wl, geometry.viewDir)));
+  IncidentLight wi; wi.direction = wl; wi.color = vec3(1.0, 0.54, 0.23) * (uWarmAt.w * edge / max(d2, 0.2)); wi.visible = true;
+  RE_Direct(wi, geometry, material, reflectedLight);
+}
+#include <lights_fragment_end>`);
+    };
+  }
   W.build = function (scene) {
     var t0 = performance.now(), asset = SG.assets.models.wizard;
     // 兩種材質合成一種；影子由合成後的網格自己投（self），避免換場隱藏巫師時改到全場共用的陰影材質。
     inst = kit.glbInstance({ key: 'wizard', model: asset.scene, slots: {}, self: true, casts: function () { return false; } });
     var B = inst.bones, u = inst.mats[0].userData.u;
-    u.uCharK.value = 0;                               // 跟原巫師一樣吃場景背光，不加怪物專用的正面補光
+    u.uCharK.value = 0;                               // 跟原巫師一樣吃場景背光，不加怪物專用的主光
     u.uRim.value.set(0.16, 0.14, 0.20, 3.2);
-    inst.mats.forEach(function (m) { if (m.isMeshStandardMaterial) m.defines.EDGE_CLEAN = ''; });   // 露台的火光就在臉前，去掉頭髮、帽兜、圍巾邊緣的亮點（cmat.js）
+    inst.mats.forEach(function (m) { if (m.isMeshStandardMaterial) { m.defines.EDGE_CLEAN = ''; warmLight(m); } });   // 露台的火光就在臉前，去掉頭髮、帽兜、圍巾邊緣的亮點（cmat.js）
     idle = THREE.AnimationClip.findByName(asset.animations, '01_Idle');
     tracks = idle.tracks.map(function (track) {
       var path = THREE.PropertyBinding.parseTrackName(track.name);
@@ -175,6 +194,10 @@
     var G = SG.game, t = SG.time || 0, B = inst.bones;
     // 表演的電影鏡頭飛到法師前面時（鏡頭穿過、或法師已在鏡頭後方）把法師藏起來，免得近拍到法師的手臂
     W.group.visible = !(G && G.showcase) && !(SG.cam.shot && SG.cam.shot.w > 0.02 && SG.cam.position.z < CFG.wizard.z + 2.6);
+    var hold = SG.shows && SG.shows.wiz;                      // 表演接管主角（雲巔鬥法）
+    var wl = !hold && WARM[SG.worlds.current] || NONE;
+    warm.value.set(W.group.position.x, wl[0], wl[1], wl[2]);
+    if (hold) W.group.visible = hold.show;
     W.glow = Math.max(0, W.glow - dt * 3);
     W.heat = Math.max(0, W.heat - dt * 1.5);                  // 連發的熱度：越高，大臂擺得越小、動作越集中在手腕
     // 揮杖：這一刻的目標偏移 → 三段彈簧
@@ -263,6 +286,8 @@
     turn(B.fingersL, -0.15*chK + 0.094*heat + 0.095*fingers.y, 0.048*chK, 0.027*balance.x);
     turn(B.thumbL, -0.072*chK + 0.042*fingers.y, 0.094*chK, -0.034*heat);
     sleeve(B.cuffL, B.bellL, sleeveL, lx+elbow, -0.089*balance.x + 0.035*chK, impulse.x, dt);
+    if (hold && hold.z !== undefined) { W.group.position.set(hold.x, hold.y, hold.z); W.group.rotation.y = Math.PI + hold.yaw; }
+    else if (W.group.position.y !== CFG.wizard.y) W.group.position.set(CFG.wizard.x, CFG.wizard.y, CFG.wizard.z);
     W.group.updateMatrixWorld(true);
     kit.uniforms(inst, 0, 0, t, SCALE);
     W.tip.setFromMatrixPosition(B.wandTip.matrixWorld);

@@ -275,6 +275,7 @@
     setLoad(0.94, '準備各個場景…');
     await wait(10);
     try { await SG.perf.warm(function (p) { setLoad(0.94 + p * 0.05); }); } catch (err) { console.warn('[warm]', err); }
+    if (SG.perfcheck) SG.perfcheck.begin();   // 趁還沒發熱，記下這台機器原本的速度（只有開著開發工具時）
     setLoad(1, '開始施法！');
     var warm = parseFloat(qs.get('t')) || 0;
     for (var k = 0; k < warm * 60; k++) step(1 / 60);
@@ -287,6 +288,7 @@
   /* ---------- 主迴圈 ---------- */
   var time = 0, swayOn = qs.get('sway') !== '0';
   function step(dt) {
+    if (SG.shows && SG.shows.timeK < 1) dt *= SG.shows.timeK;      // 表演的慢動作
     time += dt;
     SG.time = time;
     if (SG.game) SG.game.update(dt);
@@ -302,6 +304,7 @@
     var g = SG.game;
     if (g) { cam.sway.x += g.shakeX || 0; cam.sway.y += g.shakeY || 0; }
     cam.apply();
+    if (SG.shows && SG.shows.late) SG.shows.late(dt);
   }
 
   SG.step = step;                           // 開發用：SG.paused = true 之後可以手動推進模擬
@@ -316,12 +319,15 @@
     var dt = raw > 0.05 ? 0.05 : raw < 0.001 ? 0.001 : raw;
     if (!SG.paused) step(dt);
     if (SG.fx) SG.fx.build(SG.cam);
+    var trace = SG.perfcheck && SG.perfcheck.record;
+    var prepared = trace ? performance.now() : 0;
     // 效能吃緊時（畫質階梯 1 以下）陰影貼圖隔一幀才重畫一次：帶骨架的怪物要畫兩遍（陰影 + 畫面），這是頂點運算的大宗
     var msh = SG.env.moon && SG.env.moon.shadow;
     if (msh) { msh.autoUpdate = level === 0; if (level > 0) msh.needsUpdate = (frameNo & 1) === 0; }
     frameNo++;
     SG.gfx.renderer.info.reset();
     SG.gfx.render(SG.cam, time);
+    var submitted = trace ? performance.now() : 0;
     if (SG.overlay) SG.overlay.draw(dt);
     if (raw < 0.5) { busy += performance.now() - t0; if (raw > worst) worst = raw; }
 
@@ -357,6 +363,7 @@
       if (B.t >= B.end + 0.5) { bigEl.className = ''; big = null; }
     }
 
+    if (trace) trace(raw, t0, prepared, submitted);
     if (raw < 0.5) { acc += raw; frames++; }  // 切到別的分頁再回來的那一大段不算
     if (acc >= 0.5) {
       var fps = frames / acc, info = SG.gfx.renderer.info.render;
@@ -366,7 +373,7 @@
       // 每降一次，下次要順更久才升（3 → 6 → 最多 10 秒，避免來回跳）；30 秒沒再降級，等待時間就減半，慢慢回到 3 秒（不會玩久了卡在低解析度）。
       // 開場前幾秒不算（著色器編譯、第一次出現的怪物都會卡一下，那不是效能不足）
       runT += acc;
-      if (runT > 5 && !SG.gfx.mobile && !qs.get('level') && !SG.warp.on) {   // 換場那幾秒比較重，不能算成效能不足
+      if (runT > 5 && !SG.gfx.mobile && !qs.get('level') && !SG.warp.on && !(SG.perfcheck && SG.perfcheck.busy)) {   // 換場、效能檢測那幾秒比較重，不能算成效能不足
         if (fps < 52) { calm = 0; if (++slow >= 4 && level < LEVELS) { level++; needCalm = Math.min(20, needCalm * 2); quiet = 0; resDirty = true; slow = 0; } }
         else { slow = 0; if (fps > 58 && ++calm >= needCalm && level > minLevel) { level--; resDirty = true; calm = 0; } }
         if ((quiet += acc) >= 30 && needCalm > 6) { needCalm = Math.max(6, needCalm >> 1); quiet = 0; }

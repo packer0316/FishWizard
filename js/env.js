@@ -664,42 +664,87 @@ void main(){
     scene.add(hemi);
     env.hemi = hemi;
 
-    // 從鏡頭這一側（露台的火盆）補來的暖光，讓怪物正面不會全黑
-    var fill = new THREE.DirectionalLight(0xffa868, 0.95);
-    fill.position.set(2, 6, 18); fill.target.position.set(0, 0, -6);
-    scene.add(fill); scene.add(fill.target);
-    env.fill = fill;
-
-    env.torchLights = [];
-    // 點光源每多一盞，畫面上每個像素都要多算一次，所以數量壓到最少：
-    // 兩側迴廊各一盞（放在中、後兩座石墩火盆之間，代表那兩盆火），城門兩側的火盆各一盞
-    function torchLight(x, y, z, I, range, seed) {
-      var L = new THREE.PointLight(0xff9a4a, I, range, 2);
-      L.position.set(x, y, z);
-      scene.add(L);
-      env.torchLights.push({ L: L, base: I, seed: seed });
-    }
-    [-1, 1].forEach(function (sd, i) {
+    // 古堡的火光（位置、燭光、照射範圍）：不是真的燈，烘進光格（下面的 bakeLamps）。
+    // 兩側迴廊各一處（放在中、後兩座石墩火盆之間，代表那兩盆火），城門兩側的火盆各一處，露台的兩座火盆合成一處
+    env.castleLamps = [-1, 1].map(function (sd) {
       var zs = env.torches.filter(function (p) { return p.z <= 0 && Math.sign(p.x) === sd; });
-      if (!zs.length) return;
-      var z = zs.reduce(function (a, p) { return a + p.z; }, 0) / zs.length;
-      torchLight(sd * (Math.abs(zs[0].x) - 1.7), zs[0].y + 1.1, z, 81, 25, i * 1.7);
-    });
-    env.gateFires.forEach(function (p, i) { torchLight(p.x, p.y + 1.2, p.z + 0.6, 66, 16, 4 + i * 1.7); });
-    // 露台上的兩座火盆（合用一盞燈）
-    var L2 = new THREE.PointLight(0xff8a3a, 33, 14, 2);
-    L2.position.set(0, SG.CFG.wizard.y + 1.7, 9.2);
-    scene.add(L2);
-    env.torchLights.push({ L: L2, base: 33, seed: 9 });
+      return [sd * (Math.abs(zs[0].x) - 1.7), zs[0].y + 1.1, zs.reduce(function (a, p) { return a + p.z; }, 0) / zs.length, 66, 25];
+    }).concat(env.gateFires.map(function (p) { return [p.x, p.y + 1.2, p.z + 0.6, 54, 16]; }), [[0, SG.CFG.wizard.y + 1.7, 9.2, 27, 14, 0xff8a3a]]);
 
-    // 施法光：跟著魔杖與光彈走（遊戲邏輯更新位置與顏色）
-    env.spellLight = new THREE.PointLight(0x88bbff, 0, 9, 2);
-    scene.add(env.spellLight);
-    env.hitLight = new THREE.PointLight(0xffffff, 0, 8, 2);
-    scene.add(env.hitLight);
+    /* 表演燈：只有開獎表演會點亮，平常亮度都是 0。
+     *   平常場上真正在算的燈只有月光與天光兩盞；關著的燈在著色器裡直接跳過（perf.js）。
+     *   一直留在場景裡不拿掉：燈的數量一變，全場的著色器都要重新編譯，開獎的瞬間會卡住。
+     *   子彈、粒子、火燭都不准借用；命中的怪物變色是牠自己的著色器（uHit）。 */
+    function stageLight(L) { L.intensity = 0; scene.add(L); return L; }
+    env.fill = stageLight(new THREE.DirectionalLight(0xffa868));
+    env.fill.position.set(2, 6, 18); env.fill.target.position.set(0, 0, -6); scene.add(env.fill.target);
+    env.torchLights = [0, 1, 2].map(function () { return { L: stageLight(new THREE.PointLight(0xff9a4a, 0, 16, 2)) }; });
+    env.spellLight = stageLight(new THREE.PointLight(0x88bbff, 0, 9, 2));
+    env.hitLight = stageLight(new THREE.PointLight(0xffffff, 0, 8, 2));
 
     // 霧的顏色接近地平線的天色（月光下的薄霧）：遠處的塔樓會淡進夜空裡，而不是一塊死黑
     scene.fog = new THREE.FogExp2(new THREE.Color(0.020, 0.031, 0.060), 0.006);
+  }
+
+  /* ---------- 烘焙光 ----------
+   * 場景的火盆、吊燈、燭火、正面補光都不是真的燈。換場景時把庭院切成一公尺一格，先算好每一格的光，存進兩張小小的立體貼圖（光格）；
+   * 建築、地板畫的時候查表就好，幾盞燈都一樣快。怪物與巫師不查這張表（牠們的光在自己的著色器，見 cmat.js）。
+   *   一格存六個方向各收到多少光（照法線的方向混合），所以牆面、地面、石頭的凹凸都還有明暗。
+   *   A = 顏色 rgb、朝下；B = 朝右、朝左、朝上、朝鏡頭。朝後的面鏡頭看不到，不存。 */
+  var BX = -26, BY = -1, BZ = -44, NX = 53, NY = 27, NZ = 61, baked = null;
+  function bakeGrid() {
+    if (baked) return baked;
+    baked = {};
+    ['uLampA', 'uLampB'].forEach(function (k) {
+      var t = new THREE.Data3DTexture(new Uint16Array(NX * NY * NZ * 4), NX, NY, NZ);
+      t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.name = k;
+      baked[k] = { value: t };
+    });
+    return baked;
+  }
+  /* lamps = [[x, y, z, 燭光, 照射範圍, 顏色（可省略）]…]；fill = [顏色, 亮度]：從鏡頭這一側照過來的整片補光；
+   * char = 這個場景的角色主光、補光（見 cmat.js 的 charLight，可省略） */
+  env.bakeLamps = function (lamps, fill, char) {
+    var fc = new THREE.Color(fill[0]);
+    SG.cmat.light(Object.assign({ fill: [fc.r, fc.g, fc.b, fill[1]] }, char));       // 同一份補光，怪物與巫師在自己的著色器裡算
+    var g = bakeGrid(), A = g.uLampA.value, B = g.uLampB.value, a = A.image.data, b = B.image.data, half = THREE.DataUtils.toHalfFloat;
+    var fy = 6 / Math.hypot(2, 6, 24) * fill[1], fx = fy / 3, fz = fy * 4;       // 補光的方向 (2, 6, 24)
+    var L = lamps.map(function (l) { return { x: l[0], y: l[1], z: l[2], I: l[3], r2: l[4] * l[4], c: new THREE.Color(l[5] || 0xff9a4a) }; });
+    var i = 0, n, x, y, z, l, dx, dy, dz, d2, w, k, r, gr, bl, px, nx, py, ny, pz;
+    for (z = 0; z < NZ; z++) for (y = 0; y < NY; y++) for (x = 0; x < NX; x++, i += 4) {
+      px = fx; nx = 0; py = fy; ny = 0; pz = fz; w = fx + fy + fz; r = fc.r * w; gr = fc.g * w; bl = fc.b * w;
+      for (n = 0; n < L.length; n++) {
+        l = L[n]; dx = l.x - BX - x; dy = l.y - BY - y; dz = l.z - BZ - z; d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 >= l.r2) continue;
+        d2 = Math.max(d2, 0.5); k = d2 / l.r2; k = 1 - k * k; k = l.I * k * k / (d2 * Math.sqrt(d2));           // 跟 three.js 的點光源同一條衰減曲線
+        dx *= k; dy *= k; dz *= k;
+        if (dx > 0) px += dx; else nx -= dx;
+        if (dy > 0) py += dy; else ny -= dy;
+        if (dz > 0) pz += dz;
+        w = Math.abs(dx) + Math.abs(dy) + Math.abs(dz); r += l.c.r * w; gr += l.c.g * w; bl += l.c.b * w;
+      }
+      w = 1 / (Math.max(r, gr, bl) || 1); k = (r + gr + bl) ? (1 / w) / (px + nx + py + ny + pz || 1) : 0;      // 顏色最亮的分量當 1，差額乘回方向的量
+      a[i] = half(r * w); a[i + 1] = half(gr * w); a[i + 2] = half(bl * w); a[i + 3] = half(ny * k);
+      b[i] = half(px * k); b[i + 1] = half(nx * k); b[i + 2] = half(py * k); b[i + 3] = half(pz * k);
+    }
+    A.needsUpdate = B.needsUpdate = true;
+  };
+  /* 讓場景的材質查光格。包在材質自己的 onBeforeCompile 外面，場景原本的著色器照舊 */
+  function useBaked(mat) {
+    var base = mat.onBeforeCompile, key = Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey : function () { return base.toString(); };
+    mat.customProgramCacheKey = function () { return key.call(mat) + '|lamps'; };
+    mat.onBeforeCompile = function (sh, r) {
+      base.call(mat, sh, r);
+      Object.assign(sh.uniforms, bakeGrid());
+      sh.fragmentShader = 'uniform highp sampler3D uLampA, uLampB;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `
+{
+  mat3 toW = mat3(viewMatrix);
+  vec3 at = ((geometry.position * toW + cameraPosition) - vec3(${BX - 0.5}, ${BY - 0.5}, ${BZ - 0.5})) / vec3(${NX}., ${NY}., ${NZ}.), n = geometry.normal * toW, q = n * n;
+  vec4 la = texture(uLampA, at), lb = texture(uLampB, at);
+  reflectedLight.directDiffuse += la.rgb * (q.x * (n.x > 0. ? lb.x : lb.y) + q.y * (n.y > 0. ? lb.z : la.w) + (n.z > 0. ? q.z * lb.w : 0.)) * BRDF_Lambert(material.diffuseColor);
+}
+#include <lights_fragment_end>`);
+    };
   }
 
   /* ---------- 環境反射：把天空、月亮與火光烘成一張預過濾的環境貼圖 ---------- */
@@ -753,11 +798,16 @@ void main(){
     lights(scene);
     envMap(renderer, scene);
     SG.worlds.init(scene, renderer, court, stone);
+    var done = new Set();
+    scene.traverse(function (o) {
+      (o.material ? [].concat(o.material) : []).forEach(function (m) { if (m.isMeshStandardMaterial && !done.has(m)) { done.add(m); useBaked(m); } });
+    });
   };
 
   env.update = function (dt, t) {
     for (var i = 0; i < env.anim.length; i++) env.anim[i](t, dt);
     SG.worlds.update(dt, t);
+    if (SG.duel && SG.duel.on) { env.flames.n = 0; env.flames.geo.instanceCount = 0; return; }      // 對決場景自己畫火盆、自己管火光（duel.js）
     if (SG.worlds.current !== 'castle') {
       var fire = env.flames;
       fire.n = 0;
@@ -766,11 +816,6 @@ void main(){
       if (fire.n) fire.geo.attributes.iPos.needsUpdate = fire.geo.attributes.iPar.needsUpdate = true;
       return;
     }
-    // 火光閃爍
-    env.torchLights.forEach(function (o) {
-      var f = 0.82 + 0.1 * Math.sin(t * 9.1 + o.seed) + 0.08 * Math.sin(t * 23.0 + o.seed * 3.1);
-      o.L.intensity = o.base * f;
-    });
     if (env.winGlow) { var wf = 0.9 + 0.07 * Math.sin(t * 5.3) + 0.05 * Math.sin(t * 13.1 + 1.7); env.winGlow.color.setRGB(1.9 * wf, 1.5 * wf, 1.1 * wf); }
     // 每幀重建火焰看板
     var F = env.flames; F.n = 0;

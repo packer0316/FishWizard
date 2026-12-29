@@ -220,6 +220,33 @@ FS_LIST = '''
 880771	Qvantor	Sparkle Burst	https://cdn.freesound.org/previews/880/880771_19512113-hq.ogg
 880778	Qvantor	Magic Vanish Disappear	https://cdn.freesound.org/previews/880/880778_19512113-hq.ogg
 881263	Qvantor	Weapon Charge Up	https://cdn.freesound.org/previews/881/881263_19512113-hq.ogg
+17015	cognito perceptu	scratch scrape.wav	https://cdn.freesound.org/previews/17/17015_57789-hq.ogg
+69572	Bidone	Lion roaring.mp3	https://cdn.freesound.org/previews/69/69572_706955-hq.ogg
+96137	BMacZero	Thud2.wav	https://cdn.freesound.org/previews/96/96137_1554918-hq.ogg
+112579	Dredile	Old Heavy Parchment.wav	https://cdn.freesound.org/previews/112/112579_1046667-hq.ogg
+184372	clairinski	Coin Spill	https://cdn.freesound.org/previews/184/184372_2379373-hq.ogg
+202107	spookymodem	Unrolling Scroll.wav	https://cdn.freesound.org/previews/202/202107_3756348-hq.ogg
+321488	dslrguide	Scraping Stone 	https://cdn.freesound.org/previews/321/321488_5485024-hq.ogg
+329514	LPA134	Shoes scrapes on concrete	https://cdn.freesound.org/previews/329/329514_424694-hq.ogg
+345511	juliansmart	Beads Falling Onto Wood.wav	https://cdn.freesound.org/previews/345/345511_3846564-hq.ogg
+347036	Kubuzz	horse's whinny	https://cdn.freesound.org/previews/347/347036_1708499-hq.ogg
+389633	_stubb	Wing Flap 2.wav	https://cdn.freesound.org/previews/389/389633_6068748-hq.ogg
+389634	_stubb	Wing Flap 1.wav	https://cdn.freesound.org/previews/389/389634_6068748-hq.ogg
+405601	DBlover	Howling Wind Ambience	https://cdn.freesound.org/previews/405/405601_7846219-hq.ogg
+437103	craigsmith	G38-10-Horse Walks on Pavement.wav	https://cdn.freesound.org/previews/437/437103_2524442-hq.ogg
+437968	craigsmith	G12-35a-Eagle Cries.wav	https://cdn.freesound.org/previews/437/437968_2524442-hq.ogg
+461075	15GKovacovaJulie	1.10_burning-paper.wav	https://cdn.freesound.org/previews/461/461075_9676039-hq.ogg
+475221	Sheyvan	Impact: Metal 1	https://cdn.freesound.org/previews/475/475221_3248005-hq.ogg
+479610	craigsmith	R30-34-Red Tailed Hawk.wav	https://cdn.freesound.org/previews/479/479610_2524442-hq.ogg
+479792	craigsmith	R23-49-Horse Breathing.wav	https://cdn.freesound.org/previews/479/479792_2524442-hq.ogg
+486557	xUMR	thunder.rumble.ogg	https://cdn.freesound.org/previews/486/486557_5953161-hq.ogg
+488348	GJ55GB	Lion.wav	https://cdn.freesound.org/previews/488/488348_10507382-hq.ogg
+503668	RavenWolfProds	Foley - Dropping bag of glass marbles	https://cdn.freesound.org/previews/503/503668_9619518-hq.ogg
+512475	michael_grinnell	Metallic clunk.wav	https://cdn.freesound.org/previews/512/512475_7372230-hq.ogg
+547980	coolernow123	Paper Unfolding Quickly	https://cdn.freesound.org/previews/547/547980_2891553-hq.ogg
+596541	tothrec2	Large Wings Flapping - Foley.wav	https://cdn.freesound.org/previews/596/596541_9801597-hq.ogg
+875513	loganzsound	Red Tailed Hawk Cries	https://cdn.freesound.org/previews/875/875513_16682330-hq.ogg
+876000	SignatureSoundsOrg	Storm_Boelo_Heavy_Wind_Gusts_3	https://cdn.freesound.org/previews/876/876000_19205925-hq.ogg
 '''
 for _l in FS_LIST.strip().splitlines():
     _i, _u, _t, _p = _l.split('\t')
@@ -1140,6 +1167,367 @@ def _():
 def _():
     return [mix(lp(fit(S('fs:565700', 0.09, 1.19), 1.1, 0.3), 6000), (lp(trim(S('r80:item_coins_02')), 5000), 0.1, -8)),
             mix(lp(trim(S('kr:handleCoins')), 6000), (lp(fit(S('fs:565700', 0.4, 1.19), 0.79, 0.25), 6000), 0.05, -4))]
+
+# ---------- 鷹嘴獸「雲巔鬥法」 ----------
+# 牠的嗓子：真的紅尾鵟、鷹的嘯叫放慢到一半左右（降調 → 體型變大），同一聲再放慢一倍墊在下面當胸腔，加上馬的嘶鳴與獅子的低吼；
+# 每一層都套上主嘯叫的音量起伏（follow），聽起來才是「一隻」動物，不是好幾種動物同時叫。6 kHz 以上收掉，不要刺耳。
+# 魔法：能量爆破、雷擊、撕布、火焰、氣流，都沒有音高；財寶用真的硬幣、彈珠、串珠落在硬地上，200～1400 Hz 推起來才有重量。
+def bend(x, *r):
+    """會滑動的變速：r = 沿著素材平均分佈的速率（< 1 變低變長）。猛禽的嘯叫尾巴往下掉、東西飛過去的都卜勒都用這個"""
+    k = np.interp(np.linspace(0, 1, len(x)), np.linspace(0, 1, len(r)), r)
+    t = np.concatenate([[0.0], np.cumsum(1 / k[:-1])])
+    return np.interp(np.arange(int(t[-1])), t, x)
+def follow(x, lead, k=0.8):
+    """x 套上 lead 的音量起伏，長度跟著 lead"""
+    e = np.sqrt(np.maximum(uniform_filter1d(lead ** 2, int(0.045 * SR)), 0)); e = (e / (e.max() + 1e-12)) ** k; n = min(len(x), len(e))
+    return nrm(x[:n] * e[:n])
+def _hawk(a, b): return hp(S('fs:875513', a, b), 900, 4)          # 紅尾鵟（乾淨、往下掉的嘯叫）
+def _harsh(a, b): return hp(S('fs:479610', a, b), 1000, 4)        # 紅尾鵟（粗糙的長嘯）
+def _eagle(a, b): return hp(S('fs:437968', a, b), 600, 4)         # 鷹（低一個八度、泛音很多）
+def _whinny(a, b): return hp(S('fs:347036', a, b), 170, 4)        # 馬的嘶鳴
+def _lion(a, b, r=1.0): return hp(spd(S('fs:488348', a, b), r), 55)   # 獅子的低吼（只有低頻）
+def _roarb(a, b, r=0.85): return hp(sat(spd(S('fs:69572', a, b), r), 2.5), 340, 4)   # 獅吼的泛音（300 Hz～1.2 kHz 的胸腔聲，補在低吼與嘯叫中間；基音切掉，不然會像另一隻動物在「哞」）
+def _breath(a, b, r=0.85): return lp(hp(fade(spd(S('fs:479792', a, b), r), 0.02, 0.06), 150, 4), 4500)   # 馬貼著麥克風噴氣
+def _throat(lead, *under, v=0.16, top=6000):
+    """主嘯叫 lead ＋ 墊在下面的幾層 (陣列, dB) → 一點沙啞、一點露天的殘響"""
+    x = nrm(mix(nrm(lead), *[(follow(u, lead), 0, d) for u, d in under]))
+    return trim(verb(lp(hp(sat(x, 1.7), 95), top, 4), 0.9, v, lo=220, hi=3200), -60)
+@rec('act.hippogriff')   # 平常的嘯叫：一聲往下掉的長嘯、帶著馬嘶顫音的一聲、短促的兩聲
+def _():
+    a = _hawk(6.15, 6.95); a1 = bend(a, 0.54, 0.50, 0.40)
+    b = _hawk(8.73, 9.60); b1 = bend(b, 0.58, 0.53, 0.44)
+    c = _hawk(10.22, 10.66); d = _hawk(4.77, 5.42); c1 = join(bend(c, 0.62, 0.54), bend(d, 0.57, 0.50, 0.40), xf=0.05)
+    return [fit(_throat(a1, (bend(a, 0.29, 0.27, 0.22), 1), (spd(_whinny(1.45, 2.9), 0.80), -4), (_roarb(16.2, 17.5, 0.82), 0), (_lion(3.7, 5.3), -11)), 1.6, 0.35),
+            fit(_throat(b1, (bend(b, 0.31, 0.28, 0.24), 0), (spd(_whinny(2.2, 3.2), 0.66), 1), (_roarb(18.1, 19.3, 0.76), -1), (_lion(12.2, 13.7), -11)), 1.65, 0.35),
+            fit(_throat(c1, (bend(d, 0.30, 0.28, 0.20), 0), (spd(_eagle(4.55, 5.35), 0.46), -1), (_roarb(13.6, 15.1, 0.90), 0), (_lion(1.0, 2.9), -11)), 1.75, 0.35)]
+def _():
+    a = _hawk(6.15, 6.95); a1 = bend(a, 0.60, 0.56, 0.48)
+    b = _hawk(8.73, 9.60); b1 = bend(b, 0.66, 0.60, 0.52)
+    c = _hawk(10.22, 10.72); d = _hawk(4.77, 5.50); c1 = join(bend(c, 0.70, 0.62), bend(d, 0.64, 0.58, 0.48), xf=0.05)
+    return [fit(_throat(a1, (bend(a, 0.31, 0.28, 0.25), -3), (spd(_whinny(1.45, 2.9), 0.80), -7), (_lion(3.7, 5.3), -6)), 1.6, 0.35),
+            fit(_throat(b1, (bend(b, 0.33, 0.30, 0.27), -4), (spd(_whinny(2.2, 3.2), 0.68), -3), (_lion(12.2, 13.7), -6)), 1.6, 0.35),
+            fit(_throat(c1, (bend(d, 0.32, 0.30, 0.22), -4), (spd(_eagle(4.55, 5.35), 0.50), -5), (_lion(1.0, 2.9), -6)), 1.7, 0.35)]
+@rec('hippo.screech')   # 近距離的長嘯：粗糙的嘯叫頂到最大聲再往下掉，胸腔的低吼一路跟著（開場人立、對決中的長嘯）
+def _():
+    a = _harsh(2.74, 4.0); a1 = bend(a, 0.62, 0.70, 0.60, 0.47, 0.35); b = _harsh(7.57, 8.95); b1 = bend(b, 0.70, 0.66, 0.55, 0.38)
+    ea, eb = _eagle(17.48, 18.45), _eagle(8.3, 9.25); ha, hb = _hawk(6.15, 6.95), _hawk(11.62, 12.45)
+    wa = mix(nrm(a1), (follow(bend(ha, 0.44, 0.40, 0.31), a1), 0, -2)); wb = mix(nrm(b1), (follow(bend(hb, 0.46, 0.40, 0.31), b1), 0, -2))
+    wa, wb = (fade(w * np.interp(np.linspace(0, 1, len(w)), [0, 0.10, 0.40, 1], [0.75, 1, 0.95, 0.35]), 0.002, 0.45) for w in (wa, wb))
+    return [fit(_throat(wa, (bend(ea, 0.50, 0.54, 0.38), 0), (bend(a, 0.32, 0.34, 0.25), 0), (_roarb(13.6, 15.2, 0.70), 1), (_lion(3.6, 5.9), -8), (spd(_whinny(1.42, 3.2), 0.78), -6), v=0.24), 2.25, 0.5),
+            fit(_throat(wb, (bend(eb, 0.54, 0.48, 0.36), 0), (bend(b, 0.34, 0.31, 0.24), 0), (_roarb(16.2, 17.6, 0.62), 1), (_lion(12.0, 14.0), -8), (spd(_whinny(1.42, 3.2), 0.72), -5), v=0.24), 2.25, 0.5)]
+def _():
+    a = _harsh(2.62, 4.0); a1 = bend(a, 0.60, 0.72, 0.68, 0.56, 0.46); b = _harsh(7.57, 9.0); b1 = bend(b, 0.74, 0.70, 0.66, 0.52)
+    ea, eb = _eagle(17.48, 18.45), _eagle(8.3, 9.25); ha, hb = _hawk(6.15, 6.95), _hawk(11.62, 12.45)
+    wa = mix(nrm(a1), (follow(bend(ha, 0.46, 0.42, 0.34), a1), 0, -3)); wb = mix(nrm(b1), (follow(bend(hb, 0.48, 0.42, 0.34), b1), 0, -3))
+    return [fit(_throat(wa, (bend(ea, 0.50, 0.56, 0.42), -2), (bend(a, 0.33, 0.36, 0.28), -3), (_lion(3.6, 5.9), -3), (spd(_whinny(1.42, 3.2), 0.78), -8), v=0.24), 2.25, 0.5),
+            fit(_throat(wb, (bend(eb, 0.56, 0.50, 0.40), -2), (bend(b, 0.36, 0.33, 0.27), -3), (_lion(12.0, 14.0), -3), (spd(_whinny(1.42, 3.2), 0.72), -7), v=0.24), 2.25, 0.5)]
+@rec('hippo.hurt')   # 被打中的短叫：起音很快、馬上往下掉，最後一口氣被擠出來
+def _():
+    out = []
+    for x, r0, r1, (na, nb), (la, lb), (ba, bb) in ((_eagle(1.85, 2.5), 1.10, 0.46, (1.45, 2.0), (16.3, 17.0), (8.62, 8.95)), (_hawk(7.45, 7.85), 0.66, 0.36, (2.3, 2.9), (18.2, 18.9), (6.78, 7.03)), (_eagle(2.95, 3.55), 1.0, 0.42, (1.7, 2.3), (13.7, 14.4), (17.92, 18.2))):
+        cry = fade(bend(x, r0, r0 * 0.86, (r0 + r1) / 2, r1), 0.003, 0.05)[:int(0.50 * SR)]; cry = fade(cry * np.exp(-np.maximum(0, np.arange(len(cry)) / SR - 0.10) * 4.5), 0.002, 0.15)
+        y = _throat(cry, (bend(x, r0 * 0.5, r1 * 0.5), 0), (spd(_whinny(na, nb), 0.82), -2), (_roarb(la, lb, 1.0), 0), v=0.12)
+        out.append(fit(mix(y, (_breath(ba, bb), 0.27, -8), (lp(hp(trim(S('kim:impactSoft_heavy_001')), 90), 600), 0, -12)), 0.75, 0.25))
+    return out
+def _():
+    out = []
+    for (x, r0, r1), (na, nb), (ba, bb) in (((_eagle(1.85, 2.5), 1.02, 0.58), (1.45, 2.0), (8.62, 8.95)), ((_hawk(7.45, 7.85), 0.74, 0.46), (2.3, 2.9), (6.78, 7.03)), ((_eagle(2.95, 3.55), 0.95, 0.52), (1.7, 2.3), (17.92, 18.2))):
+        cry = fade(bend(x, r0, (r0 + r1) / 2, r1), 0.004, 0.12)[:int(0.62 * SR)]
+        y = _throat(fade(cry, 0.002, 0.2), (bend(x, r0 * 0.5, r1 * 0.5), -3), (spd(_whinny(na, nb), 0.82), -4), v=0.12)
+        out.append(fit(mix(y, (_breath(ba, bb), 0.36, -7), (lp(trim(S('kim:impactSoft_heavy_001')), 500), 0, -9)), 0.85, 0.2))
+    return out
+@rec('hippo.snort')   # 噴氣：馬貼著麥克風噴鼻息，放慢 → 鼻孔變大；胸腔一點低頻
+def _():
+    return [fit(mix(_breath(a, b, r), (follow(_roarb(16.3, 17.3, 0.6), _breath(a, b, r)), 0, -13)), 0.75, 0.18) for a, b, r in ((8.60, 9.00, 0.82), (27.62, 28.05, 0.80), (24.17, 24.58, 0.86))]
+@rec('hippo.bow')   # 低沉溫馴的喉音：馬嘶最後那一段顫音放慢 → 「呼嚕嚕」的低喃，最後輕輕吐一口氣
+def _():
+    n = lp(hp(bend(_whinny(2.35, 3.2), 0.76, 0.70, 0.60), 95, 4), 1000, 4)
+    n = fade(nrm(n) * np.interp(np.linspace(0, 1, len(n)), [0, 0.25, 0.7, 1], [0.3, 0.9, 1, 0.3]), 0.08, 0.3)
+    return fit(verb(mix(n, (follow(lp(_roarb(18.1, 19.3, 0.62), 700), n), 0, -7), (follow(_lion(3.8, 5.2), n), 0, -14), (lp(fade(_breath(25.05, 25.42, 0.72), 0.09, 0.2), 1800), 0.86, -13)), 0.6, 0.1, lo=150, hi=2000), 1.4, 0.3)
+def _():
+    n = lp(hp(bend(_whinny(2.35, 3.2), 0.74, 0.68, 0.60), 85), 1100, 4)
+    n = fade(nrm(n) * np.interp(np.linspace(0, 1, len(n)), [0, 0.25, 0.7, 1], [0.25, 0.8, 1, 0.35]), 0.08, 0.25)
+    return fit(verb(mix(n, (follow(lp(_lion(3.8, 5.2, 0.9), 400), n), 0, -5), (lp(fade(_breath(25.05, 25.42, 0.72), 0.09, 0.2), 1800), 0.80, -13)), 0.6, 0.1, lo=150, hi=2000), 1.35, 0.3)
+@rec('die.hippogriff')   # 倒下：一聲拖長的哀鳴一路往下掉，馬嘶散掉，最後一口氣
+def _():
+    a = _eagle(17.48, 18.45); h = _hawk(6.15, 6.95); a1 = fade(bend(a, 0.74, 0.66, 0.52, 0.34), 0.004, 0.7)
+    y = _throat(mix(nrm(a1), (follow(bend(h, 0.56, 0.46, 0.32), a1), 0, -3)), (bend(a, 0.36, 0.32, 0.22), -1), (bend(_whinny(1.45, 3.2), 0.86, 0.72, 0.52), -1), (_roarb(13.6, 15.2, 0.72), 0), (_lion(14.1, 16.2), -9), v=0.24)
+    return fit(mix(y, (lp(_breath(24.17, 24.62, 0.6), 2200), 1.55, -8)), 2.45, 0.45)
+def _():
+    a = _eagle(17.48, 18.45); h = _hawk(6.15, 6.95); a1 = fade(bend(a, 0.72, 0.66, 0.54, 0.38), 0.004, 0.5)
+    y = _throat(mix(nrm(a1), (follow(bend(h, 0.60, 0.50, 0.36), a1), 0, -2)), (bend(a, 0.36, 0.33, 0.24), -4), (bend(_whinny(1.45, 3.2), 0.86, 0.72, 0.55), -3), (_lion(14.1, 16.2), -4), v=0.24)
+    return fit(mix(y, (lp(_breath(24.17, 24.62, 0.6), 2200), 1.50, -8)), 2.4, 0.45)
+
+def hit(x, t, db=0.0):
+    """疊層用：讓 x 最大聲的那一刻落在 t 秒（拍翅膀、甩東西的素材起音都很慢，用頭對齊會散成兩下）"""
+    p = int(np.argmax(uniform_filter1d(x ** 2, int(0.03 * SR)))) / SR
+    return (x, t - p, db) if t >= p else (fade(x[int((p - t) * SR):], 0.01, 0.01), 0.0, db)
+def _flap(ref, a, b, r, top=2600): return lp(hp(fade(spd(S(ref, a, b), r), 0.01, 0.08), 45), top)
+def _plume(dur, seed, top=3200):
+    """羽毛互相摩擦的沙沙聲：帶通噪音，一根一根地刷過去"""
+    rng = np.random.default_rng(seed); t = np.arange(int(dur * SR)) / SR
+    e = np.interp(t, np.linspace(0, dur, 26), rng.uniform(0.25, 1.0, 26)) * np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 1.4
+    return nrm(lp(bp(noise(dur, 'pink', seed), 700, top), top) * e)
+@rec('hippo.wing')   # 巨大的羽翼拍一下：低沉的一股空氣＋布一樣的「噗」＋羽毛摩擦
+def _():
+    out = []
+    for k, (big, coat, r) in enumerate((((0.12, 0.62), ('fs:389634', 0.08, 0.50), 0.80), ((0.86, 1.38), ('fs:389634', 0.10, 0.50), 0.92), ((1.62, 2.12), ('fs:389634', 0.05, 0.46), 0.70), ((3.16, 3.72), ('fs:389633', 0.12, 0.30), 0.62))):
+        body = _flap('fs:596541', big[0], big[1], 0.86, 1500); air = _flap(*coat, r)
+        out.append(fit(mix(hit(fwd(body, 160, 6), 0.20, -1), hit(air, 0.21, 0), hit(_plume(0.42, 60 + k), 0.26, -12)), 0.70, 0.22))
+    return out
+@rec('hippo.wingbig')   # 猛力一搧：先往內吸一口，兩片翅膀一起拍下去（0.32 秒），整股風推出去
+def _():
+    out = []
+    for k, (a, ref, r) in enumerate(((2.32, 'fs:389633', 0.62), (3.95, 'fs:389634', 0.55))):
+        suck = lp(tail(rev(S('fs:683096', 0.3, 1.1)), 0.26), 1100)
+        push = nrm(sweep_filter(noise(0.9, 'pink', 71 + k), 1700, 180)) * np.exp(-np.arange(int(0.9 * SR)) / SR * 4.0)
+        out.append(fit(tame(mix((suck, 0, -13), hit(fwd(_flap('fs:572216', a, a + 0.75, 0.80, 1800), 140, 7), 0.32, 0), hit(_flap(ref, 0.10, 0.60, r, 2600), 0.34, 0), (fade(push, 0.03, 0.3), 0.27, -4),
+                                (thump(72, 34, 0.40, seed=k), 0.29, -13), hit(_plume(0.6, 80 + k), 0.44, -13)), 3), 1.25, 0.45))
+    return out
+def _():
+    out = []
+    for k, (a, ref, r) in enumerate(((2.32, 'fs:389633', 0.62), (3.95, 'fs:389634', 0.55))):
+        suck = lp(tail(rev(S('fs:683096', 0.3, 1.1)), 0.22), 900)
+        push = nrm(sweep_filter(noise(0.9, 'pink', 71 + k), 1500, 160)) * np.exp(-np.arange(int(0.9 * SR)) / SR * 4.2)
+        out.append(fit(mix((suck, 0, -12), (fwd(_flap('fs:572216', a, a + 0.75, 0.80, 1600), 140, 6), 0.18, 0), (_flap(ref, 0.10, 0.60, r, 2400), 0.17, -1), (fade(push, 0.03, 0.3), 0.20, -4),
+                           (thump(72, 34, 0.45, seed=k), 0.20, -9), (_plume(0.6, 80 + k), 0.26, -14)), 1.25, 0.4))
+    return out
+@rec('hippo.flyby')   # 從頭頂掠過：風壓越來越近、翅膀正好在頭上拍一下、音高往下掉、遠去（最近的一刻在 0.5 秒）
+def _():
+    w = bend(S('fs:683096', 0.02, 1.62), 1.75, 1.45, 1.0, 0.82); t = np.arange(len(w)) / SR; w = w * np.exp(-((t - 0.52) / np.where(t < 0.52, 0.26, 0.42)) ** 2)
+    n = int(1.3 * SR); u = np.arange(n) / SR; air = nrm(np.concatenate([sweep_filter(noise(0.52, 'pink', 91), 260, 2300), sweep_filter(noise(1.3, 'pink', 92)[:n - int(0.52 * SR)], 2300, 260)])[:n] * np.exp(-((u[:n] - 0.52) / np.where(u[:n] < 0.52, 0.17, 0.30)) ** 2))
+    return fit(mix(fwd(nrm(w), 200, 9), (lp(air, 2600), 0, -4), hit(fwd(_flap('fs:596541', 0.12, 0.62, 1.0, 1800), 160, 6), 0.52, 0), hit(_flap('fs:389633', 0.10, 0.6, 0.90), 0.55, -2), hit(_flap('fs:572216', 4.95, 5.6, 0.72, 600), 1.05, -14), hit(_plume(0.5, 93), 0.56, -12)), 1.4, 0.35)
+
+def _hoof(a, k, r=0.84):
+    """一個馬蹄踏在石板上：真的馬蹄聲（700～900 Hz 的「喀」）放慢一點，加上體重"""
+    x = _env(tame(lp(hp(fit(spd(S('fs:437103', a, a + 0.20), r), 0.22, 0.13), 150), 4500), 4), 0, 0.025, 0.30)
+    return fit(mix(x, (hp(lp(fit(trim(S('kim:impactSoft_heavy_00%d' % (k % 5))), 0.2, 0.12), 800), 110), 0, -7), (thump(120 + 6 * k, 58, 0.12, seed=k), 0, -11)), 0.26, 0.12)
+@rec('hippo.hoof')
+def _(): return [_hoof(a, k) for k, a in enumerate((15.525, 16.765, 17.685, 15.245))]
+def _talons(seed, n=4, gap=0.024):
+    """爪子一根一根扣到石頭上：四個不同時的硬響，沒有金屬聲"""
+    rng = np.random.default_rng(seed); L = []; t = 0.0
+    for j in range(n):
+        x = lp(hp(fit(trim(spd(S('r80:item_stone_0%d' % (1 + (seed + j) % 4)), rng.uniform(0.72, 0.95))), 0.09, 0.06), 220), 2800)
+        L.append((nrm(x), t, -rng.uniform(0, 6))); t += gap * rng.uniform(0.5, 1.5)
+    return nrm(mix(*L))
+def _rake(ref, a, b, r, top=3600): return lp(hp(fade(spd(S(ref, a, b), r), 0.006, 0.08), 190), top)
+@rec('hippo.claw')   # 鷹爪抓上石板：四根爪子扣下去＋很短的一刮
+def _():
+    return [fit(mix(_talons(k + 1), (_rake('fs:329514', a, a + 0.2, 0.80), 0.040, -3), (thump(110, 55, 0.12, seed=k), 0, -14)), 0.38, 0.14) for k, a in enumerate((4.54, 5.22, 5.92))]
+@rec('hippo.scrape')   # 刨地：爪子深深刮過石板一路往後帶，碎石被撥出去
+def _():
+    out = []
+    for k, (rk, st) in enumerate(((('fs:17015', 0.12, 0.95, 0.80), (0.02, 0.72)), (('fs:329514', 4.52, 4.98, 0.62), (0.80, 1.50)))):
+        e = lambda x: x * np.interp(np.linspace(0, 1, len(x)), [0, 0.12, 0.55, 1], [0.3, 1, 0.75, 0.05])
+        out.append(fit(mix(_talons(k + 5, 4, 0.016), (e(_rake(*rk, 3200)), 0.02, -2), (e(lp(hp(S('fs:321488', *st), 120), 2600)), 0.02, -1), (thump(95, 48, 0.16, seed=k), 0, -13),
+                           (lp(hp(trim(S('bf:bfh1_rock_falling_0%d' % (5 + k))), 200), 3600), 0.50, -8)), 1.0, 0.3))
+    return out
+def _bagshake(a, d, r=0.84, top=4800):
+    """沉甸甸的錢袋晃一下：袋裡的硬幣互相擠（放慢 → 幣比較大），中低頻推起來"""
+    return _gold(fade(spd(S('fs:485768', a, a + d), r), 0.05, 0.16), 5, top)
+@rec('hippo.jingle')   # 身上的金飾與財寶袋晃動：袋子悶悶的一頓＋金幣擠在一起＋皮帶
+def _():
+    return [fit(mix((_gold(S('fs:485773', 0.44, 1.2), 5, 4500), 0, -1), (_bagshake(1.62, 0.36), 0.02, -5), (lp(trim(S('kr:beltHandle1')), 3000), 0, -10)), 0.75, 0.25),
+            fit(mix((_gold(spd(S('fs:485776', 0.2, 0.62), 0.88), 6, 4500), 0, -1), (_bagshake(2.35, 0.40), 0.03, -4), (lp(trim(S('kr:handleSmallLeather')), 3000), 0.02, -9)), 0.70, 0.25),
+            fit(mix((_bagshake(3.05, 0.46, 0.78), 0, 0), (_gold(S('fs:485773', 0.95, 1.22), 5, 4500), 0.14, -3), (lp(trim(S('kr:beltHandle2')), 3000), 0, -10)), 0.75, 0.25)]
+@rec('hippo.land')   # 數百公斤落地：前爪先扣到石板，後蹄跟著砸下來，碎石彈開，身上的財寶一沉
+def _():
+    out = []
+    for k, (a, r) in enumerate(((0.0, 0.95), (2.9, 0.90))):
+        out.append(fit(verb(mix((sat(thump(70, 28, 0.6, seed=k), 2.0), 0.06, -5), (_talons(k + 2, 4, 0.012), 0, -8), (lp(fit(spd(S('fs:457531', a, a + 1.0), r), 1.0, 0.5), 3000), 0.05, 0), (lp(trim(S('kim:impactPunch_heavy_00%d' % (3 + k))), 1800), 0.06, -3),
+                                 (_hoof(15.525, k), 0.10, -3), (_hoof(16.765, k + 1), 0.155, -4), (lp(hp(trim(S('bf:bfh1_rock_falling_0%d' % (1 + 2 * k))), 160), 4000), 0.12, -4),
+                                 (lp(fit(S('fs:336023', 0.75, 1.65), 0.9), 3500), 0.18, -11), (_gold(S('fs:485773', 0.44, 1.2), 4, 4200), 0.13, -7), (_flap('fs:596541', 0.12, 0.62, 0.9), 0, -9)), 0.7, 0.10, lo=120, hi=2500), 1.45, 0.45))
+    return out
+
+# ---- 對決 ----
+def _zapdust(dur, seed, lo=450, hi=3000, rate=60, up=0.0):
+    """魔法的劈啪：大小不一的極短爆裂散在整段裡（up > 0 = 越來越密）。不是電子音，也沒有音高"""
+    rng = np.random.default_rng(seed); n = int(dur * SR); out = np.zeros(n + SR // 10); src = bp(noise(1.0, 'white', seed + 1), lo, hi)
+    for _ in range(int(dur * rate)):
+        u = rng.random() ** (1 / (1 + up)); L = int(rng.uniform(0.0015, 0.011) * SR); i = int(u * (n - 1)); j = int(rng.integers(0, len(src) - L))
+        out[i:i + L] += src[j:j + L] * np.exp(-np.arange(L) / L * 4) * rng.uniform(0.12, 1.0) ** 2.2
+    return nrm(out[:n])
+def _punch(n, body=8): return sat(nrm(lp(fwd(trim(S('fs:' + n)), 350, body), 4500)), 2.0)
+def _roar_air(dur, f0, f1, seed, q=1.1): return nrm(sweep_filter(noise(dur, 'pink', seed), f0, f1, 'bandpass', q=q))
+@rec('duel.enter')   # 鑽進他的眼睛（0～0.7 秒：被吸進去、悶悶的一頓）→ 牠撲過來，翅膀掃過整個畫面（1.1 秒最近）→ 收黑
+def _():
+    n = int(0.70 * SR); u = np.linspace(0, 1, n)
+    pull = _roar_air(0.70, 160, 1300, 101) * (0.08 + 0.92 * u ** 2.2); blast = lp(tail(rev(fit(S('fs:873743'), 0.7, 0.2)), 0.55), 1800)
+    wing = bend(S('fs:683096', 0.1, 1.4), 1.6, 1.15, 0.85); t = np.arange(len(wing)) / SR; wing = nrm(wing * np.exp(-((t - 0.38) / np.where(t < 0.38, 0.17, 0.26)) ** 2))
+    return fit(mix((pull, 0, -1), (blast, 0.15, -5), (lp(sat(thump(80, 36, 0.4), 2.4), 420), 0.69, -5), (lp(trim(S('kim:impactSoft_heavy_004')), 600), 0.69, -5),
+                   (fwd(wing, 180, 9), 0.72, 0), hit(_flap('fs:389633', 0.10, 0.6, 0.66), 1.12, 0), hit(fwd(_flap('fs:572216', 6.60, 7.3, 0.80, 1800), 150, 6), 1.09, -2), hit(_plume(0.55, 102), 1.14, -10)), 1.75, 0.35)
+@rec('duel.wind', loop=True)   # 斷崖上的風：真的暴風錄音（一陣一陣）＋很遠的悶雷（只有低頻，壓得很小聲，循環才聽不出重複）
+def _():
+    L = 8.4; n = int(L * SR)
+    w = hp(S('fs:876000', 9.2, 9.2 + L), 70); far = fwd(lp(S('fs:486557', 5.8, 5.8 + L), 260), 90, 6); howl = bp(S('fs:405601', 10.0, 10.0 + L), 180, 900)
+    return loopify(mix(fwd(w, 300, 4)[:n], (howl[:n], 0, -5), (far[:n], 0, -9)), 1.6)
+@rec('duel.bow')   # 魔杖行禮後甩下：細杖劃開空氣、寬袖跟著抖一下
+def _():
+    sw = lp(fit(spd(S('fs:877978', 0.06, 0.62), 0.95), 0.50, 0.2), 2400)
+    return fit(mix(sw, (lp(hp(spd(trim(S('kr:cloth2')), 0.85), 150), 3000), 0.13, -5), (_flap('fs:389634', 0.12, 0.42, 1.25, 1800), 0.16, -7)), 0.62, 0.2)
+@rec('duel.charge', loop=True)   # 蓄力：很低的低鳴（窄帶噪音，不是一個音）＋往杖尖聚攏的氣流＋零星的劈啪；遊戲用播放速度慢慢推高
+def _():
+    L, xf = 2.8, 0.4; D = L + xf; n = int(D * SR); t = np.arange(n) / SR
+    hum = sat(nrm(bp(noise(D, 'white', 111), 62, 118, 2)) * 1.6, 2.2); mid = nrm(bp(noise(D, 'white', 112), 170, 330, 2))
+    swirl = 0.62 + 0.38 * np.sin(2 * np.pi * (5 / L) * t); swirl2 = 0.6 + 0.4 * np.sin(2 * np.pi * (3 / L) * t + 1.3)
+    air = nrm(bp(noise(D, 'pink', 113), 420, 1500)) * swirl2; quake = lp(hp(S('fs:222521', 3.0, 3.0 + D), 130), 900)
+    return loopify(mix((nrm(hum) * swirl, 0, -4), (mid * swirl, 0, 0), (air, 0, 0), (quake[:n], 0, -3), (_zapdust(D, 114, 450, 2600, 34), 0, 0)), xf)
+@rec('duel.full')   # 蓄滿：悶悶的一聲「嗡咚」，杖尖的空氣一緊
+def _():
+    return fit(mix((lp(tail(rev(fit(S('fs:873747'), 0.5, 0.1)), 0.16), 1400), 0, -9), (sat(thump(104, 44, 0.42), 2.8), 0.15, -4), (lp(fwd(fit(S('fs:500904', 1.68, 2.45), 0.65, 0.5), 220, 9), 1500), 0.15, 0), (_zapdust(0.35, 121, 400, 2200, 60), 0.17, -11)), 0.85, 0.35)
+@rec('duel.cast')   # 重重放出魔法：雷擊的爆裂＋厚實的能量爆破＋一股往前衝的火焰與氣流，尾巴在石臺上散開
+def _():
+    out = []
+    for k, (p, c, ca, cd, f) in enumerate((('873741', 'fs:840628', 0.62, 0.55, ('fs:739487', 0.0, 0.9)), ('873746', 'fs:105307', 0.0, 0.5, ('fs:447941', 0.06, 0.95)), ('873742', 'fs:760212', 1.60, 0.6, ('fs:831929', 0.0, 0.5)))):
+        crack = fwd(fit(S(c, ca, ca + cd), cd, cd * 0.6), 350, 6); go = _roar_air(0.8, 1700, 220, 130 + k) * np.exp(-np.arange(int(0.8 * SR)) / SR * 4.5)
+        out.append(fit(verb(mix((_punch(p), 0, 0), (lp(crack, 4200), 0.005, -1), (lp(hp(fit(S(*f), f[2] - f[1], 0.35), 120), 3500), 0.02, -5), (fade(go, 0.004, 0.2), 0.01, -5), (thump(88 - 6 * k, 36, 0.5, seed=k), 0, -4)), 1.1, 0.14, lo=120, hi=2600), 1.25, 0.5))
+    return out
+@rec('duel.clash', loop=True)   # 兩道光束對撞：撕裂聲（真的撕布放慢）＋雷擊一下一下爆開＋火焰的咆哮＋地面的低鳴
+def _():
+    L, xf = 2.8, 0.4; D = L + xf; n = int(D * SR); rng = np.random.default_rng(141)
+    fire = hp(S('fs:395038', 10.1, 10.1 + D), 70); rip = lp(hp(spd(S('fs:591527', 0.62, 2.55), 0.60), 220), 2800)
+    bang = np.zeros(n); src = [fwd(S('fs:' + r), 400, 6) for r in ('105302', '105303', '105307')]; t = 0.02
+    while t < D - 0.3:
+        x = src[int(rng.integers(3))]; a = int(rng.uniform(0, 0.12) * SR); c = lp(fade(spd(x[a:a + int(rng.uniform(0.10, 0.24) * SR)], rng.uniform(0.85, 1.25)), 0.003, 0.07), 4500)
+        i = int(t * SR); m = min(len(c), n - i); bang[i:i + m] += nrm(c)[:m] * rng.uniform(0.45, 1.0); t += rng.uniform(0.07, 0.19)
+    quake = lp(hp(S('fs:222521', 4.0, 4.0 + D), 45), 400)
+    return loopify(sat(nrm(mix(tame(nrm(bang), 3), (fire[:n], 0, -8), (tame(rip, 4)[:n], 0, 0), (quake[:n], 0, -9), (_zapdust(D, 142, 600, 3000, 80), 0, -5))), 1.4), xf)
+@rec('duel.push')   # 拉鋸時猛推一把：氣流往前湧、能量一沉
+def _():
+    out = []
+    for k, (p, a, r) in enumerate((('873742', 0.70, 1.0), ('873742', 1.75, 0.84))):
+        up = _roar_air(0.32, 240, 1500, 151 + k) * np.linspace(0, 1, int(0.32 * SR)) ** 1.6
+        out.append(fit(mix((fade(up, 0.01, 0.03), 0, -4), (tame(spd(_punch(p, 11), r), 4), 0.24, 0), (lp(hp(fit(S('fs:157616', a, a + 0.7), 0.7, 0.4), 90), 2600), 0.20, -5), (thump(80, 38, 0.35, seed=k), 0.26, -9), (_zapdust(0.4, 153 + k, 500, 3000, 80), 0.26, -8)), 0.95, 0.35))
+    return out
+@rec('duel.win')   # 分出勝負的爆炸：雷擊炸開、低頻推出去、碎石落下
+def _():
+    out = []
+    for k, (th, a, rk) in enumerate((('fs:840628', 0.60, ('fs:512243', 2.62, 3.8)), ('fs:760212', 1.58, ('fs:512243', 0.33, 1.5)))):
+        air = nrm(sweep_filter(noise(1.6, 'pink', 161 + k), 2600, 130)) * np.exp(-np.arange(int(1.6 * SR)) / SR * 3.0)
+        body = mix((sat(thump(70, 27, 1.0, seed=k), 2.2), 0, -4), (lp(fwd(fit(S(th, a, a + 1.7), 1.7, 0.9), 350, 6), 4500), 0, 0), (hp(fit(S('ks:lowFrequency_explosion_00%d' % k, 0, 1.0), 1.0), 45), 0, -4), (_punch('87374%d' % (1 + 2 * k)), 0, -3),
+                   (hp(lp(fit(S('fs:814044', 0, 1.8), 1.8, 0.9), 2200), 70), 0, -5), (fade(air, 0.003, 0.4), 0, -7), (lp(fit(S(*rk), rk[2] - rk[1], 0.5), 3600), 0.28, -9))
+        out.append(fit(verb(body, 1.5, 0.16, lo=90, hi=2400), 2.3, 0.9))
+    return out
+@rec('duel.lose')   # 自己被震退：胸口悶悶挨一下，之後世界像隔了一層水 —— 只有低頻的壓力慢慢退掉（不做高頻耳鳴）
+def _():
+    n = int(1.6 * SR); t = np.arange(n) / SR
+    under = nrm(bp(noise(1.6, 'pink', 171), 90, 420)) * np.exp(-t * 2.1) * (1 - np.exp(-t * 14)) * (0.8 + 0.2 * np.sin(2 * np.pi * 3.1 * t))
+    ears = nrm(lp(S('fs:876000', 14.0, 15.6), 420)) * np.exp(-t * 1.8) * (1 - np.exp(-t * 6))
+    return fit(mix((sat(thump(86, 34, 0.7), 2.8), 0, -4), (lp(_punch('873741', 12), 1500), 0, 0), (lp(trim(S('kim:impactPunch_heavy_004')), 1800), 0, 0), (lp(fit(S('fs:760212', 1.6, 2.6), 1.0, 0.6), 700), 0, -4), (under, 0.05, -3), (ears, 0.1, -6),
+                   (lp(trim(S('kr:cloth3')), 1600), 0.10, -12)), 1.75, 0.7)
+@rec('duel.gust')   # 風刃掃過：一道被壓扁的風呼嘯過去，像厚布被撐裂
+def _():
+    out = []
+    for k, (a, r) in enumerate(((0.05, 0.60), (0.03, 0.52))):
+        w = lp(spd(S('fs:877978', a, 0.70), r * 0.9), 1700); n = int(1.05 * SR); t = np.arange(n) / SR; p = 0.40 + 0.05 * k
+        blade = nrm(np.concatenate([_roar_air(p, 200, 1100, 181 + k, 0.9), _roar_air(1.05, 1100, 180, 183 + k, 0.9)])[:n]) * np.exp(-((t - p) / np.where(t < p, 0.17, 0.24)) ** 2)
+        rip = _rip('fs:591527', 0.75 + 0.6 * k, 1.05 + 0.6 * k, 0.62, 2600); rip = rip * np.sin(np.pi * np.linspace(0, 1, len(rip)))
+        out.append(fit(mix((fwd(w, 200, 4), 0, 0), (blade, 0, 0), (fwd(lp(S('fs:683096', 0.25, 1.25), 900), 180, 6), 0, -4), hit(rip, p, -7), hit(_flap('fs:389633', 0.1, 0.6, 0.8), p + 0.02, -2)), 1.1, 0.35))
+    return out
+@rec('duel.dodge')   # 貼身閃過：又近又快的一道風、袍子甩開
+def _():
+    out = []
+    for k, (ref, a, b) in enumerate((('fs:60025', 0.02, 0.32), ('fs:60011', 0.18, 0.42))):
+        w = lp(bend(S(ref, a, b), 0.95, 0.75, 0.55), 3200); air = _roar_air(0.34, 1700, 320, 191 + k) * np.sin(np.pi * np.linspace(0, 1, int(0.34 * SR)) ** 0.6)
+        out.append(fit(mix(w, (air, 0, -3), (_flap('fs:389634', 0.14, 0.44, 1.05 - 0.15 * k, 2400), 0.05, -3), (lp(hp(trim(S('kr:cloth%d' % (1 + 2 * k))), 160), 2800), 0.10, -6)), 0.58, 0.2))
+    return out
+@rec('duel.storm')   # 聚雷：雲裡的悶雷倒著捲回來、劈啪越來越密，1.3 秒頂到最大聲斷掉（接光束）
+def _():
+    D = 1.32; n = int(D * SR); u = np.linspace(0, 1, n)
+    roll = lp(tail(rev(S('fs:760212', 1.62, 3.4)), D), 1500); air = _roar_air(D, 130, 1100, 201)
+    y = mix((fwd(roll, 160, 5) * (0.25 + 0.75 * u ** 1.5), 0, 0), (air * (0.05 + 0.95 * u ** 2.4), 0, -4), (_zapdust(D, 202, 450, 2800, 70, 1.6) * (0.3 + 0.7 * u), 0, -3), (lp(tail(rev(fit(S('fs:105303', 0, 0.55), 0.55)), 0.5), 2800), D - 0.5, -4), (lp(S('fs:222521', 2.2, 2.2 + D), 300) * u, 0, -6))[:n]
+    return fade(y, 0.03, 0.012)
+@rec('duel.thunder')   # 近雷：劈下來的爆裂在前面，隆隆聲往外滾
+def _():
+    a = fit(S('fs:840628', 0.60, 3.2), 2.6, 1.3); b = fit(S('fs:760212', 1.58, 4.2), 2.6, 1.3)
+    def one(x, c, k): return fit(mix(lp(fwd(x, 350, 5), 5000), (lp(fwd(S('fs:' + c), 400, 5), 4500), 0, -2), (sat(thump(62, 28, 1.0, seed=k), 2.0), 0, -4), (damp(lp(S('fs:486557', 6.2, 8.6), 260), 8), 0.15, -6)), 2.6, 1.2)
+    return [one(a, '105302', 1), one(spd(b, 0.94), '105303', 2)]
+
+# ---- 財寶 ----
+def _marb(a, b, r=0.8, top=3200): return _gold(fade(spd(S('fs:345511', a, b), r), 0.004, 0.1), 6, top)      # 項鍊散開的珠子落在硬木上
+def _spill(a, b, r=0.80, top=4000): return _gold(fade(spd(S('fs:184372', a, b), r), 0.02, 0.2), 9, top)     # 一把硬幣灑出來
+def _clunk_stones(): return lp(hp(fit(S('fs:503668', 0.47, 0.95), 0.48, 0.2), 90), 3500)                     # 一袋玻璃彈珠摔在水泥地
+@rec('duel.bag')   # 財寶袋被扯開：厚皮革粗布撕裂（0.25 秒）→ 金幣珠寶一大把傾瀉出來
+def _():
+    out = []
+    for k, (rp, a) in enumerate(((('fs:591527', 0.0, 0.30, 0.62), 0.62), (('fs:181772', 4.25, 4.75, 0.66), 2.60))):
+        pour = _gold(fade(spd(S('fs:334969', a, a + 1.5), 0.84), 0.05, 0.6), 8, 4500)
+        pour = pour * np.interp(np.linspace(0, 1, len(pour)), [0, 0.35, 1], [1, 0.9, 0.3])      # 先一大把，後面越掉越少
+        out.append(fit(mix((_rip(*rp, 3000), 0, -1), (_flap('fs:389634', 0.12, 0.45, 0.8, 1500), 0, -5), (thump(95, 46, 0.25, seed=k), 0.06, -12), (pour, 0.20, -1), (_spill(0.75, 2.2), 0.28, -4), (_marb(5.6 + 1.0 * k, 6.9 + 1.0 * k), 0.34, -6)), 1.95, 0.6))
+    return out
+@rec('duel.gems')   # 珠寶金幣落在石板上：先砸一下，再彈幾下、滾開
+def _():
+    out = []
+    for k, (c, m) in enumerate((((1.62, 2.7), (8.25, 9.3)), ((2.30, 3.3), (7.75, 8.9)), ((0.72, 1.75), (4.95, 6.05)))):
+        L = [(tame(_clunk_stones(), 4), 0, -3 - 2 * k), (_spill(*c, 0.78 + 0.03 * k), 0.0, -1), (_marb(*m, 0.76 + 0.04 * k), 0.05, -2), (thump(150, 85, 0.10, seed=k), 0, -15)]
+        out.append(fit(tame(mix(*L), 7), 1.15, 0.45))
+    return out
+
+# ---- 卷軸與計分板 ----
+def _paper(ref, a, b, r, top=3800): return lp(hp(fade(spd(S(ref, a, b), r), 0.003, 0.05), 120), top)
+@rec('scroll.fly')   # 卷軸甩出來、在空中翻轉：一道風，紙邊跟著一圈一圈拍，越翻越慢
+def _():
+    out = []
+    for k, (a, b) in enumerate(((1.40, 1.98), (2.62, 3.15))):
+        paper = _paper('fs:202107', a, b, 0.72, 2800)[:int(0.72 * SR)]; paper = hp(paper, 260); t = np.arange(len(paper)) / SR
+        turn = np.clip(np.sin(2 * np.pi * (11.0 * t - 4.0 * t * t) + 0.9 * k), 0, 1) ** 0.7 * np.exp(-t * 2.0)       # 每轉一圈，紙邊刷過空氣一次
+        snaps = _paper('fs:112579', 1.30 + 0.35 * k, 1.42 + 0.35 * k, 0.70, 3000)
+        w = lp(fit(spd(S('fs:877978', 0.10, 0.62), 0.72), 0.7, 0.35), 1800)
+        out.append(fit(mix((w, 0, -1), (nrm(paper * turn), 0.03, 0), (snaps, 0, -6), hit(_flap('fs:389634', 0.14, 0.44, 1.1, 1600), 0.12, -5)), 0.80, 0.25))
+    return out
+def _():
+    out = []
+    for k, (a, b) in enumerate(((9.55, 10.12), (1.62, 2.02))):
+        n = int(0.72 * SR); t = np.arange(n) / SR; flut = nrm(tile(_paper('fs:112579', a, b, 0.72, 3200), 2, 0.05)[:n]); m = len(flut); t = t[:m]
+        turn = np.clip(np.sin(2 * np.pi * (11.5 * t - 4.2 * t * t) + k), 0, 1) ** 0.8 * np.exp(-t * 2.2)
+        w = lp(fit(spd(S('fs:877978', 0.10, 0.62), 0.86), 0.6, 0.3), 2600)
+        out.append(fit(mix((w, 0, 0), (nrm(flut * turn), 0.03, -2), (_flap('fs:389634', 0.14, 0.44, 1.1, 1600), 0, -7)), 0.78, 0.25))
+    return out
+@rec('scroll.open')   # 厚羊皮紙猛然拉開：紙「啪」地繃緊＋一路捲開的摩擦＋兩根木軸頓住
+def _():
+    out = []
+    for k, (a, u) in enumerate(((4.54, (1.42, 1.86)), (5.63, (2.18, 2.62)))):
+        snap = tame(fwd(_paper('fs:547980', a, a + 0.36, 0.72, 4200), 300, 7), 4); roll = _paper('fs:202107', *u, 0.80, 3400); roll = roll * np.linspace(0.35, 1, len(roll))
+        out.append(fit(mix((hp(roll, 200), 0, -5), (snap, 0.30, 0), (_paper('fs:112579', 9.66, 9.82, 0.66, 3600), 0.31, -5), (lp(trim(S('kim:impactWood_medium_00%d' % (1 + k))), 2200), 0.37, -6), (thump(125, 66, 0.13, seed=k), 0.33, -13)), 0.95, 0.3))
+    return out
+@rec('scroll.ink')   # 墨字燒亮：火焰從中間舔過紙面，細細地劈啪
+def _():
+    lick = hp(lp(fit(S('fs:739487', 0.0, 1.0), 1.0, 0.5), 2400), 130); f2 = hp(lp(fit(spd(S('fs:260555', 0.03, 1.3), 0.9), 1.3, 0.6), 1500), 80)
+    return fit(mix((fwd(lick, 350, 5), 0, 0), (fwd(f2, 250, 5), 0.05, -3), (tame(lp(hp(S('fs:461075', 5.25, 6.35), 300), 3600), 8), 0.05, -5), (_zapdust(0.9, 221, 600, 3000, 45), 0.1, -9)), 1.25, 0.45)
+@rec('scroll.burn')   # 化成餘燼：紙一片一片燒捲、飛散，風一吹就沒了
+def _():
+    c = tame(lp(hp(spd(S('fs:461075', 4.7, 6.4), 1.05), 220), 3600), 8); c = c * np.interp(np.linspace(0, 1, len(c)), [0, 0.12, 0.45, 1], [0.4, 1, 0.8, 0.08])
+    air = _roar_air(1.4, 900, 260, 231) * np.interp(np.linspace(0, 1, int(1.4 * SR)), [0, 0.2, 1], [0, 1, 0]) ** 1.3
+    return fit(mix(c, (air, 0, -4), (dust(1.2, 400, 2600, 150, 232), 0.08, -5), (hp(lp(fit(S('fs:260555', 0.05, 1.0), 0.95, 0.5), 1200), 90), 0, -6)), 1.5, 0.5)
+@rec('duel.score')   # 分數落進計分板：一小袋硬幣丟在厚木板上
+def _():
+    wood = lambda k: lp(hp(trim(S('kim:impactWood_heavy_00%d' % k)), 90), 1800)
+    return [fit(mix((_gold(S('fs:485776', 0.2, 0.62), 7, 5000), 0, -1), (_gold(fit(S('fs:395824', 0.46, 1.0), 0.54, 0.3), 8, 4500), 0.01, 0), (wood(1), 0, -5), (thump(110, 56, 0.16, seed=1), 0, -13)), 0.70, 0.3),
+            fit(mix((tame(_gold(S('fs:565699', 0.70, 1.0), 9, 4000), 4), 0, 0), (tame(_spill(2.36, 2.95, 0.86), 4), 0.02, 0), (wood(3), 0, -5), (thump(105, 54, 0.16, seed=3), 0, -13)), 0.70, 0.3)]
+def _():
+    return [fit(mix((_gold(S('fs:485776', 0.2, 0.62), 5, 6000), 0, 0), (_gold(fit(S('fs:395824', 0.46, 1.0), 0.54, 0.3), 5, 6000), 0.01, -3), (lp(trim(S('kim:impactWood_heavy_00%d' % w)), 1500), 0, -4), (thump(105, 50, 0.22, seed=w), 0, -7)), 0.70, 0.3) if w == 1 else
+            fit(mix((_gold(S('fs:565699', 0.70, 1.0), 6, 5000), 0, -2), (_spill(2.36, 2.95, 0.9), 0.02, -3), (lp(trim(S('kim:impactWood_heavy_00%d' % w)), 1500), 0, -2), (thump(100, 48, 0.22, seed=w), 0, -5)), 0.70, 0.3) for w in (1, 3)]
+@rec('duel.mult')   # 乘倍蓋章：沉重的鐵印砸在木板上（悶、短，不要鐘聲的餘音）
+def _():
+    a = _env(hp(lp(fit(S('fs:512475', 0.045, 0.85), 0.8, 0.4), 3000), 120), 0, 0.10, 1.2); b = _env(hp(lp(fit(S('fs:475221', 0, 0.4), 0.4, 0.2), 3200), 120), 0, 0.06, 0.9)
+    return [fit(mix((a, 0, 0), (lp(hp(trim(S('kim:impactWood_heavy_002')), 100), 1800), 0, -4), (sat(thump(92, 42, 0.30, seed=1), 2.0), 0, -8), (lp(trim(S('fs:96137', 0.025)), 2400), 0, -7)), 0.78, 0.35),
+            fit(mix((b, 0, 0), (_env(spd(a, 0.84), 0, 0.08, 1.1), 0, -2), (lp(hp(trim(S('kim:impactWood_heavy_004')), 100), 1800), 0, -4), (sat(thump(86, 40, 0.30, seed=2), 2.0), 0, -8)), 0.78, 0.35)]
+def _():
+    a = _env(lp(fit(S('fs:512475', 0.045, 0.75), 0.7, 0.4), 3200), 0, 0.06, 0.75); b = _env(lp(fit(S('fs:475221', 0, 0.4), 0.4, 0.2), 3600), 0, 0.05, 0.7)
+    return [fit(mix((a, 0, 0), (lp(trim(S('kim:impactWood_heavy_002')), 1800), 0, -4), (sat(thump(88, 38, 0.38, seed=1), 2.0), 0, -2), (lp(trim(S('fs:96137', 0.025)), 2600), 0, -8)), 0.72, 0.3),
+            fit(mix((b, 0, 0), (_env(spd(a, 0.88), 0, 0.04, 0.6), 0, -5), (lp(trim(S('kim:impactWood_heavy_004')), 1800), 0, -4), (sat(thump(82, 36, 0.38, seed=2), 2.0), 0, -2)), 0.72, 0.3)]
+@rec('duel.merge')   # 分數與乘倍撞在一起：兩股風往中間衝（0.42 秒）→ 管弦大鼓與雷一起砸下，金幣炸開落下
+def _():
+    n = int(0.44 * SR); rush = _roar_air(0.44, 200, 1700, 241) * np.linspace(0.05, 1, n) ** 1.8; r2 = lp(tail(rev(S('fs:873742')), 0.42), 1800)
+    hit = mix((_bdrum(1.5, 0.9), 0, 0), (lp(fit(S('fs:577408'), 0.9, 0.4), 4500), 0, -2), (sat(thump(66, 30, 0.8), 2.2), 0, -6), (_punch('873746', 10), 0, -2), (lp(fwd(fit(S('fs:840628', 0.62, 1.7), 1.08, 0.7), 350, 4), 3500), 0, -5),
+              (_gold(fade(spd(S('fs:334969', 3.1, 4.4), 0.86), 0.04, 0.8), 8, 4500), 0.09, -1), (_spill(0.75, 1.9), 0.12, -5))
+    return fit(mix((fade(rush, 0.01, 0.01), 0, -3), (r2, 0.02, -4), (hit, 0.44, 0)), 2.1, 0.8)
+@rec('duel.board')   # 木石計分板從下方升起：石頭互相磨、木框吱嘎，1.15 秒頓一下卡進定位
+def _():
+    grind = lp(hp(fit(S('fs:844329', 5.7, 6.95), 1.22, 0.12), 60), 2600); e = np.interp(np.linspace(0, 1, len(grind)), [0, 0.15, 0.8, 1], [0.2, 0.8, 1, 0.7])
+    lock = mix(lp(trim(S('wm:wood_slam_04')), 3500), (lp(trim(S('kim:impactMining_002')), 2600), 0, -3), (thump(78, 36, 0.35), 0, -7), (lp(trim(S('bf:bfh1_rock_falling_05')), 3500), 0.05, -9))
+    return fit(mix((fwd(grind, 280, 7) * e, 0, -3), (lp(fit(spd(S('fs:590157', 0, 0.95), 0.80), 1.1, 0.3), 2200), 0.08, -9), (lp(fit(S('fs:743244', 0.05, 0.57), 0.52), 3000), 0, -7), (lock, 1.15, 0)), 1.75, 0.4)
 
 # ====================================================================
 # 響度（BS.1770 K 加權，最大瞬時 400 ms）、限制器、編碼

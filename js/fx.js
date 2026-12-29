@@ -941,9 +941,6 @@ float spNoise(vec3 x) {
     var c = TIER[b.tier], k = 1 + b.tier * 0.22;
     explode(b.x, b.y, b.z, c, k, b.dx, b.dy, b.dz);
     for (var i = 0; i < 3 + b.tier; i++) emit(b.x + (rnd() - 0.5) * 0.6, b.y + (rnd() - 0.5) * 0.6, b.z + (rnd() - 0.5) * 0.6, 0, 0.3, 0, 0.3 + rnd() * 0.3, 0.5, 0.05, 2.2, 2.2, 2.4, STAR, 0, 0, 0, 0, 0, rnd() * 1.5, 1.5);
-    var L = SG.env.hitLight;
-    L.position.set(b.x - b.dx * 0.4, b.y + 0.2, b.z - b.dz * 0.4); L.color.setRGB(c[0], c[1], c[2]);
-    hitL = 1;
   };
   fx.barrier = function (b) {
     SG.sfx.play('bounce', { x: b.x, y: b.y, z: b.z });
@@ -1005,9 +1002,8 @@ float spNoise(vec3 x) {
     for (i = 0; i < 4; i++) crackle(tip.x, tip.y, tip.z, 0.45 + rnd() * 0.5, 0.06, 0.1);
     tipL = 0.8; tipC = ARC;
   };
-  /* 飛行中（每幀）：記下飛過的路徑（尾跡用）、甩出會往下掉的火星、球身不時往旁邊放電、飛得低的時候電流會舔到地面，
-   * 並且把命中特效那盞點光源帶在身上 —— 地板的反光、路過的怪物都跟著亮起來，這是「它真的在場景裡」最直接的證據 */
-  var FLY = 0.46;
+  /* 飛行中（每幀）：記下飛過的路徑（尾跡用）、甩出會往下掉的火星、球身不時往旁邊放電、飛得低的時候電流會舔到地面。
+   * 不照亮地板與路過的怪物（使用者要求）：只有被打中的怪物自己變色 */
   function trPush(b, x, y, z, t) {
     b.trH = (b.trH + 1) % 10;
     var j = b.trH * 4; b.tr[j] = x; b.tr[j + 1] = y; b.tr[j + 2] = z; b.tr[j + 3] = t;
@@ -1048,14 +1044,8 @@ float spNoise(vec3 x) {
       burst(gx, 0.06, gz, 3, 0.8, 2.8, 0.25, 0.05, ARCW, 6, 0.03, 1.2);
       emit(gx, 0.045, gz, 0, 0, 0, 0.16, 0.5, 0.9, ARC[0] * 0.5, ARC[1] * 0.5, ARC[2] * 0.5, GLOW, 0, 0, 0, 0, true, 0, 0, 0.05, 1.5);
     }
-    if (hitL <= FLY + 0.02 && !(SG.shows && SG.shows.list && SG.shows.list.length)) {   // 表演進行中那盞燈是表演的，不搶
-      var Lt = SG.env.hitLight;
-      Lt.position.set(b.x, b.y, b.z); Lt.color.setRGB(ARC[0], ARC[1], ARC[2]);
-      hitL = FLY * (0.88 + 0.12 * Math.sin(t * 61 + b.age * 37));
-    }
   }
   /* 打到地上的電：從 (x, y, z) 劈到正下方附近的地面，再從落點貼著地面往四周竄出 n 道（有分岔），地上留一片慢慢暗掉的餘光 */
-  var relit = [];
   function groundArcs(x, y, z, n, R) {
     var gx = x + (rnd() - 0.5) * 0.5, gz = z + (rnd() - 0.5) * 0.5, i;
     S1.x = x; S1.y = y; S1.z = z; S2.x = gx; S2.y = 0.04; S2.z = gz;
@@ -1088,10 +1078,6 @@ float spNoise(vec3 x) {
     if (b.y < 4.5) groundArcs(b.x, b.y, b.z, 4, 2.4 * k);
     smoke(b.x, b.y, b.z, 2, 0.5, 0.55 * k, [0.05, 0.05, 0.07], 0.22, 0.8, 1.1);
     fx.electrify(m, 0.42, 1);
-    var Lt = SG.env.hitLight;
-    Lt.position.set(b.x - b.dx * 0.4, b.y + 0.3, b.z - b.dz * 0.4); Lt.color.setRGB(ARC[0], ARC[1], ARC[2]);
-    hitL = Math.max(hitL, 1.6);
-    relit.push({ t: 0.075, k: 1.0 }, { t: 0.16, k: 0.72 });
   };
   /* 連鎖的電弧：從命中點竄向被波及的怪物（終點跟著牠移動），抵達的時間 = ch.t；竄到的那一下特別亮，之後沿著同一條路徑反覆放電 */
   fx.spreadArc = function (ch) {
@@ -1100,7 +1086,7 @@ float spNoise(vec3 x) {
     var grow = Math.max(0.05, ch.t);
     fx.arc({ a: { x: ch.x, y: ch.y, z: ch.z }, b: to, color: ARC, width: 0.15, life: Math.max(S.arc, grow + 0.22), grow: grow, flash: 1.8, rough: 0.13, branch: 3, restrike: 0.05, bright: 1.5, fade: 0.35 });
   };
-  /* 電弧抵達：被波及的怪物身上炸開一團電光、全身觸電，電流順著牠打到地上；燈跳到牠身上再閃一下 */
+  /* 電弧抵達：被波及的怪物身上炸開一團電光、全身觸電，電流順著牠打到地上 */
   fx.spreadZap = function (m) {
     var h = m.hw[0] || [m.x, m.y + 1, m.z], i;
     explode(h[0], h[1], h[2], ARC, 0.8, 0, 0, 0);
@@ -1108,11 +1094,6 @@ float spNoise(vec3 x) {
     for (i = 0; i < 3; i++) crackle(h[0], h[1], h[2], 0.6 + rnd() * 0.7, 0.07, 0.11);
     if (h[1] < 3.5) groundArcs(h[0], h[1], h[2], 2, 1.5);
     fx.electrify(m, 0.3, 0.85);
-    if (!(SG.shows && SG.shows.list && SG.shows.list.length)) {
-      var Lt = SG.env.hitLight;
-      Lt.position.set(h[0], h[1] + 0.3, h[2] + 0.4); Lt.color.setRGB(ARC[0], ARC[1], ARC[2]);
-      hitL = Math.max(hitL, 1.05);
-    }
   };
 
   /* 尾跡：把最近飛過的幾個位置接成帶子（追蹤轉彎時是弧線，往遠處飛時照透視收窄）—— 外層寬而淡的紫色，裡面一道短而亮的白 */
@@ -1129,8 +1110,8 @@ float spNoise(vec3 x) {
     strip(TS, Math.min(n, 3), 0, 0, 0, r * 0.32, r * 0.05, ARCW, 0.4, 0, 1, Math.min(n, 3) - 1, 0, 0, 0);
   }
 
-  /* 讓跟著特效走的那盞點光源亮一下（位置與顏色由呼叫端先設好 SG.env.hitLight） */
-  fx.hitFlash = function (k) { hitL = Math.max(hitL, k); };
+  /* 讓表演燈亮一下（位置與顏色由呼叫端先設好 SG.env.hitLight）。只有開獎表演中有效，平常的特效不照亮任何東西 */
+  fx.hitFlash = function (k) { if (SG.shows && SG.shows.list && SG.shows.list.length) hitL = Math.max(hitL, k); };
   function uiCol(def, k) {
     if (!def._lin) def._lin = SG.lin(parseInt(def.ui.slice(1), 16));
     return [def._lin[0] * k, def._lin[1] * k, def._lin[2] * k];
@@ -1151,7 +1132,7 @@ float spNoise(vec3 x) {
     smoke(h[0], h[1], h[2], 3 + t * 2, 1.2 + t * 0.5, 0.9 * k, [0.05, 0.05, 0.06], 0.4, 0.9, 1.6);
     var L = SG.env.hitLight;
     L.position.set(h[0], h[1] + 0.5, h[2] + 1); L.color.setRGB(c[0], c[1], c[2]);
-    hitL = Math.max(hitL, 1.6 + t * 0.6);
+    fx.hitFlash(1.6 + t * 0.6);
   };
   /* 死亡溶解時飄起的餘燼與灰 */
   fx.embers = function (m, dt) {
@@ -1219,12 +1200,14 @@ float spNoise(vec3 x) {
    * 初始化 / 更新 / 寫入繪製緩衝
    * ==================================================================== */
   fx.init = function (scene) {
+    var n0 = scene.children.length;
     initParticles(scene);
     initBeams(scene);
     initOrbs(scene);
     initRibbons(scene);
     initCoins(scene);
     if (SG.blood) SG.blood.init(scene);                    // 受光的 3D 血（blood.js）
+    for (; n0 < scene.children.length; n0++) scene.children[n0].userData.fx = true;      // 換到別的場景演出時，特效留著（hippo_show.js）
     fx.ready = true;
   };
 
@@ -1256,8 +1239,6 @@ float spNoise(vec3 x) {
       }
       if (rnd() < dt * (10 + b.tier * 8)) emit(b.x, b.y, b.z, (rnd() - 0.5), (rnd() - 0.5), (rnd() - 0.5), 0.3 + rnd() * 0.25, 0.42, 0.05, 2 + c[0], 2 + c[1], 2 + c[2], STAR, 0, 0, 0, 0, 0, rnd() * 1.5, 2);
     }
-    // 兩盞跟著特效走的點光源
-    for (i = relit.length - 1; i >= 0; i--) if ((relit[i].t -= dt) <= 0) { hitL = Math.max(hitL, relit[i].k); relit.splice(i, 1); }   // 閃電的光會連閃幾下
     hitL = Math.max(0, hitL - dt * 5.5); tipL = Math.max(0, tipL - dt * 6);
     var Wc = SG.wizard;
     if (G && G.charging && Wc && Wc.ready && dt > 0) {
@@ -1265,12 +1246,8 @@ float spNoise(vec3 x) {
       chargeFx(Wc.tip, G.charge, dt, ok ? (t1.x - t0.x) / td : 0, ok ? (t1.y - t0.y) / td : 0, ok ? (t1.z - t0.z) / td : 0);
     }
     var env = SG.env;
-    env.hitLight.intensity = hitL * hitL * 60;
-    if (SG.wizard && SG.wizard.ready && !env.spellHold) {     // spellHold：表演借走這盞燈（古龍「龍焰拉霸」的跟拍燈）
-      env.spellLight.position.copy(SG.wizard.tip); env.spellLight.position.y += 0.15;
-      env.spellLight.color.setRGB(tipC[0], tipC[1], tipC[2]);
-      env.spellLight.intensity = 1.2 + tipL * 22;
-    }
+    env.hitLight.intensity = hitL * hitL * 60;                // 兩盞表演燈：沒有表演時都是 0
+    if (!env.spellHold) env.spellLight.intensity = 0;         // spellHold：表演正在用（古龍「龍焰拉霸」的跟拍燈等）
     // 會噴火的怪物（古龍平常的特殊動作）：外形檔要寫 breath: true，並有 mouth、head 兩個定位點，動作進度在 actHit 之後的一段時間內噴
     //   （只看定位點的話，狼人、守財奴這些表演要用到 mouth 的也會跟著噴火）
     if (G) for (i = 0; i < G.monsters.length; i++) {
@@ -1281,8 +1258,6 @@ float spNoise(vec3 x) {
       SG.kit.anchor(d.C, d.inst, 'mouth', VA); SG.kit.anchor(d.C, d.inst, 'head', VB);
       VB.subVectors(VA, VB).normalize();               // 頭 → 嘴：火焰照嘴的朝向噴，不硬壓往下（壓了就會跟嘴歪掉）
       fx.fire(VA, VB.x, VB.y, VB.z, dt * G.fieldK, 0.75, VB.y < -0.05 ? Math.min(10, (VA.y - 0.2) / -VB.y) : 10);
-      env.hitLight.position.set(VA.x + VB.x * 4, 1.5, VA.z + VB.z * 4); env.hitLight.color.setRGB(1.0, 0.45, 0.12);
-      hitL = Math.max(hitL, 1.1);
     }
     // 會掉粒子的怪物（妖精的磷光、古樹人胸口飄出的鬼火…）：外形檔可以宣告 trail = { anchor, color:[r,g,b], rate, size,
     //   star（星芒的比例，預設 0.3）, rise（> 0 = 往上飄的速度；預設是往下灑落）, spread（散佈範圍，會乘上體型；預設 0.15 公尺） }

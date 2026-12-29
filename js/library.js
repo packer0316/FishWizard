@@ -1,4 +1,4 @@
-/* 皇家魔法圖書館。室內結構、書本及窗外景片皆在 RoyalLibrary_v1.glb，三張薄頁共用 pack_library.js 的手稿圖集。
+/* 皇家魔法圖書館。室內結構、書本及窗外景片皆在 RoyalLibrary_v2.glb，三張薄頁共用 pack_library.js 的手稿圖集。
  * 只用原有的五盞燈。
  * 地板是緞面拋光的淺色大理石。光影與光澤在載入時烘成一張小貼圖（library.bake，由 main.js 呼叫一次），之後每幀只查一次圖：
  *   光澤 = 從地板下方的鏡像鏡頭畫一次房間，暈開、上下拉長，再投影回地面。只看得到柔和的光，看不出倒影的形狀（清楚的鏡面倒影使用者不喜歡）。
@@ -9,9 +9,10 @@
 (function(){
   'use strict';
   const T=THREE,S=window.SG,library=S.library={},time={value:0};
-  const lamps=[[-17,8.68,-15.3,41],[17,8.68,-15.3,41],[-9.2,8,-25.2,26],[9.2,8,-25.2,24],[0,7.32,-24.3,9]];
+  // 吊燈與燭火的光：烘進光格，不是真的燈（env.bakeLamps）。
+  const lamps=[[-17,8.68,-15.3,41,25],[17,8.68,-15.3,41,25],[-9.2,8,-25.2,26,16],[9.2,8,-25.2,24,16],[0,7.32,-24.3,9,14,0xff8a3a]];
   const tex={}, floorLight={uBaked:{value:null}};
-  let tome,terrace,pave,vista,skylight,ambience,flutter;
+  let tome,terrace,pave,vista,skylight,ambience,flutter,trims;
   const sunlight=`
     // 後窗是一片面光源：朝著窗、離得近的面才亮，沒有硬邊也沒有窗櫺條紋。
     float windowLight(vec3 p,vec3 n){
@@ -47,7 +48,7 @@
       s.uniforms.uWood={value:tex.wood};
       s.uniforms.uNoise={value:S.assets.tex.noise};
       Object.assign(s.uniforms,o.uniforms);
-      s.vertexShader='varying vec3 posL; varying vec2 texL;\n'+(o.vertexHead||'')+s.vertexShader.replace('#include <begin_vertex>',`
+      s.vertexShader='varying vec3 posL; varying vec2 texL;\n'+(o.vertexHead||'')+s.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+(o.bend||'')).replace('#include <begin_vertex>',`
         #include <begin_vertex>
         posL=(modelMatrix*vec4(position,1.)).xyz;texL=uv;
         ${o.vertex||''}
@@ -140,23 +141,49 @@
     });
   }
 
+  /* 飾條表（tools/library/bands.js，寫在模型的 Joinery 材質裡）→ 一張小貼圖：一列一組、一格一條，rgb = 顏色，a = 到幾公尺為止 ＋ 64 ×（0 木、1 石、2 黃銅） */
+  function trimTable(sets){
+    const data=new Float32Array(8*sets.length*4);
+    sets.forEach((set,j)=>{for(let i=0;i<8;i++){const [r,g,b,kind,to]=set[Math.min(i,set.length-1)];data.set([r,g,b,to+64*kind],(j*8+i)*4);}});
+    const t=new T.DataTexture(data,8,sets.length,T.RGBAFormat,T.FloatType);
+    t.needsUpdate=true;
+    return t;
+  }
   function interior(mat,name){
     mat.map=null;
     mat.envMapIntensity=1;
     surface(mat,'interior',{
+      uniforms:{uTrim:{value:trims}},
       // 線條（離中線 a～b 公尺）蓋住這個像素的比例。遠處線條不到一個像素時是變淡，不是斷掉。
-      head:'float cover(float s,float a,float b,float w){ return clamp((min(s+w*.5,b)-max(s-w*.5,a))/w,0.,1.); }\n',
+      head:'uniform highp sampler2D uTrim;\nfloat cover(float s,float a,float b,float w){ return clamp((min(s+w*.5,b)-max(s-w*.5,a))/w,0.,1.); }\n',
       paint:`
-        float post=step(50.,texL.x);                          // 後牆立柱的正面，線板與嵌線用畫的（tools/library/room.js 的 post）
-        float brass=step(30.,texL.x)*(1.-post),stone=step(10.,texL.x)*(1.-step(30.,texL.x));
+        float trim=step(100.,texL.x);                         // 飾條：一片面上畫好幾條不同的木頭、石材、黃銅（tools/library/bands.js）
+        float post=step(50.,texL.x)*(1.-trim);                // 後牆立柱的正面，線板與嵌線用畫的（tools/library/room.js 的 post）
+        float brass=step(30.,texL.x)*(1.-post)*(1.-trim),stone=step(10.,texL.x)*(1.-step(30.,texL.x));
         vec2 t=mix(texL-vec2(20.*stone+40.*brass,0.),vec2(texL.y,(texL.x-60.)*.1),post);
+        float thick=fwidth(texL.y)+1e-5;
+        vec3 stain=vec3(1.);                                   // 飾條的顏色。一般的面由頂點色決定，之後才乘
+        if(trim>.5){
+          int set=int(texL.x*.01)-1;
+          vec4 sum=vec4(0.);
+          float from=-99.;
+          for(int i=0;i<8;i++){
+            vec4 e=texelFetch(uTrim,ivec2(i,set),0);
+            float kind=floor(e.a/64.),to=e.a-64.*kind,part=cover(texL.y,from,to>59. ? 99. : to,thick);
+            sum+=vec4(e.rgb,1.)*part;stone+=part*step(.5,kind)*step(kind,1.5);brass+=part*step(1.5,kind);
+            if(to>59.)break;
+            from=to;
+          }
+          stain=sum.rgb/max(sum.a,.001);
+          t=vec2(mod(texL.x,100.)-50.,texL.y)*.1;
+        }
         float tarnish=texture2D(uNoise,t*3.1).r;
         vec3 board=veins(uWood,t*vec2(4.6,8.4),vec3(.139,.041,.0086),.45);
         vec3 block=veins(uStone,t*3.1,vec3(.638,.552,.440),.85);
         vec3 metal=pow(diffuseColor.rgb,vec3(.86));
         metal=mix(metal,metal.r*vec3(1.,.67,.32),.8)*(.78+.44*tarnish);
         diffuseColor.rgb*=mix(pow(board,vec3(1.2))*.80,pow(block,vec3(1.35))*vec3(.86,.80,.72),stone);
-        diffuseColor.rgb=mix(diffuseColor.rgb,metal,brass);
+        diffuseColor.rgb=mix(diffuseColor.rgb,metal,brass)*stain;
         float across=fwidth(texL.x)+1e-5;
         if(post>.5){
           float s=abs(texL.x-60.),slim=step(61.,texL.x);
@@ -262,23 +289,56 @@
   function stacks(mat){
     mat.map.anisotropy=4;mat.envMapIntensity=1;
     surface(mat,'shelf',{
+      /* 一格書櫃只有一片面，擺在層板前緣的位置（uv、頂點色的意義見 tools/library/build.js 的 books）。
+       * 沿著視線往裡走 23 公分：先碰到層板前緣、層板頂面、上一層的底面，都沒碰到才是書背。 */
+      head:'const float SHEET[7]=float[7](.008,.176,.345,.508,.675,.835,.994);\n',
       paint:`
+        float ledge=0.,lidTop=0.,below=0.,depthIn=1.,row=fract(texL.y*6.);
         vec3 book=diffuseColor.rgb;
+        if(texL.x>9.){
+          float bay=floor(texL.x*.1)-1.,along=texL.x-10.*(bay+1.)-1.,tall=vColor.r*2.,wide=vColor.g*16.,side=step(.5,vColor.b);
+          vec3 ray=posL-cameraPosition;
+          float inward=max(mix(-ray.z,abs(ray.x),side),.02),climb=ray.y/inward;
+          float slide=mix(ray.x*sign(posL.x),ray.z,side)/inward/wide;
+          float j=floor(texL.y-1e-4),up=(texL.y-j)*tall,w=max(fwidth(texL.y)*tall,1e-4);
+          const float LIP=.08,DEEP=.23;
+          float end=up+climb*DEEP,hit=DEEP;
+          ledge=1.-smoothstep(LIP-w*.5,LIP+w*.5,up);
+          lidTop=(1.-ledge)*(1.-smoothstep(LIP-w*.5,LIP+w*.5,end));
+          below=(1.-ledge)*smoothstep(tall-w*.5,tall+w*.5,end);
+          float high=clamp(end,LIP,tall)/tall,pos=along+slide*DEEP;
+          float k=mod(j+bay*3.+floor(bay*.5),6.),shift=mod(j*3.+bay*7.,11.)*.019,turn=mod(j+bay,2.);
+          int cell=int(k+.5);
+          float v0=SHEET[cell+1],v1=SHEET[cell],dir=turn>.5 ? .79 : -.79;
+          vec2 at=vec2(shift+(turn>.5 ? pos : 1.-pos)*.79,mix(v0,v1,high));
+          float run=along+slide*DEEP,rise=texL.y+climb*DEEP/tall;
+          book=textureGrad(map,at,vec2(dir*dFdx(run),(v1-v0)*dFdx(rise)),vec2(dir*dFdy(run),(v1-v0)*dFdy(rise))).rgb;
+          row=1.-high;
+          float grain=dot(veins(uWood,vec2(along*wide*.46,up*.84+j*.37),vec3(.139,.041,.0086),.45),vec3(.33));
+          vec3 lip=mix(vec3(.122,.048,.030),vec3(.219,.091,.037),lidTop)*pow(grain,1.2)*.80;
+          float plank=max(ledge,max(lidTop,below));
+          book=mix(book,lip*(1.-.72*below),plank);
+          ledge=plank;
+        }
         // 燙金的書名與線條：偏黃、比皮革亮。
         float foil=smoothstep(.10,.30,book.r-book.b*1.35)*smoothstep(.05,.16,book.g);
         float height=dot(book,vec3(.4,.45,.15));
-        diffuseColor.rgb=mix(book*.82,vec3(.60,.37,.14),foil*.55);
+        foil*=1.-ledge;height*=1.-ledge;
+        vec3 shelved=mix(book*mix(.82,1.,ledge),vec3(.60,.37,.14),foil*.55);
+        diffuseColor.rgb=shelved;
       `,
       rough:`
+        if(texL.x>9.)diffuseColor.rgb=shelved;               // 頂點色放的是尺寸，不是顏色
         roughnessFactor=mix(.52,.30,foil);
         metalnessFactor=foil*.7;
       `,
       relief:`
-        normal=normalize(normal-vec3(clamp(vec2(dFdx(height),dFdy(height))*1.7,-.34,.34),0.));
+        normal=normalize(normal-vec3(clamp(vec2(dFdx(height),dFdy(height))*1.7,-.34,.34),0.)*(1.-ledge));
+        normal=normalize(mix(normal,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz),lidTop*.35));
       `,
       finish:`
         // 層板投下的影子：每一格越靠上越暗。
-        float row=fract(texL.y*6.),shade=.42+.58*smoothstep(.04,.50,row);
+        float shade=mix(.42+.58*smoothstep(.04,.50,row),1.,ledge);
         float x=abs(posL.x);
         float ao=shade*(1.-.42*smoothstep(8.2,6.2,posL.y)*smoothstep(0.,1.6,8.2-posL.y))*(1.-.55*smoothstep(11.,18.5,posL.y));
         outgoingLight=direct*shade+ambient*ao;
@@ -334,12 +394,11 @@
     const blur=(from,to,x,y)=>{soften.uniforms.tSrc.value=from.texture;soften.uniforms.uStep.value.set(x,y);S.gfx.pass(soften,to);};
 
     // 借用場景裡的燈：先記下目前場景的設定，換成圖書館的，烘完還原
-    const all=[e.moon,e.hemi,e.fill].concat(e.torchLights.map(o=>o.L),e.spellLight,e.hitLight);
+    const all=[e.moon,e.hemi];
     const keep=all.map(l=>[l.position.clone(),l.color.clone(),l.intensity,l.groundColor&&l.groundColor.clone()]);
     const sky=[scene.environment,scene.background.clone(),scene.fog.color.clone(),scene.fog.density];
     const seen=scene.children.map(o=>[o,o.visible]), auto=R.shadowMap.autoUpdate;
     library.light(e,scene);
-    e.spellLight.intensity=e.hitLight.intensity=0;
     scene.children.forEach(o=>{o.visible=!!o.isLight||o===root;});
     pave.visible=terrace.visible=vista.visible=false;skylight.visible=true;lampBake.value=2.6;
     R.shadowMap.autoUpdate=false;
@@ -395,44 +454,126 @@
     seen.forEach(([o,v])=>{o.visible=v;});
     all.forEach((l,i)=>{const k=keep[i];l.position.copy(k[0]);l.color.copy(k[1]);l.intensity=k[2];if(k[3])l.groundColor.copy(k[3]);});
     scene.environment=sky[0];scene.background.copy(sky[1]);scene.fog.color.copy(sky[2]);scene.fog.density=sky[3];
+    S.worlds.refresh();                                     // 光格也換回目前場景的
   };
-  // 四本浮書共用一次繪製。繞各自書心旋轉，避免書芯和皮封錯開。
+  /* 四本浮書共用一次繪製。繞各自書心旋轉，避免書芯和皮封錯開。
+   * 書皮：皮革紋路借怪物用的實拍皮革（det_leather），燙金花紋、壓痕、黃銅包角是 tex_covers（tools/library/covers.js 畫的，每本一款）。
+   * 皮面上過蠟、燙金是真的金屬反射；書皮中間微鼓、四邊收圓，書一搖光就從皮面上滑過去。 */
   function folios(o){
     const g=o.geometry,p=g.attributes.position;
-    const center=new Float32Array(3*p.count);
+    const center=new Float32Array(4*p.count);
     const anchors=[[10.65,10.60,-30],[8.37,8.72,-29.35],[8.46,8.62,-29.64],[10.86,10.68,-31]];
     for(let i=0;i<p.count;i++){
       const x=p.getX(i), index=x<0?(x<-9.56?0:1):(x<9.66?2:3);
       const [cx,cy,cz]=anchors[index];
-      center.set([Math.sign(x)*cx,cy,cz],i*3);
+      center.set([Math.sign(x)*cx,cy,cz,index],i*4);
     }
-    g.setAttribute('anchor',new T.BufferAttribute(center,3));
-    const m=o.material;
-    m.customProgramCacheKey=()=>'library-flying-books';
-    m.onBeforeCompile=s=>{
-      s.uniforms.uTime=time;
-      s.vertexShader='attribute vec3 anchor;varying vec3 vBook;uniform float uTime;\n'+s.vertexShader.replace('#include <beginnormal_vertex>',`
-        #include <beginnormal_vertex>
-        vBook=(position-anchor)/(abs(anchor.x)<10.0 ? .87 : 1.0);
+    g.setAttribute('anchor',new T.BufferAttribute(center,4));
+    const m=o.material, covers=S.assets.tex.tex_covers;
+    covers.wrapS=covers.wrapT=T.ClampToEdgeWrapping;
+    m.envMapIntensity=1;
+    surface(m,'folio',{
+      uniforms:{uTime:time,uCovers:{value:covers},uLeather:{value:S.assets.tex.det_leather}},
+      vertexHead:'attribute vec4 anchor;varying vec3 vBook,vSide,vX,vY,vZ;varying float vKind;uniform float uTime;\n',
+      bend:`
+        vBook=(position-anchor.xyz)/(abs(anchor.x)<10.0 ? vec3(.87,1.,.87) : vec3(1.));
+        vSide=normal;vKind=anchor.w;
         float phase=uTime*.74+anchor.x;
         float a=.65+.21*sin(phase*.82),b=.44*sin(phase*.57)*sign(anchor.x);
         mat3 turn=mat3(cos(b),sin(b),0.,-sin(b),cos(b),0.,0.,0.,1.)*
                   mat3(1.,0.,0.,0.,cos(a),sin(a),0.,-sin(a),cos(a));
         objectNormal=turn*objectNormal;
-      `).replace('#include <begin_vertex>',`
-        vec3 transformed=anchor+turn*(position-anchor)+vec3(.12*sin(phase),.29*cos(phase),.22*cos(phase*.48));
-      `);
-      s.fragmentShader='varying vec3 vBook;\n'+s.fragmentShader.replace('#include <map_fragment>',`
-        #include <map_fragment>
-        vec2 cover=abs(vBook.xz);
-        vec2 inset=abs(cover-vec2(.63,.786));
-        float edge=min(max(inset.x,cover.y-.78),max(inset.y,cover.x-.63));
-        float crest=abs(cover.x+.66*cover.y-.236);
-        float tooling=1.-smoothstep(.008,.026+fwidth(crest),min(edge,crest));
-        float foil=max(tooling,smoothstep(.97,1.095,cover.x*.76+cover.y*.73));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.436,.132),foil*step(.19,abs(vBook.y)));
-      `);
-    };
+        vX=normalMatrix*turn[0];vY=normalMatrix*turn[1];vZ=normalMatrix*turn[2];
+      `,
+      vertex:`
+        transformed=anchor.xyz+turn*(position-anchor.xyz)+vec3(.12*sin(phase),.29*cos(phase),.22*cos(phase*.48));
+        posL=(modelMatrix*vec4(transformed,1.)).xyz;
+      `,
+      head:`
+        varying vec3 vBook,vSide,vX,vY,vZ;varying float vKind;
+        uniform sampler2D uCovers,uLeather;
+        // 花紋左右對稱，以書溝到書口的中線（x=.07）鏡射。
+        vec3 press(vec2 p,vec2 gx,vec2 gy){
+          float s=p.x<.07 ? -1. : 1.;
+          vec2 q=vec2(clamp(abs(p.x-.07)/.69,.004,.996),(p.y+.92)/1.84);
+          vec2 k=vec2(.25/.69,-1./1.84);
+          return textureGrad(uCovers,vec2((q.x+floor(vKind+.5))*.25,1.-q.y),gx*k*.7,gy*k*.7).rgb;
+        }
+      `,
+      paint:`
+        vec3 side=abs(vSide);
+        float top=step(.5,side.y),back=step(.5,-vSide.x);
+        vec2 leaf=side.y>.5 ? vBook.xz : side.x>.5 ? vBook.zy : vBook.xy;
+        vec2 gx=dFdx(leaf),gy=dFdy(leaf);
+      `,
+      rough:`
+        // 一本書只有六片面。書口三面中間是紙、上下是書皮的厚度；書背有兩道黃銅箍。
+        vec2 fine=fwidth(vBook.yz);
+        float page=(1.-top)*(1.-back)*(1.-smoothstep(.147-fine.x*.5,.147+fine.x*.5,abs(vBook.y)));
+        float band=(1.-page)*step(vBook.x,-.62)*(1.-smoothstep(.040-fine.y*.5,.040+fine.y*.5,abs(abs(vBook.z)-.64))),hide=(1.-page)*(1.-band);
+        float board=top*hide*step(-.62,vBook.x);
+        vec3 stamp=mix(vec3(.5,0.,0.),press(vBook.xz,gx,gy),board);
+        float foil=stamp.g,metal=max(foil,band);
+        vec2 q=leaf*.82+vKind*vec2(.37,.61);
+        vec3 grain=texture2D(uLeather,q).rgb;
+        float cloud=texture2D(uNoise,leaf*.33+vKind*.27).r,scuff=texture2D(uNoise,leaf*1.3+vKind*.41).g;
+        // 皮面：染色深淺不勻，內框染得比較深，邊角磨到露出底下的淺色。
+        vec2 rim=vec2(.76,.92)-abs(vBook.xz);
+        float edge=mix(.12,min(rim.x,rim.y),top);
+        float hinge=top*exp(-pow((vBook.x+.60)/.030,2.));
+        float rub=smoothstep(.075,.0,edge)*smoothstep(.40,.62,scuff);
+        vec3 hideColor=vColor*mix(.46,1.30,smoothstep(.28,.72,cloud))*mix(1.,grain.g*2.,.75);
+        hideColor*=(1.-.42*stamp.b)*(1.-.55*hinge);
+        hideColor=mix(hideColor,vColor*1.5+vec3(.075,.045,.022),rub*.62);
+        // 金：凹處留著舊化的暗色，磨到的地方少一點。
+        vec3 gold=mix(vec3(.60,.33,.085),vec3(1.,.665,.235),smoothstep(.30,.66,scuff));
+        // 紙口：一層一層的紙，靠近書皮的地方暗。
+        float sheet=texture2D(uNoise,vec2(leaf.x*.23,vBook.y*3.1)).b;
+        vec3 paper=vec3(.730,.510,.270)*(.70+.42*sheet)*mix(.52,1.,smoothstep(.155,.085,abs(vBook.y)));
+        diffuseColor.rgb=mix(mix(hideColor,paper,page),gold,metal);
+        roughnessFactor=mix(mix(clamp(.15+.28*grain.b+.14*(cloud-.5)+.18*rub,.19,.7),.85,page),.20+.20*(1.-scuff),metal);
+        metalnessFactor=metal;
+      `,
+      // 書背、書皮側邊斜對著窗，菲涅耳反射會衝到全白；上限壓低，金屬不受影響。
+      reflection:`
+        material.specularF90=mix(mix(.10,.45,top),1.,metal);
+        #include <lights_fragment_maps>
+      `,
+      relief:`
+        // 皮紋與壓痕的高低。用書本自己的座標軸，轉到哪個角度都不會跑掉。
+        vec3 ax=side.x>.5 ? vZ : vX,ay=side.y>.5 ? vZ : vY;
+        const float e=.0045;
+        vec2 slope=vec2(press(vBook.xz+vec2(e,0.),gx,gy).r-press(vBook.xz-vec2(e,0.),gx,gy).r,
+                        press(vBook.xz+vec2(0.,e),gx,gy).r-press(vBook.xz-vec2(0.,e),gx,gy).r)*board*2.4;
+        vec2 pore=vec2(texture2D(uLeather,q+vec2(.004,0.)).r-grain.r,texture2D(uLeather,q+vec2(0.,.004)).r-grain.r);
+        slope+=pore*hide*(1.-foil)*1.25;
+        slope+=(vec2(texture2D(uNoise,leaf*.9+.05+vKind*.3).r,texture2D(uNoise,leaf*.9+.05+vKind*.3).g)-.5)*.34*hide;
+        vec3 round=vec3(0.);
+        // 書皮中間微鼓，四邊收圓；書背是圓的。
+        round+=top*(1.-page)*(vX*(vBook.x*.30+sign(vBook.x)*.75*smoothstep(.050,.0,rim.x))+vZ*(vBook.z*.24+sign(vBook.z)*.75*smoothstep(.050,.0,rim.y)));
+        round+=top*hide*vX*(vBook.x+.60)*18.*hinge*.5;
+        round+=back*vY*vBook.y*3.6;
+        normal=normalize(normal-ax*slope.x-ay*slope.y+round);
+      `,
+      finish:`
+        vec3 toEye=normalize(cameraPosition-posL),bounce=reflect(-toEye,N);
+        float edgeOn=pow(1.-clamp(dot(N,toEye),0.,1.),4.);
+        // 高處的天光與後窗：環境貼圖只有大色塊，皮面的光澤另外補一道柔的、一道窄的。
+        vec3 sky=normalize(vec3(-sign(posL.x)*.30,.80,-.42)),pane=normalize(vec3(0.,10.,-33.6)-posL);
+        float sheen=1.-roughnessFactor;
+        vec3 gleam=vec3(1.,.80,.52)*(pow(max(dot(bounce,sky),0.),mix(5.,16.,sheen))*mix(.022,1.1,metal)*(.4+sheen)
+          +pow(max(dot(bounce,pane),0.),7.)*mix(.035,1.1,metal));
+        vec3 tint=mix(vec3(1.),diffuseColor.rgb,metal);
+        // 正對反光的角度也只是蓋上一層光：皮面的反光帶一點染料的顏色，亮度有上限，不會整本變白。
+        vec3 dye=mix(vec3(1.,.84,.62),hideColor/max(max(hideColor.r,hideColor.g),max(hideColor.b,.02)),.55);
+        vec3 shine=reflectedLight.directSpecular*mix(dye*mix(.30,.62,top),vec3(.8),metal)+gleam*tint*(1.-page);
+        float peak=max(max(shine.r,shine.g),shine.b),roof=mix(mix(mix(.15,.46,top),1.05,metal),.03,page);
+        shine*=roof/(roof+peak);
+        outgoingLight=reflectedLight.directDiffuse+shine+ambient*mix(1.1,1.9,metal);
+        outgoingLight+=tint*vec3(1.,.8,.55)*edgeOn*.07*(1.-page);
+        outgoingLight+=diffuseColor.rgb*vec3(1.,.72,.40)*.16*metal;
+      `
+    });
     m.emissive.setRGB(.008,.004,.002);
   }
   // 薄頁投在原書上的柔影。只遮蔽朝上的紙面，保留書口、皮革與金屬的光澤。
@@ -460,24 +601,20 @@
   }
   // 兩側薄頁隨風捲起，第三張順著裝訂線翻過去。逐段積分切線，彎曲時維持紙張弧長。
   function loosePages(){
-    const tilt=.66, cols=16, rows=8, stride=cols+1, count=3*stride*(rows+1);
+    const tilt=.66, cols=8, rows=4, stride=cols+1, count=3*stride*(rows+1);
     const geo=new T.BufferGeometry(),uv=[],indices=[],layers=[];
     const position=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
-    // Grimoire 局部座標繞 X 轉回 -.66 後的紙疊輪廓。沿天頭到下沿取九排，
+    // Grimoire 局部座標繞 X 轉回 -.66 後的紙疊輪廓。沿天頭到下沿取五排，
     // 書溝附近加密。前後緣沿原紙疊延伸，弧長從各排實際截面求得。
-    const span=[0,.09,.21,.36,.55,.76,.99,1.23,1.47,1.71,1.95,2.19,2.43,2.67,2.90,3.10,3.39];
-    const front=[2.12,2.12,2.12,2.12,2.12,2.12,2.14,2.11,2.105,2.11,2.12,2.13,2.13,2.13,2.13,2.13,2.12];
-    const rear=[-2.30,-2.3,-2.3,-2.3,-2.31,-2.32,-2.34,-2.35,-2.36,-2.37,-2.4,-2.42,-2.43,-2.45,-2.46,-2.46,-2.43];
+    const span=[0,.09,.21,.55,.99,1.47,1.95,2.67,3.39];
+    const front=[2.12,2.12,2.12,2.12,2.14,2.105,2.12,2.13,2.12];
+    const rear=[-2.30,-2.3,-2.3,-2.31,-2.34,-2.36,-2.4,-2.45,-2.43];
     const profiles=[
-      [-29,-13, 1,15,27,36,40,42,43,43,42,43,47,54,65,81,92],
-      [-26, -9, 3,17,30,38,43,45,44,43,42,42,47,52,61,74,84],
-      [-24, -7, 5,19,31,38,43,44,44,42,41,41,44,50,58,65,75],
-      [-22, -5, 8,21,32,39,42,44,44,42,40,40,42,48,55,63,73],
-      [-18, -3,10,22,33,40,43,45,44,42,40,40,42,48,55,62,71],
-      [-17, -2,12,24,35,41,44,46,44,42,40,40,43,48,55,63,74],
-      [-17,  0,13,26,37,44,47,49,47,44,42,42,43,49,56,68,78],
-      [-14,  5,18,32,43,51,56,56,54,52,50,50,51,54,61,75,83],
-      [-13,  7,20,35,47,59,66,62,61,59,61,62,64,67,74,86,88]
+      [-29,-13,1,27,40,43,42,54,92],
+      [-24,-7,5,31,43,44,41,50,75],
+      [-18,-3,10,33,43,44,40,48,71],
+      [-17,0,13,37,47,47,42,49,78],
+      [-13,7,20,47,66,61,61,67,88]
     ].map((h,i)=>{
       const angle=[],len=[],depth=[];
       for(let j=0;j<=cols;j++){
@@ -586,16 +723,17 @@
   }
   function gleams(root){
     const points=[],uv=[],info=[],idx=[];
+    // 浮塵一粒一個三角形，剛好包住圓；三片大光暈用方片，少蓋一點畫面。
     function dot(x,y,z,r,p,seed){
-      const k=points.length/3;
-      for(const c of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+      const k=points.length/3,mote=seed>0;
+      for(const c of mote?[[-1.74,-1],[1.74,-1],[0,2]]:[[-1,-1],[1,-1],[1,1],[-1,1]]){
         points.push(x,y,z);uv.push(...c);info.push(r,p,seed);
       }
-      idx.push(k,k+1,k+2,k,k+2,k+3);
+      idx.push(k,k+1,k+2);if(!mote)idx.push(k,k+2,k+3);
     }
     for(const x of [-17,17]) dot(x,8.90,-15.3,3.15,.58,-1);  // -1：吊燈
     dot(0,6.64,-25.15,6.5,.295,0);
-    dot(-2.7,9.38,-30.5,13.4,.31,0);
+    dot(-2.7,9.38,-31.2,13.4,.31,-2);                      // -2：窗光，貼著後牆不轉向。朝著鏡頭轉的話會切進浮書，書皮上多一條明暗線
     for(let i=1;i<=76;i++){
       const f=(k)=>.5+.5*Math.sin(k*i+1.4);
       dot((f(24.2)-.5)*16,3.5+f(5.71)*8.3,-20-6.6*f(3.6),.03+.044*f(17),.96,i);
@@ -610,15 +748,16 @@
         uniform float uTime; attribute vec3 info;
         varying vec2 xy;varying float strength,hood;
         void main(){
-          vec3 w=position;xy=uv;strength=info.y;hood=step(info.z,-.5);
+          vec3 w=position;xy=uv;strength=info.y;
+          float wall=step(info.z,-1.5);hood=step(info.z,-.5)*(1.-wall);
           float t=uTime*.49+info.z;
           if(info.z>0.){
             w+=vec3(.73*sin(t),.62*cos(t*.62),.21*cos(t));
             strength*=.57+.41*sin(t*2.);
           }
-          vec4 eye=modelViewMatrix*vec4(w,1.);
+          vec4 eye=modelViewMatrix*vec4(w+vec3(info.x*uv*wall,0.),1.);
           eye.xyz*=1.+1.7*hood/eye.z;                        // 吊燈的光暈沿著視線移到燈的前面，不然面片會切過燈身，留下一條硬邊
-          eye.xy+=info.x*uv;
+          eye.xy+=info.x*uv*(1.-wall);
           gl_Position=projectionMatrix*eye;
         }`,fragmentShader:`
         varying vec2 xy;varying float strength,hood;
@@ -634,6 +773,7 @@
     const joinery=root.getObjectByName('Joinery').material;
     tex.marble=root.getObjectByName('Pavement').material.map;
     tex.wood=joinery.map;
+    trims=trimTable(joinery.userData.bands);
     for(const k in tex){tex[k].wrapS=tex[k].wrapT=T.RepeatWrapping;tex[k].anisotropy=4;}
     // 倒影專用的天光，只在畫倒影時現身。下緣高過牆腳，從地板下方看過去不會漏光。
     skylight=new T.Mesh(new T.PlaneGeometry(44,20),new T.MeshBasicMaterial({color:new T.Color(1.28,1.06,.76),side:T.DoubleSide,fog:false}));
@@ -652,7 +792,7 @@
           break;
         case 'Lectern':m.envMapIntensity=.57;m.emissiveMap=m.map;m.emissive.setRGB(.17,.116,.065);break;
         case 'Balcony':terrace=o;interior(m,o.name);break;
-        case 'Brass':case 'Joinery':interior(m,o.name);break;
+        case 'Joinery':interior(m,o.name);break;
         case 'Pavement':pave=o;pavement(m);o.receiveShadow=false;if(S.perf.on)o.renderOrder=10;break;
         case 'Stacks':stacks(m);break;
         case 'Folios':folios(o);break;
@@ -673,11 +813,7 @@
     e.moon.color.setHex(0xffe1bb);e.moon.intensity=1.26;
     e.hemi.color.setHex(0xffecd8);e.hemi.groundColor.setHex(0xae8d79);
     e.hemi.intensity=.71;
-    e.fill.color.setHex(0xffe2c6);e.fill.intensity=.57;
-    lamps.forEach(([x,y,z,power],i)=>{
-      e.torchLights[i].L.position.set(x,y,z);
-      e.torchLights[i].L.intensity=power;
-    });
+    e.bakeLamps(lamps,[0xffe2c6,.57],{amb:[1,.94,.88,.36]});
     scene.environment=ambience;scene.background.setHex(0x2b1813);
     scene.fog.color.setHex(0x8e725c);scene.fog.density=.0044;
   };
@@ -687,7 +823,7 @@
     tome.rotation.set(-.295+.029*Math.sin(t*1.04),.056*Math.sin(.78*t),.028*Math.sin(.93*t));
     flutter(t);
     tome.updateMatrix();tome.updateMatrixWorld(true);
-    terrace.visible=!(S.cam.shot.w>.02 && S.cam.position.z<S.CFG.wizard.z+2.6);
+    terrace.visible=!(S.cam.shot.w>.02 && S.cam.position.z<S.CFG.wizard.z+2.6)||!!(S.shows&&S.shows.wiz);
     for(const x of [-1.56,1.56]){
       S.env.flame(x,3.74,8.96,.42,.78,x,.76);
       S.env.flame(x+.04,3.76,8.95,.30,.53,x*.67,.7);
