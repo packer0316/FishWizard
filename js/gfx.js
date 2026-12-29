@@ -150,7 +150,7 @@ void main() {
    * 這裡拆成兩步：先整張調色一次、存成一般的 8 位元圖（TONE），再拿存好的圖抗鋸齒、銳利化（EDGE），每個像素只調色一次。
    * 去孤立亮點（跟 CLEAN_FS 同一套判斷）也併進第一步，不必另外存一張
    * 泛光從 1/4 解析度開始，每一層都先平均再取亮部，孤立的一點平均之後就低於門檻，不必先清 */
-  var TONE_FS = COMP_FS.slice(0, COMP_FS.indexOf('vec3 bl; float vig;')).replace('uniform float uFxaa;', 'uniform float uClean;') + `
+  var TONE_FS = COMP_FS.slice(0, COMP_FS.indexOf('vec3 bl; float vig;')).replace('uniform float uFxaa;', 'uniform float uClean, uLast;') + `
 float peak(ivec2 p){ vec3 c = texelFetch(tScene, p, 0).rgb; return max(c.r, max(c.g, c.b)); }
 void main(){
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -172,7 +172,7 @@ void main(){
   float l = sqrt(dot(c, vec3(0.299, 0.587, 0.114)));
   c = toSRGB(pow(c, vec3(1.0 / uGamma)));
   c += (texture2D(tNoise, vUv * uRes / 256.0 + vec2(fract(uTime * 13.7), fract(uTime * 7.3))).b - 0.5) * 0.006 * uDither;
-  gl_FragColor = vec4(c, l);       // 亮度放在透明度，下一步直接拿來找邊緣
+  gl_FragColor = vec4(c, uLast > 0.5 ? 1.0 : l);                   // 亮度放在透明度，下一步直接拿來找邊緣；直接上螢幕時一定要是 1，不然顏色會跑掉
 }`;
   var EDGE_FS = `
 uniform sampler2D tSrc;
@@ -276,7 +276,7 @@ void main(){
     gfx.slim = gfx.mobile && SG.qs.get('post') !== 'old';
     if (gfx.slim) {
       var U = gfx.mComp.uniforms;
-      gfx.mTone = new THREE.ShaderMaterial({ vertexShader: FS_VS, fragmentShader: TONE_FS, depthTest: false, depthWrite: false, uniforms: Object.assign({ uClean: { value: 1 } }, U) });
+      gfx.mTone = new THREE.ShaderMaterial({ vertexShader: FS_VS, fragmentShader: TONE_FS, depthTest: false, depthWrite: false, uniforms: Object.assign({ uClean: { value: 1 }, uLast: { value: 0 } }, U) });
       gfx.mEdge = new THREE.ShaderMaterial({ vertexShader: FS_VS, fragmentShader: EDGE_FS, depthTest: false, depthWrite: false,
         uniforms: { tSrc: { value: null }, uRes: U.uRes, uSharp: U.uSharp, uFxaa: U.uFxaa } });
       gfx.mDown4 = new THREE.ShaderMaterial({ vertexShader: FS_VS, fragmentShader: DOWN4_FS, depthTest: false, depthWrite: false, uniforms: gfx.mDown.uniforms });
@@ -363,6 +363,7 @@ void main(){
     if (gfx.slim) {
       gfx.mTone.uniforms.uClean.value = clean ? 1 : 0;
       var edge = c.uFxaa.value > 0 || c.uSharp.value > 0;    // 抗鋸齒、銳利化都關掉：第二步整個省掉
+      gfx.mTone.uniforms.uLast.value = edge ? 0 : 1;
       pass(gfx.mTone, edge ? gfx.clean : null);
       if (edge) { gfx.mEdge.uniforms.tSrc.value = gfx.clean.texture; pass(gfx.mEdge, null); }
     } else pass(gfx.mComp, null);
