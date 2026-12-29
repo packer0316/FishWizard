@@ -121,7 +121,7 @@
     B.lookAt(TG); B.updateMatrixWorld();
     cam.position.copy(B.position);
     if (w > 0) { w = w * w * (3 - 2 * w); cam.position.lerp(cam.shot.pos, w); TG.lerp(cam.shot.target, w); }
-    var k = 1 - 0.7 * w;                   // 飄移與震動：拍特寫時縮小（同樣的位移，鏡頭越近畫面晃得越兇）
+    var k = 1 - 0.7 * w;                   // 震動：拍特寫時縮小（同樣的位移，鏡頭越近畫面晃得越兇）
     cam.position.x += cam.sway.x * k; cam.position.y += cam.sway.y * k;
     var f = FOV0 + (cam.shot.fov - FOV0) * w;
     if (Math.abs(f - cam.fov) > 1e-4) { cam.fov = f; cam.updateProjectionMatrix(); }

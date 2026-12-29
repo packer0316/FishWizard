@@ -4,7 +4,7 @@
  *   ?cam=close / low   拉近／壓低鏡頭                   ?only=<key>      只出這種怪
  *   ?t=秒數            啟動後先快轉模擬                 ?scale=倍率      固定渲染倍率（關閉動態解析度）
  *   ?demo=<key>        開場後 1.5 秒觸發該種類的特殊表演 ?msaa=0          關閉多重取樣
- *   ?sway=0            關閉鏡頭的緩慢飄移               ?nofx=1          關閉後製（除錯）
+ *   ?nofx=1            關閉後製（除錯）
  *   ?level=0..4        固定畫質階梯（不自動調整）        ?lod=1           生物用原始雕塑精度
  *   ?dev=1 / 0         顯示／隱藏右上角的「開發」鈕（預設看 CFG.devTools）
  *   ?warp=hole / rift  換場用哪一種轉場：黑洞／裂縫（預設看 CFG.warp）
@@ -286,7 +286,7 @@
   }
 
   /* ---------- 主迴圈 ---------- */
-  var time = 0, swayOn = qs.get('sway') !== '0';
+  var time = 0;
   function step(dt) {
     if (SG.shows && SG.shows.timeK < 1) dt *= SG.shows.timeK;      // 表演的慢動作
     time += dt;
@@ -299,10 +299,8 @@
     SG.env.update(dt, time);
     if (SG.fx) SG.fx.update(dt);
     var cam = SG.cam;
-    if (swayOn) { cam.sway.x = Math.sin(time * 0.11) * 0.22 + Math.sin(time * 0.037) * 0.12; cam.sway.y = Math.sin(time * 0.09 + 1.3) * 0.08; }
-    else cam.sway.set(0, 0);              // ?sway=0：每幀歸零，不然下面的震動會一直累加、鏡頭越飄越遠
     var g = SG.game;
-    if (g) { cam.sway.x += g.shakeX || 0; cam.sway.y += g.shakeY || 0; }
+    if (g) cam.sway.set(g.shakeX || 0, g.shakeY || 0);         // 命中、大獎的震動；平常鏡頭完全不動
     cam.apply();
     if (SG.shows && SG.shows.late) SG.shows.late(dt);
   }

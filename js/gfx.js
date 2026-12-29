@@ -289,7 +289,9 @@ void main(){
 
   /* ---------- 後製的開關（開發面板的「後製效果」） ----------
    * 只列現在真的有用到的。關掉的項目：整道處理跳過，或在畫的那一刻把數值換成「沒有作用」、畫完換回來，
-   * 所以亮度拉桿、開獎表演照樣改它們自己的數值，重新打開就是原本的樣子。不會記住，重新整理就全開 */
+   * 所以亮度拉桿、開獎表演照樣改它們自己的數值，重新打開就是原本的樣子。
+   * 開遊戲時只開 KEEP 裡的（曝光、電影色調），其他預設關。面板上改的不會記住，重新整理就回到預設；網址加 ?post=all 全開 */
+  var KEEP = ['exposure', 'aces'];
   var post = gfx.post = { items: [], off: {} };
   function postInit() {
     var U = gfx.mComp.uniforms, w = function (v) { var was = v.w; v.w = 0; return function () { v.w = was; }; };
@@ -307,6 +309,7 @@ void main(){
       { key: 'grade', name: '表演調色', info: '開獎時的冷暖色調', mute: function () { return w(U.uGrade.value); } },
       { key: 'flash', name: '表演閃光', info: '開獎時的閃白', mute: function () { return w(U.uFlash.value); } }
     ].filter(function (o) { return (o.key !== 'clean' || gfx.despeckle) && (o.key !== 'sharp' || U.uSharp.value > 0); });
+    if (!/^(all|old)$/.test(SG.qs.get('post') || '')) post.items.forEach(function (o) { if (KEEP.indexOf(o.key) < 0) post.off[o.key] = true; });
   }
   post.set = function (key, on) {
     if (on) delete post.off[key]; else post.off[key] = true;

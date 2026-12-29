@@ -17,10 +17,10 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 要看古樹人 V2，請加上 `?demo=treant` 觸發根脈纏繞，或加上 `?only=treant` 觀察行走和一般砸地動作。
 
 另有獨立角色「樹精」。用 `?demo=dryad` 看站姿念力版的根脈纏繞，`?only=dryad` 看樹根蠕行，或用 `?showcase=dryad&act=1` 近看施法。古樹人和樹精各佔一個一般出場名額，兩者分開召喚與鎖定。
-石像鬼 V2 已預設啟用。加上 `?showcase=gargoyle&yaw=1.07&sway=0` 可近看雙翼與眼睛，或加上 `?only=gargoyle` 測試飛行、受擊及墜地。
-布朗尼家精 V1 可用 `?showcase=brownie&act=1&sway=0` 檢視舉燈，或用 `?only=brownie` 檢視碎步與多隻同場的燈光。
+石像鬼 V2 已預設啟用。加上 `?showcase=gargoyle&yaw=1.07` 可近看雙翼與眼睛，或加上 `?only=gargoyle` 測試飛行、受擊及墜地。
+布朗尼家精 V1 可用 `?showcase=brownie&act=1` 檢視舉燈，或用 `?only=brownie` 檢視碎步與多隻同場的燈光。
 
-月夜狼人 V1 可用 `?showcase=werewolf&yaw=.72&sway=0` 檢視毛色和步態，或用 `?demo=werewolf&T=60` 在場上看月下狂獵。
+月夜狼人 V1 可用 `?showcase=werewolf&yaw=.72` 檢視毛色和步態，或用 `?demo=werewolf&T=60` 在場上看月下狂獵。
 
 | 操作 | |
 |---|---|
@@ -285,7 +285,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   - 改寫著色器：同一格換成改寫過的著色器再量，看 iPhone 是不是特別怕那兩種寫法（全域變數、鏤空）。只在檢測時編，量完就刪掉。
   - 停格 FPS 包含瀏覽器把畫面、2D 畫布、介面疊在一起的時間。「什麼都不畫」可作為當時瀏覽器回呼頻率的參考。
 - **後製效果**：按「展開」在面板左邊開一塊，列出現在有用到的後製，一項一個開關，當場生效：泛光、去亮點、抗鋸齒、銳利化（只有手機在用）、曝光、電影色調、中間調、暗角、抖色、表演調色、表演閃光。
-  關掉的項目真的不算，所以可以同時看畫面差多少、右上角的 FPS 差多少。不會記住，重新整理就全開。清單在 [js/gfx.js](js/gfx.js) 的 `gfx.post`；「畫面亮度」的拉桿和開獎表演改的是它們自己的數值，不受開關影響。
+  關掉的項目真的不算，所以可以同時看畫面差多少、右上角的 FPS 差多少。**預設只開曝光和電影色調，其他都關**（[js/gfx.js](js/gfx.js) 的 `KEEP`）；改了不會記住，重新整理就回到預設，網址加 `?post=all` 全開。清單在 `gfx.post`；「畫面亮度」的拉桿和開獎表演改的是它們自己的數值，不受開關影響。
   手機的後製跟電腦不同（`gfx.slim`）：先把整張圖調色一次存起來，再抗鋸齒、銳利化，每個像素只調色一次；泛光從 1/4 解析度開始。網址加 `?gpu=mobile&post=old` 可以換回電腦的做法對照。
 - **召喚怪物**：下拉選單挑種類（會記得上次選的），按「召喚」立刻在場中央放一隻，可以連按。場上滿 30 隻時會先收掉一隻最靠場邊的小怪。
 - **切換場景**：「古堡／廣場／祭壇／宴廳／墓園／圖書館」六顆按鈕，按了就開始轉場、切過去，亮的是目前的場景。表演進行中先記著，演完才切；切過去之後自動輪替重新計時。
@@ -368,7 +368,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   [gargoyle.js](js/creatures/gargoyle.js) 混合振翼、滑翔、咆哮、受擊與墜地動作。遊戲依鏡頭位置即時計算回首角度，預錄的 03_Gaze 留給模型檢視器。
   [gargoyle_light.js](js/gargoyle_light.js) 讓翼膜裂紋以 3.2 秒為週期明暗交替，每隻各有相位。雙眼維持藍光，與裂紋一起在墜地時熄滅。
 - **雞蛇 V4** 使用 [Cockatrice_v4.glb](assets/models/cockatrice/Cockatrice_v4.glb)，由 V2 的 11,366 面減到 5,966 個三角面，含 36 根動作骨、4 個掛點、8 段動畫、2 種材質與 1 張貼圖。
-  用 `?showcase=cockatrice&act=1&sway=0` 查看展翼啼叫，或用 `?only=cockatrice` 查看行走。石化凝視在第 1 秒從 `gazeSocket` 發射，動作由 `06_Gaze` 銜接左右倒地。目標選擇、定身時間與派彩仍由 [shows.js](js/shows.js) 控制。
+  用 `?showcase=cockatrice&act=1` 查看展翼啼叫，或用 `?only=cockatrice` 查看行走。石化凝視在第 1 秒從 `gazeSocket` 發射，動作由 `06_Gaze` 銜接左右倒地。目標選擇、定身時間與派彩仍由 [shows.js](js/shows.js) 控制。
 - **小雪怪 V4** 使用 [Snowling_v4.glb](assets/models/snowling/Snowling_v4.glb)，由 V2 的 7,498 面減到 3,668 個三角面（遊戲裡畫 3,960 面），含 28 根骨骼、6 段動畫、3 種材質與 1 張內嵌貼圖。
 - **南瓜小怪 V4** 使用 [Pumpkin_v4.glb](assets/models/pumpkin/Pumpkin_v4.glb)，含 2,992 個三角面、23 根骨骼、6 段動畫、2 種材質與 1 張內嵌貼圖。
   [pumpkin.js](js/creatures/pumpkin.js) 按模型內的 `rollingDistance` 逐幀計算位移。往左側滾時反向播放，讓笑臉朝向玩家。擊倒時從當下的姿勢銜接 `06_Burst`，沿用 GLB 的 fragments 資料與骨架動畫。14 塊帶切面的瓜皮和 6 顆瓜籽先散開彈跳（比 GLB 烘好的飛得更快、更遠、更高：`blast`、`FAR`、`HIGH`），同時用粒子噴出汁霧、汁液、碎瓜肉和火星（`spray`，一次約 260 顆，被石化的改噴石屑），0.95 秒後由材質消融，1.6 秒後回收。

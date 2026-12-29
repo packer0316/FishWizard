@@ -40,7 +40,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function capture(baseUrl, job, times, out) {
   const port = 9300 + Math.floor(Math.random() * 600);
   const profile = path.join(os.tmpdir(), 'help-shots-' + port + '-' + process.pid);
-  const url = baseUrl + 'index.html?sway=0&dev=0&scale=1.5';   // 渲染放大 1.5 倍，裁切放大後才不糊
+  const url = baseUrl + 'index.html?dev=0&scale=1.5';   // 渲染放大 1.5 倍，裁切放大後才不糊
   const chrome = spawn(CHROME, ['--headless=new', '--disable-extensions', '--no-first-run', '--hide-scrollbars', '--force-device-scale-factor=1',
     '--user-data-dir=' + profile, '--remote-debugging-port=' + port, '--window-size=1280,720', 'about:blank'], { stdio: 'ignore' });
   try {
