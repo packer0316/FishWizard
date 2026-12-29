@@ -25,7 +25,7 @@
   var A1 = v3(), A2 = v3(), A3 = v3(), A4 = v3(), A5 = v3(), UP = v3(0, 1, 0), PR = [0, 0, 0, 0];
 
   var SIZE = 1.5;                                           // 對決時的體型（場上是 config 的 size）
-  var EYE = v3(0, 1.7, 7.5);                                // 玩家的眼睛
+  var EYE = SG.duel.eye;                                    // 玩家的眼睛
   var GOLD = [2.1, 1.12, 0.32], HOT = [2.9, 2.2, 1.2];      // 玩家的魔法：金色餘燼
   var STORM = [0.42, 0.85, 2.1], ICE = [1.5, 2.1, 3.1];     // 牠的：暴風的藍白
   var FONT = "'Noto Serif TC','Microsoft JhengHei',serif";

@@ -46,9 +46,6 @@ function plates(board, keep) {
  * 2. 薄片（翅膀、骨刺、牙、爪）：grid = [{ nu, nv, u: [要留的欄], v: [要留的列] }]，nu × nv 照抄 M.sheet 的格數
  *      翅膀攤平的時候幾乎是平的，用 1 的做法會被減到只剩幾面，一收起來就破；小牙齒則會整顆不見
  * 3. 道具（寶箱的木箱、骰子、命輪、拉霸石機）：有寫 crease 或 parts 的就是，欄位說明在下面的 hard()。處刑台是方塊組成的，直接在 js/scaffold.js 裡少切幾面 */
-/* 埋在地面下的面丟掉 */
-const buried = p => { const out = []; for (let i = 0; i < p.index.length; i += 3) { const t = [p.index[i], p.index[i + 1], p.index[i + 2]]; if (Math.max(...t.map(v => p.position[v * 3 + 1])) > -0.13) out.push(...t); } return Uint32Array.from(out); };
-
 const RECIPE = {
   'hydra.body': { faces: 3310, weight: { normal: 0.03, color: 0, ao: 0.02 } },                                              // 顏色、腹甲、嘴巴都由著色器逐點算，減面只要顧形狀
   'hydra.feet': { faces: 690, weight: { normal: 0.02, color: 0.05, ao: 0.02 } },
@@ -131,12 +128,7 @@ const RECIPE = {
       return r > 0.15 && r < 0.34 && Math.abs(a - Math.round(a)) < 0.06;
     } },
 
-  // 對決場景（js/duel.js）：石頭的細節都在著色器裡，減面只顧輪廓與稜線；手離鏡頭最近，形狀多留一點
-  'duel.arch': { trim: buried, faces: 640, crease: 38, weight: { normal: 0.03, color: 0, ao: 0.02 } },
-  'duel.monoA': { trim: buried, faces: 300, times: 3, crease: 38, weight: { normal: 0.03, color: 0, ao: 0.02 } },
-  'duel.monoB': { trim: buried, faces: 235, times: 4, crease: 38, weight: { normal: 0.03, color: 0, ao: 0.02 } },
-  'duel.fallen': { trim: buried, faces: 160, times: 2, crease: 38, weight: { normal: 0.03, color: 0, ao: 0.02 } },
-  'duel.kerb': { trim: buried, faces: 30, times: 15, crease: 38, weight: { normal: 0.02, color: 0, ao: 0.01 } },
+  // 對決的杖與手離鏡頭最近，形狀多留一點。石臺的石頭只有烘焙時要用，在 tools/lit_worlds/stones.js
   'duel.hand': { faces: 1240, weight: { normal: 0.02, color: 0, ao: 0.02 } }
 };
 
@@ -322,7 +314,7 @@ function reduce(simplifier, p, recipe) {
   return { pack, faces: d.length / 3, verts: v.length, error: err * simplifier.getScale(pos, 3) };
 }
 
-module.exports = { RECIPE, reduce };
+module.exports = { RECIPE, collect, reduce };
 if (require.main === module) (async function () {
   const site = await startServer();
   try {

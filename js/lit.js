@@ -38,11 +38,15 @@
     U.uFill.value.set(f.color.r, f.color.g, f.color.b).multiplyScalar(f.intensity);
     U.uFillDir.value.copy(f.position).sub(f.target.position).normalize();
     U.uStage.value = sum + f.intensity;
-    const s = e.moon.shadow;
+    lit.moonFeed();
+  }
+  lit.moon = { tShadow: U.tShadow, uShadowMat: U.uShadowMat, uShadowSize: U.uShadowSize };
+  lit.moonFeed = function () {
+    const s = SG.env.moon.shadow;
     U.tShadow.value = s.map ? s.map.texture : null;
     U.uShadowMat.value.copy(s.matrix);
     U.uShadowSize.value = s.mapSize.x;
-  }
+  };
 
   const VS = {
     head: `attribute vec3 lit;
@@ -76,15 +80,8 @@ uniform mat4 uShadowMat;
   mat3 turn = mat3(cos(b), sin(b), 0.0, -sin(b), cos(b), 0.0, 0.0, 0.0, 1.0) * mat3(1.0, 0.0, 0.0, 0.0, cos(a), sin(a), 0.0, -sin(a), cos(a));
   p = anchor.xyz + turn * (p - anchor.xyz) + vec3(0.12 * sin(phase), 0.29 * cos(phase), 0.22 * cos(phase * 0.48));`
   };
-  const FS = `
-varying vec3 vLit, vAt, vEye;
-uniform sampler2D tLit;
-uniform float uRange, uAlbedo, uStage;
-uniform vec4 uAt[5];
-uniform vec3 uGlow[5], uFill, uFillDir;
-uniform vec4 uFog;
-#ifdef FLOOR
-#include <packing>
+  /* 地面：這一點有沒有被怪物、主角的影子擋住（1 = 沒有）。對決的石臺（js/duel.js）也用這一段 */
+  lit.MOON = `#include <packing>
 varying vec3 vShadow;
 uniform sampler2D tShadow;
 uniform float uShadowSize;
@@ -96,7 +93,16 @@ float moonlit(){
   vec2 q = s.xy * uShadowSize - 0.5, f = fract(q), b = (floor(q) + 0.5) * t;
   return mix(mix(hit(b, s.z), hit(b + vec2(t, 0.0), s.z), f.x), mix(hit(b + vec2(0.0, t), s.z), hit(b + vec2(t), s.z), f.x), f.y);
 }
-#endif
+`;
+  const FS = `
+varying vec3 vLit, vAt, vEye;
+uniform sampler2D tLit;
+uniform float uRange, uAlbedo, uStage;
+uniform vec4 uAt[5];
+uniform vec3 uGlow[5], uFill, uFillDir;
+uniform vec4 uFog;
+#ifdef FLOOR
+${lit.MOON}#endif
 void main(){
   vec4 t = texture2D(tLit, vLit.xy / vLit.z);
 #ifdef LEAF

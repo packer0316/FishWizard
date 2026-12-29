@@ -3,6 +3,7 @@
  * 平常視角看得到的面，直接用平常鏡頭看到的樣子當版型（一個畫面像素對一格貼圖，透視也一樣），所以平常視角跟即時算的畫面一樣清楚。
  *   透視版型的座標要除以深度，每個頂點記 lit = [u·d, v·d, d]（d = 深度），著色器裡 uv = lit.xy / lit.z。
  * 只有開獎運鏡才看得到的面，攤在自己的平面上，密度看運鏡的鏡頭離它多近。
+ * 站著不動、只轉頭的場景（cfg.free，雲巔石臺）：沒有固定的畫面邊界，每一塊各自從眼睛的方向攤平（t.H），地面分成正前方、兩側、背後三種密度。
  * 地面兩種都要顧：平常鏡頭看地面太斜，前後方向只有左右方向的四分之一清楚，運鏡靠近會糊，所以改用架高的假想鏡頭當版型。 */
 'use strict';
 const G=require('../slim_worlds/glb');
@@ -25,24 +26,27 @@ const fan=t=>{const P=t.c,o=[];if(P.length===3)return [t];for(let i=2;i<P.length
 
 /* meshes：[{name,kind,two,W,I,near,tail,recv(p,n)}]；home：平常鏡頭 {p,q,fov}；cams：運鏡鏡位；cfg：{size, home 倍率, show 倍率} */
 function layout(meshes,home,cams,cfg){
-  const H=lens(home),EX=800*1.02,EY=450*1.03,log=[];
+  const H=lens(home),EX=800*1.02,EY=450*1.03,log=[],free=cfg.free,HOMES=free?free.homes:[home],eye=home.p;
+  const chunk=meshes.map(m=>free&&m.kind==='solid'?free.chunks(m):null),lenses=new Map(),lensOf=c=>{if(!c||!c.lens)return null;if(!lenses.has(c.id))lenses.set(c.id,lens(c.lens));return lenses.get(c.id);};
   /* 1. 拆成三角形，沿平常畫面的邊界切開；地面再切成小格，看不到的格子才能丟掉 */
   let tris=[];const key=p=>Math.round(p[0]*500)+','+Math.round(p[1]*500)+','+Math.round(p[2]*500);
   meshes.forEach((m,mi)=>{let list=[];for(let t=0;t<m.I.length;t+=3){const a=m.I[t],b=m.I[t+1],c=m.I[t+2];list.push({m:mi,src:t/3,near:m.near[t/3],tail:m.tail[t/3],leaf:m.kind==='leaf'||(m.windy&&m.windy(a,b,c)),c:[corner(m,a,b,c,[1,0,0]),corner(m,a,b,c,[0,1,0]),corner(m,a,b,c,[0,0,1])]});}
-    if(m.kind!=='mover'){for(const [k,s,e] of [[0,1,EX],[0,-1,EX],[1,1,EY],[1,-1,EY]])list=[].concat(...list.map(t=>cut(t,p=>{const l=H.local(p);return s*l[k]*H.f-e*l[2];})));}
-    if(m.kind==='ground')for(let g=-60;g<=60;g+=2)list=[].concat(...list.map(t=>cut(t,p=>p[2]-g)));            // 地面的版型沿前後方向變化，一條一條切
+    if(m.kind!=='mover'&&!free){for(const [k,s,e] of [[0,1,EX],[0,-1,EX],[1,1,EY],[1,-1,EY]])list=[].concat(...list.map(t=>cut(t,p=>{const l=H.local(p);return s*l[k]*H.f-e*l[2];})));}
+    if(free&&m.kind==='ground')for(const s of [1,-1])list=[].concat(...list.map(t=>cut(t,p=>s*p[0]-(.95*(eye[2]-p[2])+.5))));      // 正前方的扇形，跟兩側分開
+    if(m.kind==='ground')for(let g=-60;g<=60;g+=free?1:2)list=[].concat(...list.map(t=>cut(t,p=>p[2]-g)));            // 地面的版型沿前後方向變化，一條一條切
     if(m.kind==='ground'||m.kind==='mover')list=[].concat(...list.map(fan));
     list=measure(list);
     tris=tris.concat(list);});
   function measure(list){return list.filter(t=>{const n=cross(sub(t.c[1].p,t.c[0].p),sub(t.c[2].p,t.c[0].p));t.area=len(n)/2;t.n=unit(n);t.mid=[0,1,2].map(k=>(t.c[0].p[k]+t.c[1].p[k]+t.c[2].p[k])/3);return t.area>1e-7;});}
   tris=[].concat(...tris.map(fan));measure(tris);
   const seen=(list,cs,h,opt)=>{const soup=meshes.map((m,mi)=>{const own=list.filter(t=>t.m===mi),W=new Float32Array(own.length*9),I=Uint32Array.from({length:own.length*3},(_,i)=>i);own.forEach((t,i)=>t.c.forEach((c,j)=>W.set(c.p,i*9+j*3)));return {W,I,alpha:m.kind==='leaf'||m.kind==='glass',two:m.two,own};}),flat=[].concat(...soup.map(s=>s.own));return [flat,G.scan(soup,cs,h,16/9,Object.assign({facing:true},opt,opt.each?{each:(...a)=>opt.each(flat,...a)}:{}))];};
-  { const [flat,hs]=seen(tris,[home],900,{near:.5}),cell=cfg.grid||100;tris=[];
+  if(!free){ const [flat,hs]=seen(tris,[home],900,{near:.5}),cell=cfg.grid||100;tris=[];
     flat.forEach((t,i)=>{const l=t.c.map(c=>H(c.p)),px=Math.abs((l[1][0]-l[0][0])*(l[2][1]-l[0][1])-(l[1][1]-l[0][1])*(l[2][0]-l[0][0]))/2;
       if(meshes[t.m].kind!=='solid'||t.leaf||l.some(v=>!(v[2]>.5)||Math.abs(v[0])>EX*1.01||Math.abs(v[1])>EY*1.01)||px<5000||hs.max[i]>px*.75){tris.push(t);return;}
       let ps=[t];for(const k of [0,1]){const v=l.map(p=>p[k]),a=Math.floor(Math.min(...v)/cell),b=Math.ceil(Math.max(...v)/cell);for(let g=a+1;g<b;g++)ps=[].concat(...ps.map(q=>cut(q,p=>{const e=H.local(p);return (e[k]*H.f-g*cell*e[2])/50;})));}
       ps.forEach(q=>tris.push(...fan(Object.assign(q,{cutup:true}))));});
     tris=measure(conform(tris)); }
+  else tris.forEach(t=>{const c=chunk[t.m]&&chunk[t.m](t.src);if(c){t.chunk=c.id;t.H=lensOf(c);}else{const z=eye[2]-t.mid[2];t.part=z<.5?'b':Math.abs(t.mid[0])<.95*z+.5?'c':t.mid[0]<0?'l':'r';}});
   /* 切點補到相鄰的面上：同一條邊的兩側要有一樣的頂點，不然會有細縫 */
   function conform(list){const E=new Map(),pts=(t,k)=>[t.c[(k+1)%3],t.c[(k+2)%3]],src=t=>{const m=meshes[t.m],i=t.src*3;return [0,1,2].map(j=>{const v=m.I[i+j]*3;return [m.W[v],m.W[v+1],m.W[v+2]];});};
     const edge=(t,k)=>{const s=src(t),a=s[(k+1)%3],b=s[(k+2)%3],x=key(a),y=key(b);return x<y?[x+'|'+y,a,b]:[y+'|'+x,b,a];},on=(a,b,p)=>{const d=sub(b,a);return dot(sub(p,a),d)/dot(d,d);};
@@ -53,13 +57,13 @@ function layout(meshes,home,cams,cfg){
         if(!hit)out.push(t);}}
     return out;}
   /* 2. 每一面在哪些鏡頭看得到 */
-  const [flat,hs]=seen(tris,[home],900,{near:.5});cams=cams.concat(G.HOME);flat.forEach((t,i)=>{t.home=hs.max[i];t.show=0;t.sum=0;t.cnt=0;t.best=0;t.eye=null;});
+  const [flat,hs]=seen(tris,HOMES,900,{near:.5}),CLOSE=free?HOMES:G.HOME;cams=cams.concat(CLOSE);flat.forEach((t,i)=>{t.home=hs.max[i];t.show=0;t.sum=0;t.cnt=0;t.best=0;t.eye=null;});
   seen(tris,cams,270,{near:.2,each:(flat,c,id,z,W,Hh,cnt)=>{const f=450/Math.tan(c.fov*Math.PI/360);for(let i=0;i<cnt.length;i++){if(cnt[i]<2)continue;const t=flat[i],d=Math.max(1.2,Math.min(...t.c.map(v=>len(sub(v.p,c.p))),len(sub(t.mid,c.p)))),s=f/d;t.sum+=s;t.cnt++;if(s>t.show)t.show=s;if(cnt[i]>t.best){t.best=cnt[i];t.eye=c;}}}});
-  seen(tris,G.HOME,900,{near:.5,each:(flat,c,id,z,W,Hh,cnt)=>{for(let i=0;i<cnt.length;i++)if(cnt[i])flat[i].close=true;}});   // 平常視角（含晃動、推拉）看得到的
+  seen(tris,CLOSE,900,{near:.5,each:(flat,c,id,z,W,Hh,cnt)=>{for(let i=0;i<cnt.length;i++)if(cnt[i])flat[i].close=true;}});   // 平常視角（含晃動、推拉）看得到的
   flat.forEach(t=>{const m=meshes[t.m];t.close=t.close||t.home>0;t.close=m.kind==='mover'||(m.seg?!!t.near&&(!t.cutup||t.close):t.close);t.need=t.cnt?.5*(t.show+t.sum/t.cnt):0;                      // 運鏡時每公尺幾個像素
-    t.recv=!!m.recv&&m.recv(t.mid,t.n);const l=t.c.map(c=>H(c.p)),inside=l.every(v=>v[2]>.5&&Math.abs(v[0])<EX*1.002&&Math.abs(v[1])<EY*1.002);
+    t.recv=!!m.recv&&m.recv(t.mid,t.n);const see=t.H||H,l=t.c.map(c=>see(c.p)),inside=free?!!t.H&&l.every(v=>v[2]>.5&&Math.abs(v[0])<see.f*1.6&&Math.abs(v[1])<see.f*1.6):l.every(v=>v[2]>.5&&Math.abs(v[0])<EX*1.002&&Math.abs(v[1])<EY*1.002);
     const ar=((l[1][0]-l[0][0])*(l[2][1]-l[0][1])-(l[1][1]-l[0][1])*(l[2][0]-l[0][0]))/2;t.px=Math.abs(ar);
-    t.group=m.kind==='mover'?'flat':m.kind==='ground'&&(t.home>0||!t.cnt)?(t.home>0?'ground':'drop'):inside&&t.home>0&&(m.two||ar>0)&&t.px>.05?'home':'flat';
+    t.group=m.kind==='mover'?'flat':m.kind==='ground'&&free?'ground':m.kind==='ground'&&(t.home>0||!t.cnt)?(t.home>0?'ground':'drop'):inside&&t.home>0&&(m.two||ar>0)&&t.px>.05?'home':'flat';
     t.page=0;t.kind=t.leaf&&m.kind!=='mover'?'leaf':m.kind==='glass'||m.kind==='mover'?m.kind:t.recv||m.kind==='ground'?'floor':'solid';if(t.kind==='floor')t.page=1;});
   const live=flat.filter(t=>t.group!=='drop');
   /* 3. 分塊 */
@@ -71,9 +75,9 @@ function layout(meshes,home,cams,cfg){
       while(q.length){const t=q.shift();for(const n of t.near3){if(!left.has(n)||!join(ch,t,n))continue;const uv=n.c.map(c=>pr(c.p));if(uv.some(v=>!(v[2]>0)))continue;if(!S.free(uv))continue;n.uv=uv;S.put(uv);left.delete(n);ch.t.push(n);q.push(n);}}
       charts.push(ch);yieldTo(ch,seed);}
     function yieldTo(ch,seed){ch.kind=seed.kind;ch.m=seed.m;ch.group=seed.group;ch.page=seed.page;}}
-  function split(page){const by=new Map();charts=[];live.forEach(t=>{if(t.page!==page)return;const k=t.m+'/'+t.group+'/'+t.kind;if(!by.has(k))by.set(k,[]);by.get(k).push(t);});
+  function split(page){const by=new Map();charts=[];live.forEach(t=>{if(t.page!==page)return;const k=t.m+'/'+t.group+'/'+t.kind+'/'+(t.chunk===undefined?'':t.chunk)+(t.part||'');if(!by.has(k))by.set(k,[]);by.get(k).push(t);});
   for(const list of by.values()){const g=list[0].group;
-    if(g==='home'){list.forEach(t=>{t.sort=t.px;t.eye=home;});grow(list,()=>H,()=>true);}
+    if(g==='home'){list.forEach(t=>{t.sort=t.px;t.eye=home;});grow(list,s=>s.H||H,()=>true);}
     else if(g==='ground'){list.forEach(t=>{t.eye=home;});ground(list);}
     else{
       const DMAX=cfg.cap||150;
@@ -84,13 +88,13 @@ function layout(meshes,home,cams,cfg){
   }
     return charts;}
   /* 地面：左右方向跟平常鏡頭一樣（遠的地方窄），前後方向照平常鏡頭與運鏡兩者之中要求比較高的，一條一條累加 */
-  function ground(list){const f=H.f,bins=new Map(),at=z=>Math.round(z*2);
-    list.forEach(t=>{const zs=t.c.map(c=>c.p[2]),d=Math.max(H.local(t.mid)[2],6),z0=at(Math.min(...zs)),z1=at(Math.max(...zs));for(let i=z0;i<z1;i++){const b=bins.get(i)||{need:0,m2:0,y:t.mid[1]};b.need+=Math.min(cfg.cap||150,t.need)*t.area;b.m2+=t.area;bins.set(i,b);}});
-    const keys=[...bins.keys()].sort((a,b)=>b-a),depth=z=>Math.max(H.local([0,0,z])[2],6);let v=0,want=0;const V=new Map([[keys[0]+1,0]]),wide=new Map();
-    for(let i=keys[0];i>=keys[keys.length-1];i--){const b=bins.get(i),d=depth(i/2+.25);if(b)want=b.need/b.m2*show;v+=.5*Math.max(f*home.p[1]/(d*d),want);V.set(i,v);wide.set(i,want);}
+  function ground(list){const part=list[0].part,near=part==='c'?free.near:part?5:6,side=part==='b'?0:part&&part!=='c'?.55:1,least=free?8:0,f=H.f*side,bins=new Map(),at=z=>Math.round(z*2);      // side：兩側少看、背後幾乎不看，密度打折
+    list.forEach(t=>{const zs=t.c.map(c=>c.p[2]),z0=at(Math.min(...zs)),z1=at(Math.max(...zs));for(let i=z0;i<z1;i++){const b=bins.get(i)||{need:0,m2:0,y:t.mid[1]};b.need+=Math.min(cfg.cap||150,t.need)*t.area;b.m2+=t.area;bins.set(i,b);}});
+    const keys=[...bins.keys()].sort((a,b)=>b-a),depth=z=>Math.max(H.local([0,0,z])[2],near);let v=0,want=0;const V=new Map([[keys[0]+1,0]]),wide=new Map();
+    for(let i=keys[0];i>=keys[keys.length-1];i--){const b=bins.get(i),d=depth(i/2+.25);if(b)want=b.need/b.m2*show;v+=.5*Math.max(f*home.p[1]/(d*d),want,least);V.set(i,v);wide.set(i,want);}
     const look=(M,z)=>{const x=z*2,a=Math.floor(x),k=x-a,p=M.get(a),q=M.get(a+1);return p===undefined?q:q===undefined?p:p+(q-p)*k;};
-    const X=z=>Math.max(f/depth(z),look(wide,Math.min(z,keys[0]/2))||0);
-    const ch={t:list,kind:list[0].kind,m:list[0].m,group:'ground',page:1};list.forEach(t=>{t.uv=t.c.map(({p})=>[p[0]*X(p[2]),look(V,p[2]),1]);});charts.push(ch);groundLog='，前後 '+v.toFixed(0)+' 格';}
+    const X=z=>Math.max(f/depth(z),look(wide,Math.min(z,keys[0]/2))||0,least);
+    const ch={t:list,kind:list[0].kind,m:list[0].m,group:'ground',page:1};list.forEach(t=>{t.uv=t.c.map(({p})=>[p[0]*X(p[2]),look(V,p[2]),1]);});charts.push(ch);groundLog='，前後 '+v.toFixed(0)+' 格';ch.eye=null;}
   /* 4. 排版：兩張圖各排各的。先試運鏡最清楚的倍率，平常視角不夠清楚就讓運鏡讓步 */
   const pad=1.1,CELL=2;
   function shape(ch,k){const s=ch.s=k*ch.grow,rows=new Map();ch.t.forEach(t=>{const P=t.uv.map(v=>[((v[0]-ch.x0)*s+2)/CELL,((v[1]-ch.y0)*s+2)/CELL]);raster(P,1,(x,y)=>{const r=rows.get(y);if(!r)rows.set(y,new Set([x]));else r.add(x);},pad/CELL,true);});

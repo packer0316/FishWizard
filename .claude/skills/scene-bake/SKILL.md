@@ -1,6 +1,6 @@
 ---
 name: scene-bake
-description: 巫師戰紀（chineseFish）的場景光影是預先烘在貼圖裡的。製作過程用 ?lit=0 看，不要每改一次就烘；使用者說定版、要 commit push 或上傳平台之前才烘一次。只要動到場景（古堡、廣場、祭壇、宴會廳、墓園、圖書館）的模型、材質、貼圖、燈光、霧、平常鏡位，新增或修改開獎運鏡，新增場景，或遇到「改了場景但畫面沒變」「運鏡時場景破洞、出現色塊、很糊、發灰」「怪物沒有影子」「場景在手機上很慢」，先讀這份再動手。場景改過而使用者要 commit push 時，也要先讀這份。
+description: 巫師戰紀（chineseFish）的場景光影是預先烘在貼圖裡的。製作過程用 ?lit=0 看，不要每改一次就烘；使用者說定版、要 commit push 或上傳平台之前才烘一次。只要動到場景（古堡、廣場、祭壇、宴會廳、墓園、圖書館，以及鷹嘴獸大獎「雲巔鬥法」的石臺）的模型、材質、貼圖、燈光、霧、平常鏡位，新增或修改開獎運鏡，新增場景，或遇到「改了場景但畫面沒變」「運鏡時場景破洞、出現色塊、很糊、發灰」「怪物沒有影子」「場景在手機上很慢」，先讀這份再動手。場景改過而使用者要 commit push 時，也要先讀這份。
 ---
 
 # 場景光影烘焙
@@ -11,7 +11,7 @@ description: 巫師戰紀（chineseFish）的場景光影是預先烘在貼圖�
 這樣做是因為低階手機連沒有怪物的空場景都只有約 10 FPS，原因是場景每個像素即時算完整光照（查 12～31 次貼圖）。
 不要為了省一步，把即時光照的材質加回場景。
 
-指令都在專案根目錄執行。場景代號：`castle` 古堡、`square` 廣場、`shrine` 祭壇、`hall` 宴會廳、`veilmoor` 墓園、`library` 圖書館。
+指令都在專案根目錄執行。場景代號：`castle` 古堡、`square` 廣場、`shrine` 祭壇、`hall` 宴會廳、`veilmoor` 墓園、`library` 圖書館、`duel` 雲巔石臺（鷹嘴獸大獎「雲巔鬥法」的場景，做法跟前六個不同，看[雲巔石臺](#雲巔石臺duel)）。
 
 ## 什麼時候烘：定版才烘，製作過程不烘
 
@@ -33,7 +33,7 @@ description: 巫師戰紀（chineseFish）的場景光影是預先烘在貼圖�
 
 ```bash
 L=$(git log -1 --format=%h -- assets/worlds)      # 上次提交烘焙結果的版本
-git diff --stat $L -- js/env.js js/worlds.js js/castle.js js/hall.js js/shrine.js js/veilmoor.js js/library.js js/config.js js/shows.js js/hippo_show.js js/lit.js tools/lit_worlds tools/library tools/slim_worlds
+git diff --stat $L -- js/env.js js/worlds.js js/castle.js js/hall.js js/shrine.js js/veilmoor.js js/library.js js/duel.js js/config.js js/shows.js js/hippo_show.js js/lit.js tools/lit_worlds tools/library tools/slim_worlds
 ```
 
 有列出檔案，就看改的是不是場景的模型、材質、燈光、鏡位或運鏡。是的話先烘再提交；只改到怪物、介面或註解就不用。烘好的 `assets/worlds` 和 `js/preload.js` 要跟程式放在同一個提交。
@@ -44,10 +44,10 @@ git diff --stat $L -- js/env.js js/worlds.js js/castle.js js/hall.js js/shrine.j
 |---|---|---|
 | `assets/worlds/*.glb` | 遊戲用的，光影已烘好 | 不行，會被工具蓋掉 |
 | `tools/lit_worlds/source/*.glb` | 原始模型，還沒烘。**不能刪**，刪了就不能重烘 | 五個場景由 `tools/slim_worlds`、圖書館由 `tools/library/build.js` 產生，也不要手動改 |
-| `tools/lit_worlds/source/pack_*.js` | 只有烘焙與 `?lit=0` 用的貼圖：`pack_stone.js` 城牆屋瓦、`pack_covers.js` 浮書書皮、`pack_meadow.js` 墓園地表遮罩。不會上傳，也**不能刪** | 前兩個由 `tools/fetch_assets.js`、`tools/library/covers.js` 產生 |
+| `tools/lit_worlds/source/pack_*.js` | 只有烘焙與 `?lit=0` 用的東西：`pack_stone.js` 城牆屋瓦、`pack_covers.js` 浮書書皮、`pack_meadow.js` 墓園地表遮罩、`pack_duel.js` 雲巔石臺的石頭雕塑。不會上傳，也**不能刪** | `pack_stone.js`、`pack_covers.js`、`pack_duel.js` 由 `tools/fetch_assets.js`、`tools/library/covers.js`、`tools/lit_worlds/stones.js` 產生 |
 | `tools/lit_worlds/` | 烘焙工具。`worlds.js` 是每個場景的設定與輸入、輸出檔名 | 可以 |
 | `js/lit.js` | 遊戲裡畫烘好的場景 | 可以 |
-| `tools/library/cams.json`、`tools/slim_worlds/data.json` | 錄下來的運鏡鏡位，工具靠它決定哪些面要留、貼圖給多細 | 前者由 `record.js` 錄；後者的 `cams` 手動加 |
+| `tools/library/cams.json`、`tools/lit_worlds/duel_cams.json`、`tools/slim_worlds/data.json` | 錄下來的運鏡鏡位，工具靠它決定哪些面要留、貼圖給多細 | 前兩個由 `record.js` 一次錄好；第三個的 `cams` 手動加 |
 
 ## 看改了什麼，決定要跑什麼
 
@@ -60,6 +60,7 @@ git diff --stat $L -- js/env.js js/worlds.js js/castle.js js/hall.js js/shrine.j
 | 場景的材質、貼圖、燈光（`js/env.js`、`worlds.js`、`castle.js`、`hall.js`、`shrine.js`、`veilmoor.js`、`library.js`） | [A](#a-只改材質或燈光) |
 | 場景的模型 | [B](#b-改模型) |
 | 新增或修改開獎運鏡 | [C](#c-新增或修改開獎運鏡) |
+| 雲巔石臺的地面、石頭、夕陽、火盆（`js/duel.js`） | [雲巔石臺](#雲巔石臺duel) |
 | 平常的鏡位 | [D](#d-改平常鏡位) |
 | 新增一個場景 | [E](#e-新增場景) |
 
@@ -85,12 +86,12 @@ git diff --stat $L -- js/env.js js/worlds.js js/castle.js js/hall.js js/shrine.j
 烘焙只照顧「錄過的鏡位」。沒錄到的角度，那一面可能已經被刪掉（破洞），或只分到很少的貼圖（糊、色塊）。
 調運鏡的過程用 `?lit=0` 看就好；運鏡定下來之後，才依序做下面四步。
 
-1. 重錄鏡位：`node tools/library/record.js`，不到一分鐘。它把每一種開獎各演 16 場，寫進 `tools/library/cams.json`。鏡頭切到別的場景的開獎（像雲巔鬥法）不會錄進去。
+1. 重錄鏡位：`node tools/library/record.js`，不到一分鐘。它把每一種開獎各演 16 場，寫進 `tools/library/cams.json`；雲巔鬥法在石臺上的那一段另外寫進 `tools/lit_worlds/duel_cams.json`。
 2. 圖書館要重建，把新鏡位看得到的面補回來：`node tools/library/build.js tools/lit_worlds/source/RoyalLibrary_v2.glb`。
 3. 其他五個場景：先用 `?lit=0` 把新的開獎看一遍。
    - 沒有破洞：不用重建。
    - 有破洞：把那個鏡位加進 `tools/slim_worlds/data.json` 的 `cams`，格式 `{"fov":40,"p":[x,y,z],"q":[x,y,z,w]}`，再照 B 重建那個場景。
-4. 定版時重烘。運鏡在每個場景都會出現，所以六個全部重烘：`node tools/lit_worlds`，約兩分鐘。再做收尾。
+4. 定版時重烘。運鏡在每個場景都會出現，所以全部重烘：`node tools/lit_worlds`，約兩分鐘。只改到石臺上的運鏡時，跑 `node tools/lit_worlds duel` 就好。再做收尾。
 
 ### D. 改平常鏡位
 
@@ -115,6 +116,39 @@ git diff --stat $L -- js/env.js js/worlds.js js/castle.js js/hall.js js/shrine.j
 4. 會動的東西要告訴工具，都在 `tools/lit_worlds/page.js`：自己會轉、會飄的物件把名字加進 `MOVER`；隨風擺動的植物在 `wind()` 加上材質名稱與幅度。漏了就會變成不動的。
 5. 定版時重烘、收尾，再確認手機貼圖總量（每個場景的兩張圖共 28 MB）。
 
+### 雲巔石臺（duel）
+
+鷹嘴獸大獎「雲巔鬥法」的場景。程式在 `js/duel.js`，烘焙設定在 `tools/lit_worlds/duel.js`，輸出 `assets/worlds/CloudTerrace_v1.glb`。
+烘進去的只有**地面石板和石頭**。天空、雲海、草、手與魔杖、卷軸、羽毛、鷹嘴獸都還是即時算的，改這些不用重烘。
+
+跟六個場景不同的地方：
+
+- **沒有原始 GLB**。石頭、地面是 `js/duel.js` 用程式做出來的，`?lit=0` 會照原本的方式現做。
+- **基準是玩家的眼睛，不是一個固定畫面**。對決時鏡頭有 88% 的時間站在同一點、只轉頭，反光只跟站的位置有關，所以烘出來跟即時算的幾乎一樣。每塊石頭各自從眼睛的方向攤平。
+- **會變的部分另外疊**：暴風變暗、閃電、符文與刻文發光、炭火、施法光、對撞光、火盆閃爍、怪物影子。烘的時候這些都關掉。
+
+| 改了什麼 | 要做的事（重烘、收尾都是定版時才做） |
+|---|---|
+| 石頭或地面的著色器、夕陽方向與顏色、火盆位置（`js/duel.js`） | `node tools/lit_worlds duel`，再做收尾 |
+| 石頭的形狀（`buildRocks`、`sculpt`） | 先跑 `node tools/lit_worlds/stones.js`，再 `node tools/lit_worlds duel`，再做收尾 |
+| 石臺上的運鏡（`js/hippo_show.js`） | `node tools/library/record.js`，再 `node tools/lit_worlds duel`，再做收尾 |
+| 玩家眼睛的位置（`SG.duel.eye`） | `tools/lit_worlds/duel.js` 的 `EYE` 也要改成一樣，再照上一列做 |
+| 暴風、閃電時整體明暗的程度 | 不用重烘，改 `js/duel.js` 的 `AMB`、`TINT`。改完跟 `?lit=0` 比，兩邊要一樣亮 |
+| 魔杖與手的形狀（`duel.hand`） | 不用重烘。跑 `node tools/bake_sculpts.js`、`node tools/bake_slim.js` |
+
+看畫面：`?lit=0` 與平常模式各開一次，擊殺鷹嘴獸就會進去。`node tools/lit_worlds/stones.js --check` 檢查石頭雕塑有沒有過期。
+
+2026-12-30 的正常範圍（Intel 內顯、手機模式 1600×900）：
+
+| | 烘焙前 | 烘焙後 |
+|---|---|---|
+| 只畫場景 | 2.7～3.2 ms | 1.1～1.7 ms |
+| 整幀，不含影子 | 3.0～3.5 ms | 1.4～2.0 ms |
+| 第一人稱，差超過 16 階的像素 | | 4%～11% |
+| 場外鏡頭（開場飛越、結尾鞠躬），差超過 16 階的像素 | | 9%～24%，地面近看較糊，是已知的代價 |
+
+剩下最重的是天空雲海（約 0.4 ms）與鷹嘴獸本身的著色器。怪物的著色器要動之前先問使用者。
+
 ### 改霧的公式
 
 公式有兩份，要一起改再重烘：`js/lit.js` 的 `lit.FOG`（遊戲用，烘焙工具也用同一份把霧扣掉），以及原始場景自己的霧。墓園的在 `js/veilmoor.js` 的 `fogToSurface`，祭壇地面的在 `js/worlds.js`，其他場景是 three.js 內建的 FogExp2。兩邊不一樣，遠處的顏色就會錯。
@@ -130,6 +164,7 @@ git diff --stat $L -- js/env.js js/worlds.js js/castle.js js/hall.js js/shrine.j
    - 「平常視角 1 像素 N 格」：正常是 0.9～1.2。明顯低於這個範圍，平常畫面就會變糊。
    - 「運鏡 N 格」：正常是 0.17～0.32。變小代表東西太多、貼圖不夠分，運鏡近看會更糊。
    - 「沒畫到的塊」：正常是 0～17。突然變多，代表有網格沒被工具找到。
+   - 雲巔石臺的正常值不同：建築 1.2 格、運鏡 1 格；地面 0.9 格、運鏡 0.21 格。
    - 出現「畫面出錯」或「第 N 張排不下」就是失敗，沒有寫檔。
 4. **確認沒有夾帶舊東西**：`node <腳本>/waste.js assets/worlds`，「沒用到」要全部是 0。烘好的檔案曾經夾帶原始場景的舊貼圖與舊網格，15.6 MB 裡有 5 MB 是沒用的。
 5. **比畫面**（見下方工具）：平常視角加兩個運鏡角度，打開 `*_sbs.jpg` 用眼睛看，不要只看數字。
@@ -151,13 +186,13 @@ node <腳本>/ms.js lit castle,hall      # 顯示卡時間：烘焙
 
 2026-12-30 的正常範圍（Intel 內顯、手機模式 1600×900、沒有怪物）：
 
-| | 正常值 |
+| | 六個場景的正常值 |
 |---|---|
 | 平常視角，差超過 16 階的像素 | 0.9%～6.4% |
 | 只畫場景 | 0.6～0.9 ms（即時算是 1.5～2.8 ms） |
 | 整幀，不含影子 | 1.0～1.3 ms |
-| 手機貼圖總量 | 320 MB，上限 441 MB |
-| 六個場景檔合計 | 10.4 MB |
+| 手機貼圖總量 | 333 MB（含雲巔石臺），上限 441 MB |
+| 場景檔合計 | 13.0 MB（含雲巔石臺 2.6 MB） |
 | 錯誤訊息、gl error | 0 |
 
 墓園與祭壇的運鏡近看，差超過 16 階的像素有 27%～51%，是已知的代價（地面反光固定、比較糊），不是烘壞了。

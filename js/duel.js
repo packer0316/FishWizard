@@ -22,7 +22,7 @@
 (function () {
   'use strict';
   const SG = window.SG, T = THREE, V3 = T.Vector3, TAU = Math.PI * 2;
-  const duel = SG.duel = { on: false, built: false, size: 12.5 };
+  const duel = SG.duel = { on: false, built: false, size: 12.5, eye: new V3(0, 1.7, 7.5) };      // eye = 玩家的眼睛；改了要連 tools/lit_worlds/duel.js 的 EYE 一起改、重烘
   const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, k) => a + (b - a) * k, smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
   /* ==================== 天空與雲海 ==================== */
@@ -31,7 +31,7 @@
   duel.sun = dirOf(SUN_AZ, .30);                                       // 打光用的方向：比畫面上的太陽高一點，影子才不會長到整片地都是黑的
   const U = {
     uTime: { value: 0 }, uWind: { value: .4 }, uStorm: { value: .4 }, uFlash: { value: 0 }, uFlashAz: { value: .7 },
-    uRune: { value: .3 }, uRuneCol: { value: new V3(.36, .62, 1) }, uFire: { value: 1 },
+    uRune: { value: .3 }, uRuneCol: { value: new V3(.36, .62, 1) }, uFire: { value: 1 }, uBake: { value: 0 },      // uBake：烘焙工具用，會動的雲氣先不畫
     tNight: { value: null }, tPuff: { value: null }, tCloud: { value: null }, tNoise: { value: null }, tRock: { value: null }, tRune: { value: null }, tAO: { value: null }
   };
   const bind = (s, more) => Object.assign(s, U, more);
@@ -48,7 +48,7 @@ vec3 duelHaze(vec2 h){
   float s = dot(h, SUN2) * 0.5 + 0.5; s *= s; float n = s * s; n *= n * n;
   vec3 c = mix(vec3(0.044, 0.060, 0.090), vec3(0.098, 0.100, 0.122), s);
   c = mix(c, vec3(0.66, 0.285, 0.105), n * 0.86);
-  c += vec3(0.10, 0.13, 0.20) * uFlash * (0.5 + 0.5 * cos(atan(h.x, -h.y) - uFlashAz));
+  if (uFlash > 0.0) c += vec3(0.10, 0.13, 0.20) * uFlash * (0.5 + 0.5 * cos(atan(h.x, -h.y) - uFlashAz));
   return c * mix(vec3(1.0), vec3(0.46, 0.56, 0.74), uStorm);
 }
 vec3 duelSky(vec3 d, float lod){
@@ -75,14 +75,18 @@ vec3 duelSky(vec3 d, float lod){
   c = mix(c, bandC, band * 0.78);
   c += vec3(0.95, 0.38, 0.11) * glow * glow * 0.42;
   // 半掩的太陽
-  vec2 sp = vec2(az, el - 0.050); float sr = length(sp), veil = smoothstep(0.38, 0.62, textureLod(tCloud, vec2(az * 1.1, el * 7.5) + vec2(uTime * 0.002, 0.45), lod).r + (el - 0.050) * 5.0);
+  vec2 sp = vec2(az, el - 0.050); float sr = length(sp);
+  if (sr < 0.34) {                                                     // 離太陽遠的地方亮度不到 1/2000，不用算
+  float veil = smoothstep(0.38, 0.62, textureLod(tCloud, vec2(az * 1.1, el * 7.5) + vec2(uTime * 0.002, 0.45), lod).r + (el - 0.050) * 5.0);
   c += vec3(1.0, 0.58, 0.22) * (2.4 * smoothstep(0.023, 0.018, sr) * veil + 0.85 * exp(-sr * 22.0) * (0.35 + 0.65 * veil));
+  }
   // 光束：從太陽往外散，越遠越淡
+  if (sr < 2.2) {
   float ra = atan(sp.y, sp.x), rays = textureLod(tNoise, vec2(ra * 0.55 + 0.11, 0.37 + uTime * 0.0016), 1.5).r * 0.65 + textureLod(tNoise, vec2(ra * 1.7, 0.71 - uTime * 0.0021), 2.0).g * 0.35;
   c += vec3(0.92, 0.50, 0.22) * smoothstep(0.42, 0.78, rays) * exp(-sr * 2.6) * smoothstep(0.03, 0.16, sr) * 0.36;
+  }
   // 遠方的閃電：只照亮那一帶的雲
-  float fd = abs(sin(0.5 * (atan(d.x, -d.z) - uFlashAz)));
-  c += vec3(0.62, 0.74, 1.0) * uFlash * (0.10 + 1.5 * L + 0.35 * n1) * exp(-fd * 4.4) * exp(-el * 1.5);
+  if (uFlash > 0.0) { float fd = abs(sin(0.5 * (atan(d.x, -d.z) - uFlashAz))); c += vec3(0.62, 0.74, 1.0) * uFlash * (0.10 + 1.5 * L + 0.35 * n1) * exp(-fd * 4.4) * exp(-el * 1.5); }
   return c;
 }
 float seaBase(float r){ return -6.9 + 2.5 * smoothstep(26.0, 13.0, r) + 1.4 * smoothstep(40.0, 160.0, r); }
@@ -124,7 +128,7 @@ float peak(float m, float D, float A, float sd, float az, float cut){
 }
 float crag(vec2 q, float sd){ float a = 1.0 - abs(textureLod(tCloud, vec2(q.x * 0.0125 + q.y * 0.004, q.y * 0.0060) + sd, 0.0).g * 2.0 - 1.0), b = 1.0 - abs(textureLod(tNoise, vec2(q.x * 0.036 - q.y * 0.008, q.y * 0.015) + sd, 0.0).r * 2.0 - 1.0); return a * 0.72 + b * 0.38; }
 void range(vec3 o, vec3 d, float D, float A, float sd, float cut, vec3 haze, float tMax, inout vec3 c){
-  float aa = dot(d.xz, d.xz), bb = dot(o.xz, d.xz), t = (-bb + sqrt(max(bb * bb - aa * (dot(o.xz, o.xz) - D * D), 0.0))) / aa; vec3 q = o + d * t; if (q.y > A * 1.1 || q.y < -9.0 || t > tMax) return;
+  float aa = dot(d.xz, d.xz), bb = dot(o.xz, d.xz), t = (-bb + sqrt(max(bb * bb - aa * (dot(o.xz, o.xz) - D * D), 0.0))) / aa; vec3 q = o + d * t; if (q.y > A * 1.09 - 6.9 || q.y < -9.0 || t > tMax) return;      // 山最高就到這裡（peak 的上限）
   float az = atan(q.x, -q.z), m = az * D, sc = 150.0 / D, H = peak(m * sc, D, A, sd, az, cut), px = t * 0.0013, al = smoothstep(-px, px, H - q.y); if (al <= 0.0) return;
   vec2 g = vec2(m, q.y) * sc * 1.25; float dp = H - q.y, sg = sign(SUNA - az + 0.001), e = 2.0, c0 = crag(g, sd), dl = (crag(g + vec2(e * sg, 0.0), sd) - c0), lit = smoothstep(-0.13, 0.16, dl) * (0.35 + 0.65 * c0);
   float strata = textureLod(tNoise, vec2(g.x * 0.004, g.y * 0.085 + c0 * 0.22 + sd), 0.0).g, near = exp(-abs(az - SUNA) * 1.1);
@@ -371,7 +375,7 @@ void main(){
   const AIR = sea => `
 {
   vec3 e = vW - cameraPosition; float dist = length(e); vec2 h = normalize(e.xz + 1e-5);
-  ${sea ? `if (vW.y < -0.4) {
+  ${sea ? `if (vW.y < -0.4 && uBake < 0.5) {
     float lod = clamp(log2(dist * 0.02), 0.0, 5.0), hh = seaH(vW.xz, lod);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, seaCol(vW.xz, vW.y + 0.6, h, lod, 0.0), smoothstep(1.5, -1.0, vW.y - hh));
   }` : ''}
@@ -386,7 +390,7 @@ void main(){
       bind(s.uniforms); WV(s);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aK, aC; varying vec4 vK, vC;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = aK; vC = aC;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vW, vWN; varying vec4 vK, vC; uniform sampler2D tRock, tRune; uniform float uRune, uFire; uniform vec3 uRuneCol; float gH = 0.0, gR = 0.8, gGlow = 0.0, gHot = 0.0;
+varying vec3 vW, vWN; varying vec4 vK, vC; uniform sampler2D tRock, tRune; uniform float uRune, uFire, uBake; uniform vec3 uRuneCol; float gH = 0.0, gR = 0.8, gGlow = 0.0, gHot = 0.0; vec3 gBake = vec3(0.0);
 ${SKY}`).replace('#include <map_fragment>', `
 {
   vec3 n = normalize(vWN), w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z; vec3 q = vW * 0.36 * vC.w;
@@ -414,8 +418,8 @@ ${SKY}`).replace('#include <map_fragment>', `
     float e = texture2D(tRune, vec2(vC.x, vC.y)).r, m = vC.z * smoothstep(0.0, 0.06, vC.y) * smoothstep(1.0, 0.94, vC.y) * smoothstep(0.70, 1.6, vW.y) * smoothstep(5.4, 4.2, vW.y) * smoothstep(0.32, 0.50, g.b * 0.6 + a.r * 0.5);
     float cut = smoothstep(0.42, 0.74, e) * m; gH -= cut * 0.03 * kF; c *= 1.0 - 0.62 * cut; gGlow = (cut + 0.22 * smoothstep(0.1, 0.5, e) * m) * 0.30;
   }
-  if (vK.z > 2.5 && vK.z < 3.5) { float k = smoothstep(0.35, 0.7, b.r * 0.7 + a.g * 0.4); c = vec3(0.012); gHot = (0.15 + 1.5 * k * k) * uFire * (0.75 + 0.35 * sin(uTime * 2.3 + vW.x * 9.0 + vW.z * 7.0)); }
-  diffuseColor.rgb = c * vK.w;
+  if (vK.z > 2.5 && vK.z < 3.5) { float k = smoothstep(0.35, 0.7, b.r * 0.7 + a.g * 0.4); c = vec3(0.012); gBake = vec3(0.0, 0.15 + 1.5 * k * k, 1.0); gHot = gBake.y * uFire * (0.75 + 0.35 * sin(uTime * 2.3 + vW.x * 9.0 + vW.z * 7.0)); }
+  gBake.x = gGlow; diffuseColor.rgb = c * vK.w;
 }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.3, 1.0);')
         .replace('#include <normal_fragment_maps>', BUMP('gH'))
@@ -439,7 +443,7 @@ ${SKY}`).replace('#include <map_fragment>', `
     m.onBeforeCompile = s => {
       bind(s.uniforms, { tFC: { value: X.tex_floor_col }, tFN: { value: X.tex_floor_nrm }, tFA: { value: X.tex_floor_arm } }); WV(s);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vW, vWN; uniform sampler2D tRock, tRune, tFC, tFN, tFA, tAO; uniform float uRune; uniform vec3 uRuneCol; float gH = 0.0, gR = 0.8, gWet = 0.0, gAO = 1.0; vec2 gN = vec2(0.0); vec3 gGlow = vec3(0.0);
+varying vec3 vW, vWN; uniform sampler2D tRock, tRune, tFC, tFN, tFA, tAO; uniform float uRune, uBake; uniform vec3 uRuneCol; vec3 gBake = vec3(0.0); float gH = 0.0, gR = 0.8, gWet = 0.0, gAO = 1.0; vec2 gN = vec2(0.0); vec3 gGlow = vec3(0.0);
 ${SKY}
 float h1(float x){ return fract(sin(x * 91.7 + 3.1) * 4375.85); }
 /* 中央的石板：一圈一圈切成扇形，縫不直、大小不一。傳回 (離縫多遠, 編號, 這圈的內徑, 外徑) */
@@ -487,10 +491,10 @@ vec4 slabs(vec2 p, vec3 w){
   float carve = max(smoothstep(0.42, 0.74, e), thin) * dead * broken * (0.45 + 0.55 * worn), vein = max(smoothstep(0.66, 0.98, e), smoothstep(lw * 0.62 + px * 0.8, 0.0, ln)) * mix(0.75, smoothstep(0.24, 0.62, k2.r * 0.55 + k1.b * 0.45), kF);
   c *= 1.0 - 0.60 * carve; gH -= carve * 0.014 * smoothstep(0.013, 0.004, px); gR = mix(gR, 0.9, carve);
   float flow = texture2D(tNoise, vec2(aa * 0.9, r * 0.35 - uTime * 0.05)).r, br = (0.55 + 0.45 * sin(uTime * 1.15 + aa * 2.0 + hs * 6.28)) * (0.55 + 0.9 * flow);
-  float live = dead * broken * dim * (1.0 - 0.8 * seam) * mix(br, 1.0, uRune * uRune * 0.6);
+  float still = dead * broken * dim * (1.0 - 0.8 * seam), live = still * mix(br, 1.0, uRune * uRune * 0.6), halo = 0.16 * carve + (0.20 * smoothstep(0.02, 0.5, e) + 0.15 * haloL) * dead * broken * (0.3 + 1.3 * k1.g);
   // 光從溝底透出來：中間一絲最亮、溝壁暗、外面一層淡淡的暈；顏色壓飽和，亮起來才不會變成粉筆線
   vec3 rcol = uRuneCol * uRuneCol * vec3(0.9) + uRuneCol * 0.10;
-  gGlow = (mix(rcol, uRuneCol, 0.30) * vein * carve * 1.5 + rcol * (0.16 * carve + (0.20 * smoothstep(0.02, 0.5, e) + 0.15 * haloL) * dead * broken * (0.3 + 1.3 * k1.g))) * live * (0.08 * uRune + 1.75 * uRune * uRune);
+  gGlow = (mix(rcol, uRuneCol, 0.30) * vein * carve * 1.5 + rcol * halo) * live * (0.08 * uRune + 1.75 * uRune * uRune);
   // 青苔、縫裡的泥
   float mossy = smoothstep(0.46, 0.62, w0.b * 0.55 + w1.g * 0.35 + seam * 0.30 + smoothstep(6.0, 11.5, r) * 0.10 - inC * 0.05), soil = seam * 0.8;
   c = mix(c, vec3(0.034, 0.029, 0.022) * (0.6 + k2.g), soil);
@@ -498,7 +502,7 @@ vec4 slabs(vec2 p, vec3 w){
   // 積水：低處才有，邊緣是一圈濕痕
   float low = w0.r * 0.62 + texture2D(tNoise, p * 0.095 + 0.77).g * 0.40 - 0.10 * (k1.r - 0.5) - 0.06 * mo + 0.035 * seam;
   gWet = smoothstep(0.560, 0.578, low); float damp = smoothstep(0.47, 0.565, low);
-  c *= 1.0 - 0.50 * damp - 0.15 * gWet; gR = mix(gR, 0.34, damp * 0.75 * (1.0 - mo)); gR = mix(gR, 0.07, gWet); gH *= 1.0 - gWet * 0.97; gN *= 1.0 - gWet * 0.97; gGlow *= 1.0 - 0.35 * gWet;
+  c *= 1.0 - 0.50 * damp - 0.15 * gWet; gR = mix(gR, 0.34, damp * 0.75 * (1.0 - mo)); gR = mix(gR, 0.07, gWet); gH *= 1.0 - gWet * 0.97; gN *= 1.0 - gWet * 0.97; gGlow *= 1.0 - 0.35 * gWet; gBake = vec3(vec2(vein * carve * 1.5, halo) * still * (1.0 - 0.35 * gWet), hs);
   gAO = texture2D(tAO, p / 28.0 + 0.5).r * mix(1.0, 0.55 + 0.45 * fa.r, 1.0 - inC) * (1.0 - 0.45 * seam);
   diffuseColor.rgb = c;
 }`)
@@ -514,7 +518,7 @@ if (gWet > 0.01) {
   totalEmissiveRadiance += min(duelSky(normalize(rr), 1.5), vec3(1.5)) * fr * gWet * (0.4 + 0.6 * gAO);
 }`)
         .replace('#include <fog_fragment>', AIR(false) + `
-{ // 雲從崖邊漫上來，貼著地面流
+if (uBake < 0.5) { // 雲從崖邊漫上來，貼著地面流
   float r = length(vW.xz); vec2 q = vW.xz * 0.07 + uTime * vec2(0.010, 0.006) * (0.5 + uWind);
   float n = textureLod(tCloud, q, 0.0).r * 0.65 + textureLod(tCloud, q * 2.7 + 0.3, 0.0).g * 0.35, lap = smoothstep(9.2, 13.4, r + (n - 0.5) * 7.0) * (0.45 + 0.35 * uWind) + smoothstep(0.52, 0.80, n) * smoothstep(3.0, 9.0, r) * 0.16;
   vec2 h = normalize(vW.xz - cameraPosition.xz + 1e-5);
@@ -593,6 +597,88 @@ void main(){
     const mesh = new T.Mesh(g, m); mesh.name = 'DuelAir'; mesh.frustumCulled = false; mesh.renderOrder = 60; mesh.castShadow = mesh.receiveShadow = false; return mesh;
   }
 
+  /* ==================== 光影烘好的石臺（平常用這個） ====================
+   * 岩石與地面的光照、陰影、水窪反光由 tools/lit_worlds 先算好（assets/worlds/CloudTerrace_v1.glb），每個像素查一張圖。反光照玩家眼睛的位置算：對決幾乎都站在那裡，只轉頭，所以看起來跟即時算的一樣。
+   * 會動的疊上去：符文與炭火的亮度、暴風與閃電的明暗、施法的光、火盆的閃爍、怪物的影子、貼地的雲氣、漫到崖壁的雲海。
+   * 上面的 rockMat、floorMat 是原始版，只有烘焙工具與 ?lit=0 會用。改了石頭、地面、打光（duel.light）、眼睛的位置，都要重跑 node tools/lit_worlds duel。
+   * 岩石圖的 a：1 → .75 是刻文多亮、.75 → .5 是炭火多亮。地面圖的 a：夕陽被擋住時剩幾成。符文圖：r = 溝底的光、g = 外圍的暈、b = 哪一塊石板（各自呼吸用） */
+  const BAKED = { storm: .3, fire: .84 }, STAGE = {
+    uSun: { value: 1 }, uAmb: { value: new V3(1, 1, 1) }, uView: { value: new T.Vector4(1, 1, 1, 0) }, uFlick: { value: new V3() }, uStage: { value: 0 }, uAt: { value: [new T.Vector4(), new T.Vector4()] }, uGlow: { value: [new V3(), new V3()] }
+  };
+  const AWAY = [.64, .70, .84, 2.5];                                    // 數字是跟即時版比平均亮度量出來的（場外 40 個鏡位）
+  duel.BAKED = BAKED; duel.uniforms = U;                                 // 給烘焙工具
+  function litMat(floor, map, info, glow) {
+    const page = floor ? 1 : 0, m = new T.ShaderMaterial({
+      name: floor ? 'DuelFloorLit' : 'DuelRocksLit', fog: false,
+      uniforms: bind({ tLit: { value: map }, uRange: { value: info.range[page] }, uAlbedo: { value: info.albedo }, uMax: { value: new V3().fromArray(info.glow) }, uShade: { value: new V3().fromArray(info.shade) }, tGlow: { value: glow || null } }, Object.assign({}, STAGE, SG.lit.moon)),
+      vertexShader: `attribute vec3 lit; varying vec3 vLit, vW;
+${floor ? 'varying vec3 vShadow; uniform mat4 uShadowMat;' : ''}
+void main(){
+  vLit = lit; vW = position; gl_Position = projectionMatrix * (viewMatrix * vec4(position, 1.0));
+${floor ? '  vShadow = (uShadowMat * vec4(position.x, position.y + 0.04, position.z, 1.0)).xyz; vShadow.z -= 0.0005;' : ''}
+}`,
+      fragmentShader: `varying vec3 vLit, vW; uniform sampler2D tLit, tGlow, tRock; uniform float uRange, uAlbedo, uStage, uSun, uRune, uFire; uniform vec3 uMax, uShade, uAmb, uFlick, uRuneCol, uGlow[2]; uniform vec4 uAt[2], uView;
+${SKY}${floor ? SG.lit.MOON : ''}
+float fires(){ vec3 x = vW.x - vec3(${FIRES.map(p => f(p.x)).join(', ')}), z = vW.z - vec3(${FIRES.map(p => f(p.z)).join(', ')}); return 1.0 + dot(uFlick, 1.0 / (1.0 + 0.3 * (x * x + z * z))); }
+vec3 spells(vec3 c, vec3 n){                                         // 施法光、對撞光：底色用烘好的顏色反推
+  vec3 g = vec3(0.0);
+  for (int i = 0; i < 2; i++) { vec3 d = uAt[i].xyz - vW; float r2 = dot(d, d), k = r2 / (uAt[i].w * uAt[i].w), fall = clamp(1.0 - k * k, 0.0, 1.0); g += uGlow[i] * max(dot(n, d) * inversesqrt(r2), 0.0) * fall * fall / max(r2, 0.01); }
+  return (c * uAlbedo + 0.012) * g * 0.3183;
+}
+void main(){
+  vec4 t = texture2D(tLit, vLit.xy / vLit.z); vec3 c = t.rgb * t.rgb * t.rgb * uRange;
+${floor ? `
+  float a = t.a * 2.0 - 1.0; vec3 dim = a + a * (1.0 - a) * uShade;         // 夕陽被擋住時每個顏色剩幾成：少的是暖光，影子偏藍
+  c *= (uAmb * dim + uSun * (1.0 - dim) * moonlit()) * fires();
+  vec2 p = vW.xz; float r = length(p);
+  if (uView.a > 0.0) c *= uView.rgb / (1.0 + uView.a * dot(c, vec3(0.2126, 0.7152, 0.0722))) * (1.0 + uView.a * 0.36 * (texture2D(tRock, p * 1.27 + 0.3).g - 0.45));      // 場外的鏡頭：烘進去的夕陽反光是從玩家眼睛看的，壓下來；離地面近、圖不夠細，疊一層石頭的細紋
+  if (uStage > 0.0) c += spells(c, vec3(0.0, 1.0, 0.0));
+  if (r < 5.7) {
+    vec3 g = textureLod(tGlow, vec2(p.x, -p.y) * ${f(1 / 11.6)} + 0.5, log2(max(length(vW - cameraPosition) * 0.09, 1.0))).rgb;
+    if (g.r + g.g > 0.006) {
+      float aa = atan(p.x, -p.y), flow = textureLod(tNoise, vec2(aa * 0.9, r * 0.35 - uTime * 0.05), 1.0).r, br = (0.55 + 0.45 * sin(uTime * 1.15 + aa * 2.0 + g.b * 6.28)) * (0.55 + 0.9 * flow);
+      vec3 rc = uRuneCol * uRuneCol * 0.9 + uRuneCol * 0.10;
+      c += (mix(rc, uRuneCol, 0.30) * g.r * uMax.x + rc * g.g * uMax.y) * mix(br, 1.0, uRune * uRune * 0.6) * (0.08 * uRune + 1.75 * uRune * uRune);
+    }
+  }
+  if (r > 3.0) {                                                       // 雲從崖邊漫上來，貼著地面流
+    vec2 q = p * 0.07 + uTime * vec2(0.010, 0.006) * (0.5 + uWind);
+    float n = textureLod(tCloud, q, 0.0).r * 0.65 + textureLod(tCloud, q * 2.7 + 0.3, 0.0).g * 0.35, lap = smoothstep(9.2, 13.4, r + (n - 0.5) * 7.0) * (0.45 + 0.35 * uWind) + smoothstep(0.52, 0.80, n) * smoothstep(3.0, 9.0, r) * 0.16;
+    if (lap > 0.004) c = mix(c, mix(vec3(0.115, 0.135, 0.17), duelHaze(normalize(p - cameraPosition.xz + 1e-5)) * 0.9, 0.55) * (0.65 + 0.7 * n), min(lap, 0.8));
+  }` : `
+  c *= uAmb * fires(); float g = (1.0 - t.a) * 4.0;
+  if (uStage > 0.0) c += spells(c, normalize(cross(dFdx(vW), dFdy(vW))));
+  if (g > 1.03) c += vec3(1.5, 0.42, 0.07) * (g - 1.0) * uMax.z * uFire * (0.75 + 0.35 * sin(uTime * 2.3 + vW.x * 9.0 + vW.z * 7.0));
+  else if (g > 0.02) c += uRuneCol * g * uMax.y * uRune * (0.7 + 0.3 * sin(uTime * 1.1 + vW.x));
+  if (vW.y < -0.4) {                                                   // 崖壁沒入雲海：雲會動，照天空同一張高度圖現算（只有場外的鏡頭看得到）
+    vec3 e = vW - cameraPosition; float dist = length(e), lod = clamp(log2(dist * 0.02), 0.0, 5.0), k = smoothstep(1.5, -1.0, vW.y - seaH(vW.xz, lod)); vec2 h = normalize(e.xz + 1e-5);
+    if (k > 0.004) c = mix(c, mix(seaCol(vW.xz, vW.y + 0.6, h, lod, 0.0), duelHaze(h), 1.0 - exp(-max(dist - 5.0, 0.0) * (0.0042 + 0.0014 * uStorm))), k);
+  }`}
+  gl_FragColor = vec4(c, 1.0);
+}`
+    });
+    m.extensions.derivatives = true; return m;
+  }
+  function buildLit(put) {
+    const glb = SG.assets.models.duel.scene, info = glb.userData;
+    const set = (t, mip) => { t.encoding = T.LinearEncoding; t.generateMipmaps = !!mip; t.minFilter = mip ? T.LinearMipmapLinearFilter : T.LinearFilter; t.magFilter = T.LinearFilter; t.wrapS = t.wrapT = T.ClampToEdgeWrapping; t.anisotropy = 1; return t; };
+    glb.children.slice().forEach(o => {
+      const floor = o.name === 'LitFloor', g = o.geometry; if (!floor && o.name !== 'LitSolid') return;
+      g.setAttribute('lit', g.attributes._lit); g.deleteAttribute('_lit');
+      const m = put(new T.Mesh(g, litMat(floor, set(o.material.map), info, floor ? set(o.material.emissiveMap, true) : null)), floor ? 'DuelFloor' : 'DuelRocks', floor ? 10 : 0, !floor, false);
+      m.onBeforeRender = feed;
+    });
+  }
+  /* 畫之前：施法光（杖尖）與對撞光目前的位置、亮度，還有怪物影子的矩陣 */
+  function feed(r, s, cam) {
+    const e = SG.env, p = cam.position, m = cam.matrixWorld.elements, away = smooth(.6, 1.6, p.distanceTo(duel.eye)); let sum = 0;
+    // 場外的鏡頭低低地朝著夕陽拍時，地面本來就會反光；其他角度平均只有一半亮，而且比較不黃
+    const face = -(m[8] * duel.sun.x + m[10] * duel.sun.z) / (Math.hypot(m[8], m[10]) * Math.hypot(duel.sun.x, duel.sun.z) + 1e-6), k = away * (1 - smooth(.72, 1, face) * smooth(4, 2, p.y));
+    STAGE.uView.value.set(mix(1, AWAY[0], k), mix(1, AWAY[1], k), mix(1, AWAY[2], k), AWAY[3] * k);
+    [e.spellLight, e.hitLight].forEach((l, i) => { const k = l.visible ? l.intensity : 0; sum += k; STAGE.uAt.value[i].set(l.position.x, l.position.y, l.position.z, l.distance || 1000); STAGE.uGlow.value[i].set(l.color.r * k, l.color.g * k, l.color.b * k); });
+    STAGE.uStage.value = sum; SG.lit.moonFeed();
+  }
+
   /* ==================== 打光 ==================== */
   let R3, scene, pm = null, envRT = null, kept = null;
   /* 環境反射：每次進場現烘一張（跟全場同尺寸，著色器才不用重新編譯），離場就丟掉，平常不佔記憶體 */
@@ -609,7 +695,7 @@ void main(){
     box.geometry.dispose(); box.material.dispose();
     return envRT.texture;
   }
-  const FIRE_I = [15, 14, 11], HEMI = 1.05, FILL = .95; let lit = false;
+  const FIRE_I = [15, 14, 11], HEMI = 1.05, FILL = .95, AMB = [.3, .26, .74], TINT = [.62, 1, 1.48]; let lit = false;      // 烘好的石臺：AMB = 天光隨暴風變暗、遠方閃電、近處閃電各影響多少；TINT = 閃電的顏色
   duel.light = function (on) {
     const e = SG.env; if (!duel.built || !!on === lit) return; lit = !!on;
     if (!on) {
@@ -640,7 +726,9 @@ void main(){
     U.uFlash.value = Math.max(near, far);
     if (lit) {
       const e = SG.env; e.fill.intensity = FILL + near * 2.6; e.hemi.intensity = (HEMI + U.uFlash.value * .9) * (1 - .3 * U.uStorm.value); e.moon.intensity = 4.1 * (1 - .45 * U.uStorm.value);
-      FIRES.forEach((p, i) => { const w = .84 + .09 * Math.sin(t * 9.1 + i * 2.7) + .08 * Math.sin(t * 22.3 + i * 5.1); e.torchLights[i].L.intensity = FIRE_I[i] * w; });
+      const S = U.uStorm.value, sky = 1 + AMB[0] * ((1 - .3 * S) / (1 - .3 * BAKED.storm) - 1), bolt = AMB[1] * U.uFlash.value + AMB[2] * near;      // 烘的時候是 BAKED.storm、沒有閃電：之後的明暗照比例乘（數字是跟即時版比出來的）
+      STAGE.uSun.value = .95 * (1 - .45 * S) / (1 - .45 * BAKED.storm); STAGE.uAmb.value.set(sky + bolt * TINT[0], sky + bolt * TINT[1], sky + bolt * TINT[2]);
+      FIRES.forEach((p, i) => { const w = .84 + .09 * Math.sin(t * 9.1 + i * 2.7) + .08 * Math.sin(t * 22.3 + i * 5.1); e.torchLights[i].L.intensity = FIRE_I[i] * w; STAGE.uFlick.value.setComponent(i, w / BAKED.fire - 1); });
     }
     if (duel.scroll) duel.scroll.update(dt, t); if (duel.loot) duel.loot.update(dt, t); if (duel.feathers) duel.feathers.update(dt, t);
   };
@@ -1223,10 +1311,11 @@ void main(){
   };
   duel.init = function (s, renderer) {
     if (duel.built) return; scene = s; R3 = renderer; const X = SG.assets.tex, root = duel.root = new T.Group(); root.name = 'Duel'; root.visible = false;
-    U.tNight.value = X.det_veilmoor_Night; U.tCloud.value = X.det_veilmoor_Cloud; U.tNoise.value = X.noise; U.tRock.value = X.det_rock; U.tRune.value = runeTex(); U.tPuff.value = puffTex();
-    const rocks = buildRocks(), stats = duel.stats = {}, tris = m => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, add = (m, name, order, cast, recv) => { m.name = name; m.renderOrder = order; m.castShadow = !!cast; m.receiveShadow = !!recv; root.add(m); stats[name] = tris(m); return m; };
-    U.tAO.value = aoTex(rocks.spots);
-    add(new T.Mesh(rocks.geo, rockMat()), 'DuelRocks', 0, true, true); add(new T.Mesh(floorGeo(), floorMat()), 'DuelFloor', 10, false, true); add(new T.Mesh(grassGeo(), grassMat()), 'DuelGrass', 1, false, true);
+    U.tNight.value = X.det_veilmoor_Night; U.tCloud.value = X.det_veilmoor_Cloud; U.tNoise.value = X.noise; U.tRock.value = X.det_rock; U.tPuff.value = puffTex();
+    const stats = duel.stats = {}, tris = m => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, add = (m, name, order, cast, recv) => { m.name = name; m.renderOrder = order; m.castShadow = !!cast; m.receiveShadow = !!recv; root.add(m); stats[name] = tris(m); return m; };
+    if (SG.lit.on) buildLit(add);
+    else { const rocks = buildRocks(); U.tRune.value = runeTex(); U.tAO.value = aoTex(rocks.spots); add(new T.Mesh(rocks.geo, rockMat()), 'DuelRocks', 0, true, true); add(new T.Mesh(floorGeo(), floorMat()), 'DuelFloor', 10, false, true); }
+    add(new T.Mesh(grassGeo(), grassMat()), 'DuelGrass', 1, false, true);
     add(skyMesh(), 'DuelSky', 50); add(airMesh(), 'DuelAir', 60);
     H = buildHand(); H.mesh.visible = shown; root.add(H.mesh); hand.mesh = H.mesh; hand.bones = H.uB; stats.DuelHand = H.tris; H.uB.forEach(m => m.identity());
     stats.scroll = buildScrolls(root); buildLoot(root); buildFeathers(root); stats.loot = MAXL * 4; stats.feathers = MAXF * 4;

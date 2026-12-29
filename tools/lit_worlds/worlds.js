@@ -10,6 +10,7 @@ module.exports={
   shrine:{source:'Shrine_v3.glb',out:'Shrine_v4.glb',keep:['Horizon']},
   hall:{source:'AstrolabeHall_v2.glb',out:'AstrolabeHall_v3.glb'},
   veilmoor:{source:'Veilmoor_v3.glb',out:'Veilmoor_v4.glb'},
-  library:{source:'RoyalLibrary_v2.glb',out:'RoyalLibrary_v3.glb'}
+  library:{source:'RoyalLibrary_v2.glb',out:'RoyalLibrary_v3.glb'},
+  duel:require('./duel')      // 雲巔石臺：鷹嘴獸大獎的場景
 };
 Object.defineProperty(module.exports,'ground',{value:ground});
