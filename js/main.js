@@ -264,6 +264,7 @@
     setLoad(0.79, '刻畫魔法陣…');
     await wait(10);
     await SG.perf.programs(function (p) { setLoad(0.79 + p * 0.11); });
+    if (SG.library) SG.library.bake(SG.gfx.renderer, SG.gfx.scene);   // 圖書館地板的光影：烘一次，之後每幀只查圖
     // 怪物頭像（自動面板的格子、鎖定圖示）：讀預先拍好的；外形改過、還沒重拍的才在這裡現場拍
     if (!showcase && SG.portraits) {
       setLoad(0.90, '為魔法生物畫像…');

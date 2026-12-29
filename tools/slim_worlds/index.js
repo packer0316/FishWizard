@@ -57,5 +57,16 @@ function write(g,parts,file){const j=JSON.parse(JSON.stringify(g.j)),bv=[],bufs=
    const s=src.primitives[o.p.pi],at={POSITION:put(P,'VEC3',34962,true),NORMAL:put(N,'VEC3',34962)};if(o.p.hasUV)at.TEXCOORD_0=put(Float32Array.from(o.U),'VEC2',34962);const n6=o.B.length,by=Buffer.alloc(Math.ceil(n6/2));o.B.forEach((b,t)=>{by[t>>1]|=(b&15)<<(4*(t&1));});
    return {attributes:at,indices:put(k>65535?Uint32Array.from(o.I):Uint16Array.from(o.I),'SCALAR',34963),material:s.material,mode:4,extras:{passes:by.toString('base64')}};});
   meshes.push({name:src.name,primitives:prims});n.mesh=meshes.length-1;});
- j.meshes=meshes;j.materials.forEach(m=>{m.doubleSided=true;});(j.images||[]).forEach(im=>{const v=g.j.bufferViews[im.bufferView];im.bufferView=view(g.bin.subarray(v.byteOffset||0,(v.byteOffset||0)+v.byteLength));});
+ j.meshes=meshes;j.materials.forEach(m=>{m.doubleSided=true;});
+ const recipe=L.CFG[w];
+ const embedded=recipe.materials?.(j);
+ (j.images||[]).forEach(im=>{
+   if(embedded?.has(im)){ im.bufferView=view(embedded.get(im));return; }
+   const v=g.j.bufferViews[im.bufferView], replacement=recipe.images?.[im.name];
+   if(replacement){
+     im.name=path.parse(replacement).name;
+     im.mimeType='image/png';
+     im.bufferView=view(fs.readFileSync(path.join(__dirname,replacement)));
+   }else im.bufferView=view(g.bin.subarray(v.byteOffset||0,(v.byteOffset||0)+v.byteLength));
+ });
  j.accessors=acc;j.bufferViews=bv;j.buffers=[{byteLength:at}];let js=Buffer.from(JSON.stringify(j));js=Buffer.concat([js,Buffer.alloc((4-js.length%4)%4,32)]);const h=Buffer.alloc(20),b=Buffer.alloc(8);h.write('glTF',0,'latin1');h.writeUInt32LE(2,4);h.writeUInt32LE(28+js.length+at,8);h.writeUInt32LE(js.length,12);h.write('JSON',16,'latin1');b.writeUInt32LE(at,0);b.write('BIN\0',4,'latin1');fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,Buffer.concat([h,js,b].concat(bufs)));}

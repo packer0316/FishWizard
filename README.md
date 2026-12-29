@@ -10,7 +10,7 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十六個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/models/miser/Miser_v12.glb`、`assets/models/wraith/Wraith_v4.glb`、`assets/models/treant/Treant_v3.glb`、`assets/models/dryad/Treant_v4.glb`、`assets/models/gargoyle/Gargoyle_v3.glb`、`assets/models/werewolf/Werewolf_v2.glb`、`assets/models/snowling/Snowling_v2.glb`、`assets/models/pumpkin/Pumpkin_v3.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v3.glb`、`assets/models/cockatrice/Cockatrice_v2.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十七個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/worlds/RoyalLibrary_v1.glb`、`assets/models/miser/Miser_v12.glb`、`assets/models/wraith/Wraith_v4.glb`、`assets/models/treant/Treant_v3.glb`、`assets/models/dryad/Treant_v4.glb`、`assets/models/gargoyle/Gargoyle_v3.glb`、`assets/models/werewolf/Werewolf_v2.glb`、`assets/models/snowling/Snowling_v2.glb`、`assets/models/pumpkin/Pumpkin_v3.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v3.glb`、`assets/models/cockatrice/Cockatrice_v2.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
@@ -104,7 +104,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。遊戲畫面上不顯示積分。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
-- **上傳包**需保留 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/models/miser/Miser_v12.glb`、`assets/models/wraith/Wraith_v4.glb`、`assets/models/treant/Treant_v3.glb`、`assets/models/dryad/Treant_v4.glb`、`assets/models/gargoyle/Gargoyle_v3.glb`、`assets/models/werewolf/Werewolf_v2.glb`、`assets/models/snowling/Snowling_v2.glb`、`assets/models/pumpkin/Pumpkin_v3.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v3.glb` 和 `assets/models/cockatrice/Cockatrice_v2.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/worlds/Moonkeep_v3.glb`、`assets/worlds/Square_v2.glb`、`assets/worlds/Shrine_v3.glb`、`assets/worlds/AstrolabeHall_v2.glb`、`assets/worlds/Veilmoor_v3.glb`、`assets/worlds/RoyalLibrary_v1.glb`、`assets/models/miser/Miser_v12.glb`、`assets/models/wraith/Wraith_v4.glb`、`assets/models/treant/Treant_v3.glb`、`assets/models/dryad/Treant_v4.glb`、`assets/models/gargoyle/Gargoyle_v3.glb`、`assets/models/werewolf/Werewolf_v2.glb`、`assets/models/snowling/Snowling_v2.glb`、`assets/models/pumpkin/Pumpkin_v3.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v3.glb` 和 `assets/models/cockatrice/Cockatrice_v2.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。
 - **更新平台上的版本**：點兩下「上傳平台.bat」。選版本（目前的資料夾或 main）→ 打包試開 → 確認 → 輸入平台密碼 → 上傳並核對線上版本。平台不用審核，傳完立刻上線。
   密碼不會寫進專案；選擇記住的話由 Windows 加密存在 `%LOCALAPPDATA%\ChineseFish`，執行 `上傳平台.bat --forget` 清除。平台一個帳號只能登入一處，上傳後瀏覽器要重新登入。
@@ -119,7 +119,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 | 咒語飛書 | ×2 | 成群飛行、拍動書頁的魔法書 |
 | 林地妖精 | ×3 | 發著磷光的小妖精 |
 | 灰林鴞 | ×5 | 抓著信卷的貓頭鷹信使 |
-| 南瓜小怪 | ×5 | 平時側滾，偶爾轉身向前翻滾或躍起，擊倒後瓜皮與瓜籽彈開、落地消融 |
+| 南瓜小怪 | ×5 | 平時側滾，偶爾轉身向前翻滾或躍起，擊倒時整顆炸開：瓜殼、碎瓜肉、汁液和火星往外噴，落地消融 |
 | 布朗尼家精 | ×8 | 提著燈的家事小精靈（蘇格蘭民間傳說） |
 | 小雪怪 | ×8 | 四隻一隊走過場地，隊尾偶爾停下來嗅聞，再用碎步追上 |
 | 石像鬼 | ×12 | 從城牆上活過來的石雕，在空中盤旋（哥德建築的滴水嘴獸） |
@@ -173,6 +173,7 @@ assets/worlds/Square_v2.glb  老城廣場的場景模型
 assets/worlds/Shrine_v3.glb  月桂祭壇的場景模型
 assets/worlds/AstrolabeHall_v2.glb  星盤宴會廳的場景模型
 assets/worlds/Veilmoor_v3.glb  紫霧墓園的場景模型
+assets/worlds/RoyalLibrary_v1.glb  皇家魔法圖書館、懸浮魔法書與 PBR 貼圖
 assets/pack_veilmoor.js  墓園天空、月面、遠山、地表與風場貼圖
 assets/models/miser/Miser_v12.glb  鐵鍊守財奴 V12 模型、骨架、動畫與 PBR 貼圖
 assets/models/wraith/Wraith_v4.glb  黑袍幽魂 V4 模型、骨架、動畫與 PBR 貼圖
@@ -203,7 +204,9 @@ js/env.js           場景：城堡中庭、遠景、天空、火盆、燈光
 js/castle.js        古堡的模型材質與火盆位置
 js/hall.js          星盤宴會廳的石板、燭火、星盤指針與室內照明
 js/veilmoor.js      紫霧墓園的動態雲影、滿月、低霧、草地與燭火
-js/worlds.js        場景輪替、老城廣場與月桂祭壇的日光及動態環境
+js/library.js       皇家魔法圖書館：緞面大理石地板（光影載入時烘一次）、木作與黃銅的 PBR 材質、窗光、懸浮書與燈光
+js/worlds.js        場景輪替、老城廣場與月桂祭壇的環境光及地面材質
+js/shrine.js        月桂祭壇的藍調暮色、火盆光暈、拱廊、石階、地坪鑲花、薄霧與櫻花
 js/fx.js            粒子、光束、金幣、擴散彈的電漿球與閃電
 js/shows.js         特殊生物的表演
 js/dice.js          巨石骰寶的骰子（模型、發光貼花、翻滾的劇本）
@@ -228,7 +231,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 開發用網址參數：`?showcase=all`（所有生物排排站）、`?showcase=giant`（單看一種）、`?demo=dragon`（開場直接觸發表演，可加 `&T=300` 指定總倍率）、
 `?only=hydra`（場上只出這一種）、
-`?lod=1`（生物用原始雕塑精度）、`?low=0`（九頭蛇、山丘巨人、古龍、林地妖精、咒語飛書、灰林鴞、貪婪寶箱，以及骰子、星輝命輪、龍焰石機、處刑台用回原本的面數；預設是低面數版：前三隻不到 1 萬面、妖精、飛書、灰林鴞不到 4 千面、寶箱不到 7 千面，三顆骰子合計與處刑台各不到 7 千面、命輪不到 1 萬面、石機約 3.3 萬面，由 `node tools/bake_slim.js` 產生，改了形體要重做；黑袍幽魂與布朗尼家精的減面版直接就是 GLB，由 `node tools/slim_glb.js` 產生）、`?scale=1`（固定解析度）、`?level=0..3`（固定畫質階梯）、`?gpu=high|low|mobile`（強制獨顯／內顯／手機設定）、`?despeckle=0`（關掉去孤立亮點濾鏡，用來對照）、`?merge=0`（怪物、主角、場景的材質都不合併，用來對照）、`?sharp=0`（手機的銳利化強度，0 = 關掉）、`?warp=rift`（換場用裂縫，`hole` = 黑洞）、
+`?lod=1`（生物用原始雕塑精度）、`?low=0`（九頭蛇、山丘巨人、古龍、林地妖精、咒語飛書、灰林鴞、貪婪寶箱，以及骰子、星輝命輪、龍焰石機、處刑台用回原本的面數；預設是低面數版：前三隻不到 1 萬面、妖精、飛書、灰林鴞不到 4 千面、寶箱不到 7 千面，三顆骰子合計與處刑台各不到 7 千面、命輪不到 1 萬面、石機約 3.3 萬面，由 `node tools/bake_slim.js` 產生，改了形體要重做；黑袍幽魂與布朗尼家精的減面版直接就是 GLB，由 `node tools/slim_glb.js` 產生；古樹人、樹精技能的魔藤和金幣也一起用回原本的，金幣現在一枚 80 面、原本 504 面）、`?blood=1`（打開 3D 血珠，見下面古樹人那一段）、`?scale=1`（固定解析度）、`?level=0..3`（固定畫質階梯）、`?gpu=high|low|mobile`（強制獨顯／內顯／手機設定）、`?despeckle=0`（關掉去孤立亮點濾鏡，用來對照）、`?merge=0`（怪物、主角、場景的材質都不合併，用來對照）、`?sharp=0`（手機的銳利化強度，0 = 關掉）、`?warp=rift`（換場用裂縫，`hole` = 黑洞）、
 `?char=0`（關掉怪物的角色光，對照用）。
 
 **角色光**（`SG.CFG.charLight`，[js/config.js](js/config.js)）：場景照月光與火光，怪物另外補一盞鏡頭左上前方的主光和一點中性補光，
@@ -245,7 +248,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   用來量某一種怪物的效能：看右上角資訊列在勾與不勾之間差多少，或按「全不選」再勾一種，就只出那一種。清單會記住（重新整理還在），目前禁了幾種標在「開發」鈕的角落。
 - **關閉陰影**：開關。開著時場景與怪物都不投影子，用來比較陰影吃多少效能（看右上角資訊列的 FPS、draws 與 tris）。切換當下不會卡；不會記住，重新整理就恢復有陰影。
 - **召喚怪物**：下拉選單挑種類（會記得上次選的），按「召喚」立刻在場中央放一隻，可以連按。
-- **切換場景**：「古堡／廣場／祭壇／宴廳／墓園」五顆按鈕，按了就開始轉場、切過去，亮的是目前的場景。表演進行中先記著，演完才切；切過去之後自動輪替重新計時。
+- **切換場景**：「古堡／廣場／祭壇／宴廳／墓園／圖書館」六顆按鈕，按了就開始轉場、切過去，亮的是目前的場景。表演進行中先記著，演完才切；切過去之後自動輪替重新計時。
   換過去之前再按目前的場景 = 取消，轉場會倒著收回去。
 - **轉場效果**：「黑洞／裂縫」二選一，亮的是目前選的。這裡只是選擇，按上面的場景按鈕就看得到，自動輪替也用同一種；正在播的那一次照原來的播完。
   選擇會記住，但只在開著開發工具時套用。正式的預設在 [js/config.js](js/config.js) 的 `warp`（`'hole'` 或 `'rift'`），網址加 `?warp=rift` 可以臨時指定。
@@ -288,13 +291,16 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 - **主角與場景也合併**（同一支 [js/slotmat.js](js/slotmat.js)，`S.scene`、`S.tint`、`S.flats`）：主角 2 種材質併成 1 種。每個場景把不透明的部位併成一種、鏤空的植物併成一種，只差顏色的石材把顏色寫進頂點。
   沒有怪物時的繪製次數（1080p，含影子與 13 次後製）：古堡 51 → 26、廣場 49 → 25、祭壇 39 → 29、宴會廳 38 → 23、墓園 54 → 26。
   - 鏤空的植物要排在建築前面畫，被葉子擋住的牆才不用算。
-  - 祭壇的楓葉與蕨類刻意不合併：貼圖大小不同，葉子又佔大半個畫面，合併後每個像素要多讀一張貼圖，比多畫兩次還慢。改合併的組合時要量顯示卡時間，不能只看繪製次數。
+  - 祭壇的櫻花與矮灌木分開繪製。櫻花使用 `tools/slim_worlds/sakura.png`，重建時嵌入場景模型，執行遊戲時不必另載。樹冠、薄霧與落花跟隨場景時間，轉場時隨祭壇一起隱藏。
+  - 祭壇的圓拱由 `tools/slim_worlds/shrine_arch.js` 建立，接在直達橫樑的柱身內側。兩座石門各以柱底中點為中心等比縮至 92%。階梯和神壇包邊共用一個網格，火盆光暈另畫一次。兩側地坪的弧形石板由材質繪製，保留怪物通行的平面。可用 `?world=shrine&cycle=0` 檢視完整效果。
+  - 遠山、高塔與浮島使用 `tools/slim_worlds/shrine_vale.webp`，重建時會嵌入場景的 Horizon 材質。天空依視線方向取樣，遠處的山谷依相機位置投影。前方三層山坡由 `js/shrine.js` 的 `foothills` 建立，依距離混入流霧並合併為一次繪製。
+  - 重建祭壇時，`tools/slim_worlds/shrine_statue.js` 讀取同目錄的 `MourningWizard.glb`，將巫師像、尖拱和底座放入中央石台，再依遊戲鏡位精簡幾何。底色、法線與粗糙度金屬度貼圖都嵌入場景模型。
 - **著色器不要用 `flat varying`**：Windows 的 Chrome（Direct3D）會替每個三角形多跑一段幾何著色器，怪物的顯示卡時間變成 1.6 倍。
 - **場景裡不要有透光材質**（`transmission` 大於 0）：只要一個，three.js 就把整個場景多畫一遍。匯入新的 GLB 場景時要檢查，玻璃改用半透明（見 [js/castle.js](js/castle.js) 的提燈）。
 - **著色器同時編譯**：`perf.programs` 先空跑一幀，把全部著色器交給瀏覽器同時編譯再等結果。這需要改 three.js，所以 `lib/three.min.js` 有兩處修改（寫在檔頭），換版本時要重新套用。
 - **骨架資料先送完再畫**：這一幀所有骨架排進同一張貼圖，開始畫之前一次送完（原本每幀要改四、五十張），三張輪流用，避免手機為了改一張還在用的貼圖而停下來等。
 - **手機照著色器排序**：電腦把怪物由近到遠畫，省下被擋住的光照計算；手機的顯示卡自己會處理遮擋，改成同一支著色器的排在一起，少換著色器、少重送燈光參數。
-- **分批預畫**：`perf.warm` 把五個場景、所有怪物與表演道具分批畫過一次，遊戲中不會再臨時編譯。
+- **分批預畫**：`perf.warm` 把六個場景、所有怪物與表演道具分批畫過一次，遊戲中不會再臨時編譯。
 
 ## 版權與素材來源
 
@@ -312,6 +318,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   [wraith.js](js/creatures/wraith.js) 為每隻幽魂建立獨立骨架和動畫播放器。靈魂鎖鏈從提燈掛點出發，依 [shows.js](js/shows.js) 的出鏈、收鏈和引爆時間播放動作。
 - **古樹人 V3** 使用獨立的 [Treant_v3.glb](assets/models/treant/Treant_v3.glb)。檔內有 14,662 個三角面、59 根骨骼、10 段動畫、8 組材質與 4 張貼圖。眼部由 `Watchfire` 材質直接發光，沒有眼球或瞳孔。
   [treant.js](js/creatures/treant.js) 用第 04 段播放巡場砸地。擊殺時切到第 05 段，在 0.95 秒張開雙掌貼地，接第 06 段持續施法。[shows.js](js/shows.js) 從兩掌中心放出魔藤，處理牽引與派彩。
+  魔藤一根短的 116 面、高的 142 面（原本 1,036／1,328 面），發光的紋路由著色器直接畫在藤身上。3D 血珠（[blood.js](js/blood.js)）最多 1,224 顆、約 7.8 萬面，預設關掉（`config.js` 的 `bloodDrops`）；藤上裹的血照樣有。
 - **樹精** 使用 [Treant_v4.glb](assets/models/dryad/Treant_v4.glb)，含 14,978 個三角面、107 個骨架節點、10 段動畫與 3 張貼圖。02 由十條根交替蠕行，04 與 05 站直、右手前伸半握，雙手分指施力。眼睛與笑口分開發光。
   樹精和古樹人共用「根脈纏繞」的倍率表與演出。樹精在巡場 1.32 秒取 `groundCast`、擊殺 0.95 秒取 `groundShow` 的地面座標，手掌位置獨立。吸收完成才從 06 轉入 09 或 10 倒地。
 - **石像鬼 V3** 使用 [Gargoyle_v3.glb](assets/models/gargoyle/Gargoyle_v3.glb)，內含 11,046 個三角面、31 根骨骼、6 段動畫與 4 張貼圖。
@@ -321,7 +328,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   用 `?showcase=cockatrice&act=1&sway=0` 查看展翼啼叫，或用 `?only=cockatrice` 查看行走。石化凝視在第 1 秒從 `gazeSocket` 發射，動作由 `06_Gaze` 銜接左右倒地。目標選擇、定身時間與派彩仍由 [shows.js](js/shows.js) 控制。
 - **小雪怪 V2** 使用 [Snowling_v2.glb](assets/models/snowling/Snowling_v2.glb)，含 7,498 個三角面、28 根骨骼、6 段動畫、4 種材質與 4 張內嵌貼圖。
 - **南瓜小怪 V3** 使用 [Pumpkin_v3.glb](assets/models/pumpkin/Pumpkin_v3.glb)，含 2,992 個三角面、23 根骨骼、6 段動畫、3 種材質與 5 張內嵌貼圖。
-  [pumpkin.js](js/creatures/pumpkin.js) 按模型內的 `rollingDistance` 逐幀計算位移。往左側滾時反向播放，讓笑臉朝向玩家。擊倒時從當下的姿勢銜接 `06_Burst`，沿用 GLB 的 fragments 資料與骨架動畫。14 塊帶切面的瓜皮和 6 顆瓜籽先散開彈跳，0.95 秒後由材質消融，1.6 秒後回收。
+  [pumpkin.js](js/creatures/pumpkin.js) 按模型內的 `rollingDistance` 逐幀計算位移。往左側滾時反向播放，讓笑臉朝向玩家。擊倒時從當下的姿勢銜接 `06_Burst`，沿用 GLB 的 fragments 資料與骨架動畫。14 塊帶切面的瓜皮和 6 顆瓜籽先散開彈跳（比 GLB 烘好的飛得更快、更遠、更高：`blast`、`FAR`、`HIGH`），同時用粒子噴出汁霧、汁液、碎瓜肉和火星（`spray`，一次約 260 顆，被石化的改噴石屑），0.95 秒後由材質消融，1.6 秒後回收。
 - **布朗尼家精 V3** 使用 [Brownie_v3.glb](assets/models/brownie/Brownie_v3.glb)，由 V2 的 14,826 面減到 6,933 個三角面，含 34 根骨骼、6 段動畫、6 種材質與 13 張內嵌貼圖。頭、含脖子與四肢的身體、衣服、燈籠各自獨立。
   [brownie.js](js/creatures/brownie.js) 依行程取樣碎步，在步態上疊加張望與受擊。提燈暖光跟隨火焰骨骼，跪倒時與燈芯一起熄滅。
 
@@ -336,6 +343,8 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   - 模型：`modular_fort_01`（城牆、城門、塔樓）、`large_castle_door`、`stone_fire_pit`、`treasure_chest`、`Lantern_01`、`rock_moss_set_01`
   - 貼圖：`monastery_stone_floor`、`stone_brick_wall_001`、`roof_slates_02`、
     `bark_willow`、`hessian_230`、`rough_linen`、`brown_leather`、`rock_face`
+- **古堡的月亮**：NASA 科學視覺化工作室的 [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720)（月球軌道器實拍的展開圖），投影成朝向地球的那一面，256×256 灰階、9 KB，直接寫在 [env.js](js/env.js)。
+  NASA 的素材一般不受著作權保護、可以商用，但不能讓人以為 NASA 替產品背書。
 - **介面（HUD、自動面板）**：按鈕（含擴散彈鈕與啟用時的電環）、底板、金幣圖示、鎖定準星、點陣數字取自公司內部專案 **TMDC_Zombie**
   （`assets/ui/`，清單見 [tools/ui_sprites.js](tools/ui_sprites.js)）。這些是公司內部素材，**對外發佈前需確認授權範圍**。
   獎圈的框、金葉與背光（`ring_*.png`）取自公司內部專案 **DragonTycoon3**，同樣需要確認。
@@ -372,9 +381,9 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 ## 五地輪替
 
-以「開啟遊戲.cmd」啟動。預設從古堡開始，每 180 秒遊戲時間輪換至老城廣場、月桂祭壇、星盤宴會廳、紫霧墓園，再回古堡。遇到演出、強制鏡頭或全場石化，等鏡頭交還後才轉場；轉場剛開始就遇到的話，先倒著收回去，演完再重來。暫停不計時。可在網址加上以下參數檢視環境。
+以「開啟遊戲.cmd」啟動。預設從古堡開始，每 180 秒遊戲時間輪換至老城廣場、月桂祭壇、星盤宴會廳、紫霧墓園、皇家魔法圖書館，再回古堡。遇到演出、強制鏡頭或全場石化，等鏡頭交還後才轉場；轉場剛開始就遇到的話，先倒著收回去，演完再重來。暫停不計時。可在網址加上以下參數檢視環境。
 
-- ?world=square、?world=shrine、?world=hall 或 ?world=veilmoor 從指定場景開場。
+- ?world=square、?world=shrine、?world=hall、?world=veilmoor 或 ?world=library 從指定場景開場。
 - ?world=castle&cycle=0 固定場景，適合對照。
 - ?world=square&cycle=12 每 12 秒切換，僅用於快速檢查。
 
@@ -387,7 +396,7 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 | 0～0.95 | 蓄力 | 場景中央裂開一個黑洞，魔杖牽出一道能量，周圍的光線被彎曲、往裡拉 |
 | 0.95～2.0 | 吞噬 | 畫面從邊緣撕開燃燒，沿著螺旋拉長、吸進去 |
 | 2.0～2.7 | 虛空 | 只剩黑洞、夾著符文的吸積盤與巫師的剪影；第 2.14 秒真正換場景，最後往內塌成一點 |
-| 2.7～4.1 | 爆發 | 新場景從那一點噴出來、反方向解開；光色跟著新場景（古堡藍紫、廣場金、祭壇翠綠、宴廳琥珀、墓園銀紫） |
+| 2.7～4.1 | 爆發 | 新場景從那一點噴出來、反方向解開，光色跟著新場景（古堡藍紫、廣場金、祭壇霧藍、宴廳琥珀、墓園銀紫、圖書館香檳金） |
 
 - 黑洞是每個像素照史瓦西黑洞的公式彎曲光線算出來的，扭曲在泛光之前做，所以光暈跟著一起變形。
 - 要調整：節奏改 `BURST`、`SWAP`、`DUR` 與 `pose(t)`，位置改 `CX`、`CY`，光色改 `TINT`。音效是 `warp.in`、`warp.out`。
@@ -409,4 +418,10 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
   音效是 `rift.crack`、`rift.open`、`rift.tear`。
 - 成本：1080p、Intel 內顯上每幀多約 1～3 毫秒，跟黑洞差不多（黑洞有一段不畫 3D 場景，裂縫沒有）。平常完全不執行，暫存的緩衝在演完時釋放。
 
-五份場景模型在 assets/worlds。平常視角每個場景畫 2,500～5,000 個三角面。這些 GLB 是 `node tools/slim_worlds` 從原始模型（在 git 688c955）減面產生的，任何鏡頭都看不到的面已經刪掉；換模型、改細節，或新增會飛到別處的運鏡，都要用它重做，用法寫在 [index.js](tools/slim_worlds/index.js) 開頭。每一面的用途（畫出來、投影子、平常視角看得到）存在 primitive.extras.passes，由 js/perf.js 讀取，手動改模型時須重算或移除這個欄位。墓園的天空、霧、短草與燭焰由 js/veilmoor.js 在遊戲內繪製。古堡的石牆與道具已在 Blender 組裝，城門兩側的月鑰守門人由原創三視圖經 Tripo 產模、Blender 整合，兩尊共用一份網格與 2K 青銅材質。古堡 V5 的牆磚、灰縫和磨損用 GLB 內的切線空間法線貼圖配合 fortDetail 呈現。門窗、迴廊和城垛保留實際深度。古堡使用 js/env.js 和 js/castle.js 套用夜景光照、火焰與地面法陣。寶箱怪物使用 assets/pack_chest.js，遊戲不再預載舊版 pack_fort.js 和 pack_models.js。換景只改環境顯示及光照，沿用角色、碰撞、攝影機、HUD 和結算。
+六份場景模型在 assets/worlds。
+
+用 `?world=library&cycle=0` 固定在皇家魔法圖書館。Tripo 魔法書和書座已拆成獨立節點。用 `node tools/library/build.js assets/worlds/RoyalLibrary_v1.glb` 重建遊戲版，會依運鏡範圍剔除看不到的背面。加上 `--full` 可保留這些面，供編輯或新增鏡位時檢查。遊戲版模型有 14,432 個三角面，加上燈暈與浮塵共 14,592 面。建置時會檢查合計不超過 18,000 面。後牆立柱的木條與黃銅嵌線是著色器畫的（room.js 的 post、library.js 的 cover），因為那個距離 3 公分才 1 個像素，做成模型會斷成一段一段的亮點。兩盞吊燈自成一批（lamps.js、library.js 的 lantern）：古銅殼、拋光黃銅飾圈、乳白玻璃燈泡，法線是平滑的；燈的光暈移到燈的前面，不然面片會切過燈身，留下一條硬邊。
+
+圖書館的地板是緞面拋光的淺色大理石，光影是烘焙的：載入時 js/main.js 呼叫一次 js/library.js 的 `library.bake`，把房間從地板下方映一次、上下拉長再糊開，連同柱腳與石階邊的陰影、窗光、燈光合成一張 512×341 的小貼圖（內顯約 0.05 秒），之後每幀地板只查一次圖。所以地板只有柔和的反光，看不出清楚的倒影，怪物也不會映在地上，只留影子與法術的反光。怪物的影子取陰影貼圖緊鄰的 5×5 格平均，邊緣是連續的漸層。1080p、Intel 內顯、39 隻怪物時，每幀比即時鏡面倒影省約 1.4 毫秒。改了房間、燈光或開場鏡位後不用另外處理，下次載入會重烘。石材與木紋是 ambientCG 的 CC0 材質（Marble014、Wood026），縮小後放在 tools/library。
+
+其餘五個場景在平常視角各畫 2,500～5,000 個三角面。這些 GLB 是 `node tools/slim_worlds` 從原始模型（在 git 688c955）減面產生的，任何鏡頭都看不到的面已經刪掉；換模型、改細節，或新增會飛到別處的運鏡，都要用它重做，用法寫在 [index.js](tools/slim_worlds/index.js) 開頭。每一面的用途（畫出來、投影子、平常視角看得到）存在 primitive.extras.passes，由 js/perf.js 讀取，手動改模型時須重算或移除這個欄位。墓園的天空、霧、短草與燭焰由 js/veilmoor.js 在遊戲內繪製。古堡的石牆與道具已在 Blender 組裝，城門兩側的月鑰守門人由原創三視圖經 Tripo 產模、Blender 整合，兩尊共用一份網格與 2K 青銅材質。古堡 V5 的牆磚、灰縫和磨損用 GLB 內的切線空間法線貼圖配合 fortDetail 呈現。門窗、迴廊和城垛保留實際深度。城門的兩個小窗格例外：鐵條在平常視角不到兩個像素，做成立體會一直閃，所以由 [castle_door.js](tools/slim_worlds/castle_door.js) 畫進門板貼圖。古堡使用 js/env.js 和 js/castle.js 套用夜景光照、火焰與地面法陣。寶箱怪物使用 assets/pack_chest.js，遊戲不再預載舊版 pack_fort.js 和 pack_models.js。換景只改環境顯示及光照，沿用角色、碰撞、攝影機、HUD 和結算。

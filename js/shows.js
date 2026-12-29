@@ -125,49 +125,57 @@
   function smooth(a, b, x) { return SG.smooth(a, b, x); }
 
   /* ---------- 魔藤（古樹人的表演用）：一根往內彎、長著尖刺的藤，從地底竄上來 ----------
-   * 所有的藤共用一個實例化網格（一次繪製）。藤身是焦黑的樹皮，兩道盤旋而上的脈絡、尖端與刺尖自己發著幽綠的光
+   * 短藤、高藤各一個實例化網格（各一次繪製），共用一份材質。藤身是焦黑的樹皮，兩道盤旋而上的脈絡、尖端與刺尖自己發著幽綠的光
    * （線性 HDR，會被泛光暈開成光暈），整根再用材質的 uHit 疊一層很淡、會呼吸的輪廓光。
    * 注意亮度的尺度：夜景裡被月光照到的地板大約只有 0.05，所以「淡淡的」光要壓在 0.02 以下，不然整根藤會變成一支綠色的燈管。 */
-  var ROOTS = 96, TALLS = 36, roots = [], rootMesh = null, tallMesh = null, rootMat = null, tallMat = null, aBld = null, aBlc = null, aBle = null, RD = new THREE.Object3D();
-  /* 兩款藤（pts = 中心線、N = 藤身的節數、r0 = 根部半徑、thorn = 尖刺從第幾節長到多高、vein = 發光脈絡的盤旋圈數）：
+  var ROOTS = 96, TALLS = 36, roots = [], rootMesh = null, tallMesh = null, rootMat = null, aBld = null, aBlc = null, aBle = null, RD = new THREE.Object3D();
+  /* 兩款藤（pts = 中心線、N = 中心線分成幾節、keep = 藤身只刻哪幾節、r0 = 根部半徑、thorn = 尖刺從第幾節長到多高、vein = 發光脈絡的盤旋圈數）。
+   * keep 是挑過的：跟 N 節全刻的外形差不到 2 公分；從地面下 25 公分開始，更下面永遠埋在土裡：
    *   ROOT_CURL  往內彎的短藤（圍成藤籠用）
    *   ROOT_TALL  高藤：根部斜著破土，上半段筆直往上、越來越細，尖端正好在原點的正上方 ——
    *              所以把怪物的身體中心放在原點正上方，就剛好被這根藤由下往上貫穿 */
-  var ROOT_CURL = { pts: [[1.05, -0.7, 0], [1.0, 0.25, 0.12], [0.78, 1.0, -0.08], [0.36, 1.55, 0.1], [-0.05, 1.72, 0]], N: 26, r0: 0.17, thorn: [6, 1], vein: 8.5 };
-  var ROOT_TALL = { pts: [[0.62, -0.9, 0.05], [0.55, 0.15, 0.12], [0.3, 1.0, -0.07], [0.07, 1.75, 0.04], [0, 2.4, 0], [0, 3.0, 0], [0, 3.6, 0]], N: 38, r0: 0.2, thorn: [9, 0.76], vein: 15 };
+  var ROOT_CURL = { pts: [[1.05, -0.7, 0], [1.0, 0.25, 0.12], [0.78, 1.0, -0.08], [0.36, 1.55, 0.1], [-0.05, 1.72, 0]], N: 26, keep: [4, 7, 10, 15, 17, 21, 23, 26], r0: 0.17, thorn: [6, 1], vein: 8.5 };
+  var ROOT_TALL = { pts: [[0.62, -0.9, 0.05], [0.55, 0.15, 0.12], [0.3, 1.0, -0.07], [0.07, 1.75, 0.04], [0, 2.4, 0], [0, 3.0, 0], [0, 3.6, 0]], N: 38, keep: [5, 8, 10, 15, 17, 22, 24, 28, 33, 38], r0: 0.2, thorn: [9, 0.76], vein: 15 };
   var T_TOP = 3.6, T_BURY = 3.75, T_BASE = 0.56;    // 高藤（大小 1）：尖端的高度、整根藏進地底要往下沉多少、破土的位置離原點多遠
   var VINE = [0.42, 1.65, 0.32];                    // 魔藤的光色
   function vine(k) { return [VINE[0] * k, VINE[1] * k, VINE[2] * k]; }
+  var V_BARK = SG.lin(0x1c1612), V_GLOW = SG.lin(0x66ff33), V_BRIGHT = 4.5;      // 樹皮、發光的地方的顏色；發光的倍率
+  var FULL = /[?&]low=0/.test(location.search);     // 比較用（跟怪物同一個參數，見 sdf.js）：藤也用回原本的面數，一根 1036／1328 面；平常是 116／142 面
   function makeRootGeo(spec) {
     var curve = new THREE.CatmullRomCurve3(spec.pts.map(function (q) { return new THREE.Vector3(q[0], q[1], q[2]); }));
-    var N = spec.N, R = 12, fr = curve.computeFrenetFrames(N, false), pos = [], nor = [], col = [], aM = [], aD = [], idx = [], p = new THREE.Vector3();
-    var c = SG.lin(0x1c1612), g = SG.lin(0x66ff33), i, j;
+    var N = spec.N, R = FULL ? 12 : 6, fat = FULL ? 1 : 1.05, fr = curve.computeFrenetFrames(N, false), pos = [], nor = [], col = [], aM = [], aD = [], aV = [], idx = [], p = new THREE.Vector3();
+    var c = V_BARK, g = V_GLOW, i, j;                // fat：六角形比圓細一點，補回來
     function radius(t) { return spec.r0 * Math.pow(1 - t, 0.75) + 0.012 + 0.03 * Math.sin(t * 19) * (1 - t); }
-    /* 一個頂點：e = 發光的程度（0 = 焦黑的樹皮、1 = 全亮） */
-    function V(x, y, z, nx, ny, nz, tone, e, ao) {
+    /* 一個頂點：e = 發光的程度（0 = 焦黑的樹皮、1 = 全亮）；ph、rad、ev = 著色器畫脈絡用的（見 VEIN_COLOR），省略 = 這裡沒有脈絡 */
+    function V(x, y, z, nx, ny, nz, tone, e, ao, ph, rad, ev) {
       pos.push(x, y, z); nor.push(nx, ny, nz);
       col.push(c[0] * tone + (g[0] - c[0] * tone) * e, c[1] * tone + (g[1] - c[1] * tone) * e, c[2] * tone + (g[2] - c[2] * tone) * e);
-      aM.push(0.9, 0, 4.5 * e, 0); aD.push(1 - e, 0, 1, ao);
+      aM.push(0.9, 0, V_BRIGHT * e, 0); aD.push(1 - e, 0, 1, ao); aV.push(rad ? ph : 0.5, rad || 1, ev || 0);
       return pos.length / 3 - 1;
     }
     // 藤身：焦黑的樹皮，只有最尖端帶一點光；埋在土裡的那一段不發光
-    for (i = 0; i <= N; i++) {
-      var t = i / N, rad = radius(t);
+    function glowAt(t) { return SG.smooth(0.2, 0.34, t) * (0.45 + 0.55 * t); }      // 脈絡越往尖端越亮，埋在土裡的那一段不亮
+    var rings = FULL ? Array.from({ length: N + 1 }, function (_, q) { return q; }) : spec.keep;
+    rings.forEach(function (i, n) {
+      var t = i / N, tip = !FULL && i === N, rad = tip ? 1e-4 : radius(t) * fat;       // 尖端收成一點
       curve.getPointAt(t, p);
       for (j = 0; j <= R; j++) {
         var a = j / R * TAU, cx = Math.cos(a), sy = Math.sin(a);
         var nx = fr.normals[i].x * cx + fr.binormals[i].x * sy, ny = fr.normals[i].y * cx + fr.binormals[i].y * sy, nz = fr.normals[i].z * cx + fr.binormals[i].z * sy;
-        V(p.x + nx * rad, p.y + ny * rad, p.z + nz * rad, nx, ny, nz, 0.75 + 0.4 * Math.sin(a * 3 + t * 9), SG.smooth(0.84, 1, t) * 0.55, 0.55 + 0.45 * t);
+        V(p.x + nx * rad, p.y + ny * rad, p.z + nz * rad, nx, ny, nz, 0.75 + 0.4 * Math.sin(a * 3 + t * 9), SG.smooth(0.84, 1, t) * 0.55, 0.55 + 0.45 * t, a / Math.PI - t * spec.vein / Math.PI, tip ? 0.012 : rad, FULL ? 0 : glowAt(t));
+        if (!n || j === R) continue;
+        var q = (n - 1) * (R + 1) + j;
+        idx.push(q, q + R + 1, q + 1);
+        if (!tip) idx.push(q + 1, q + R + 1, q + R + 2);                    // 收成一點的那一節，一邊一面就夠
       }
-    }
-    for (i = 0; i < N; i++) for (j = 0; j < R; j++) { var q = i * (R + 1) + j; idx.push(q, q + R + 1, q + 1, q + 1, q + R + 1, q + R + 2); }
-    // 發光的脈絡：兩道貼著藤身盤旋而上的細帶（比藤身的格點細得多，所以另外拉兩條帶子，線條才會銳利），越往尖端越亮
+    });
+    // 原本的脈絡：兩道貼著藤身盤旋而上的細帶（一根 336 面）。平常改由著色器直接畫在藤身上（VEIN_COLOR），不佔面數
     var M = 84, fv = curve.computeFrenetFrames(M, false);
-    for (var h = 0; h < 2; h++) {
+    for (var h = 0; FULL && h < 2; h++) {
       var v0 = pos.length / 3;
       for (i = 0; i <= M; i++) {
         var tv = 0.2 + 0.78 * i / M, fi = Math.round(tv * M), rv = radius(tv) + 0.005, hw = Math.min(0.02, rv * 0.5) / rv;
-        var av = h * Math.PI + tv * spec.vein, ev = SG.smooth(0.2, 0.34, tv) * (0.45 + 0.55 * tv);
+        var av = h * Math.PI + tv * spec.vein, ev = glowAt(tv);
         curve.getPointAt(tv, p);
         for (j = -1; j <= 1; j += 2) {
           var ca2 = Math.cos(av + j * hw), sa2 = Math.sin(av + j * hw);
@@ -177,30 +185,44 @@
       }
       for (i = 0; i < M; i++) { var b1 = v0 + i * 2; idx.push(b1, b1 + 1, b1 + 2, b1 + 1, b1 + 3, b1 + 2); }
     }
-    // 尖刺：沿著藤身交錯長出來的四角錐，往外、往尖端斜；刺尖帶一點光
+    // 尖刺：沿著藤身交錯長出來，往外、往尖端斜；刺尖帶一點光。原本是四角錐，平常只留兩面折成一片（雙面材質，從哪邊看都有寬度）
+    var K = FULL ? 4 : 3, wide = FULL ? 1 : 1.1;
     var tn = new THREE.Vector3(), nr = new THREE.Vector3(), ax = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3();
     for (i = spec.thorn[0]; i <= Math.min(N - 2, Math.floor(N * spec.thorn[1])); i++) {
-      var tt = i / N, an = i * 2.4, len = 0.3 * (1 - tt * 0.6), br = 0.05 * (1 - tt * 0.45);
+      var tt = i / N, an = i * 2.4, len = 0.3 * (1 - tt * 0.6), br = 0.05 * (1 - tt * 0.45) * wide;
       curve.getPointAt(tt, p); curve.getTangentAt(tt, tn);
       nr.copy(fr.normals[i]).multiplyScalar(Math.cos(an)).addScaledVector(fr.binormals[i], Math.sin(an));
       ax.copy(nr).addScaledVector(tn, 0.55).normalize();
       u.crossVectors(ax, tn).normalize(); w.crossVectors(ax, u);
       p.addScaledVector(nr, radius(tt) * 0.8);
       var b0 = pos.length / 3;
-      for (j = 0; j < 4; j++) {
-        var ca = Math.cos(j * Math.PI / 2), sa = Math.sin(j * Math.PI / 2), ox = u.x * ca + w.x * sa, oy = u.y * ca + w.y * sa, oz = u.z * ca + w.z * sa;
+      for (j = 0; j < K; j++) {
+        var ca = Math.cos(j * TAU / K), sa = Math.sin(j * TAU / K), ox = u.x * ca + w.x * sa, oy = u.y * ca + w.y * sa, oz = u.z * ca + w.z * sa;
         V(p.x + ox * br, p.y + oy * br, p.z + oz * br, ox, oy, oz, 0.8, 0, 0.6);
       }
       V(p.x + ax.x * len, p.y + ax.y * len, p.z + ax.z * len, ax.x, ax.y, ax.z, 1.2, 0.3, 1);
-      for (j = 0; j < 4; j++) idx.push(b0 + j, b0 + (j + 1) % 4, b0 + 4);
+      for (j = 0; j < (FULL ? 4 : 2); j++) idx.push(b0 + j, b0 + (j + 1) % K, b0 + K);
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('aM', new THREE.Float32BufferAttribute(aM, 4)); geo.setAttribute('aD', new THREE.Float32BufferAttribute(aD, 4));
+    geo.setAttribute('aV', new THREE.Float32BufferAttribute(aV, 3));
     geo.setIndex(idx);
     return geo;
   }
-  /* 高藤上的血（接在 cmat 的著色器裡；vRest = 模型座標）：藤身的上半段就在 y 軸上，所以繞著 y 軸的方向就是繞著藤身 */
+  /* 發光的脈絡（接在 cmat 的著色器裡）：兩道盤旋而上的細線，直接畫在藤身上。
+   * vV = 繞著藤身的角度減掉盤旋（單位 π，整數 = 脈絡的中線）、這裡的半徑（公尺）、亮度 */
+  function glsl(c) { return 'vec3(' + c.map(function (x) { return x.toFixed(5); }).join(', ') + ')'; }
+  var VEIN_COLOR = `
+{
+  float hw = min(0.02, vV.y * 0.5), d = abs(fract(vV.x + 0.5) - 0.5) * PI * vV.y;      // 線的半寬、離中線多遠（公尺）
+  float px = max(fwidth(vV.x) * PI * vV.y, 1e-4);                                       // 一個像素多寬：遠處線比像素細，畫淡一點，不會斷斷續續
+  gVn = clamp((hw - d) / px + 0.5, 0.0, 1.0) * min(1.0, 2.0 * hw / px) * step(1e-3, vV.z);
+  gVc = mix(${glsl(V_BARK)}, ${glsl(V_GLOW)}, vV.z);
+  diffuseColor.rgb = mix(diffuseColor.rgb, gVc, gVn);
+}
+`;
+  /* 高藤上的血（vRest = 模型座標）：藤身的上半段就在 y 軸上，所以繞著 y 軸的方向就是繞著藤身 */
   var F_ROUGH0 = 'float roughnessFactor = mix(clamp(vM.x + gRough, 0.04, 1.0), 0.88, uStone);';
   var F_EMIS0 = 'totalEmissiveRadiance += vColor.rgb * vM.z * (1.0 - uStone);';
   var BLOOD_COAT = `
@@ -239,33 +261,30 @@ if (vBle.g + vBle.b > 0.0) {
   function initRoots() {
     if (rootMesh) return;
     rootMat = SG.cmat.make({ detA: 'bark', scaleA: 1.6, bumpA: 0.02, rim: [0.006, 0.022, 0.008, 3.0] });
-    rootMat.side = THREE.DoubleSide;                // 尖刺很薄，兩面都畫比較保險
-    rootMesh = new THREE.InstancedMesh(makeRootGeo(ROOT_CURL), rootMat, ROOTS);
-    rootMesh.count = 0; rootMesh.castShadow = true; rootMesh.frustumCulled = false;
-    SG.gfx.scene.add(rootMesh);
-    // 高藤另外一份材質：每根多一個屬性 aBld（模型座標：血從哪個高度開始、到多高、往下淌了多長、濃度）——
-    // 貫穿怪物的那一段（從身體到藤尖）裹著一層濕亮的血，身體下方有幾道血順著藤往下淌（見 BLOOD_COAT）
-    tallMat = SG.cmat.make({ detA: 'bark', scaleA: 1.6, bumpA: 0.02, rim: [0.006, 0.022, 0.008, 3.0] });
-    tallMat.side = THREE.DoubleSide;
-    var tb = tallMat.onBeforeCompile;
-    tallMat.onBeforeCompile = function (sh) {
-      tb(sh);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aBld;\nattribute vec3 aBlc;\nattribute vec3 aBle;\nvarying vec4 vBld;\nvarying vec3 vBlc;\nvarying vec3 vBle;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBld = aBld; vBlc = aBlc; vBle = aBle;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vBld;\nvarying vec3 vBlc;\nvarying vec3 vBle;\nfloat gBl = 0.0, gBn = 0.5;')
+    rootMat.side = THREE.DoubleSide;                // 尖刺很薄，兩面都要畫
+    var base = rootMat.onBeforeCompile;
+    rootMat.onBeforeCompile = function (sh) {
+      base(sh);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aV;\nattribute vec4 aBld;\nattribute vec3 aBlc;\nattribute vec3 aBle;\nvarying vec3 vV;\nvarying vec4 vBld;\nvarying vec3 vBlc;\nvarying vec3 vBle;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvV = aV; vBld = aBld; vBlc = aBlc; vBle = aBle;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vV;\nvarying vec4 vBld;\nvarying vec3 vBlc;\nvarying vec3 vBle;\nfloat gBl = 0.0, gBn = 0.5, gVn = 0.0;\nvec3 gVc = vec3(0.0);')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + VEIN_COLOR)
         .replace(F_ROUGH0, BLOOD_COAT + F_ROUGH0 + '\nroughnessFactor = mix(roughnessFactor, 0.06, gBl);')
-        // 會發光的液體（幽魂的靈質）沾在藤上也發光：積得多的地方亮、斑駁的地方暗
-        .replace(F_EMIS0, F_EMIS0.replace(';', ' * (1.0 - gBl);') + BLOOD_GLOW);
+        // 脈絡自己發光；裹著血的地方遮住。會發光的液體（幽魂的靈質）沾在藤上也發光：積得多的地方亮、斑駁的地方暗
+        .replace(F_EMIS0, 'totalEmissiveRadiance += mix(vColor.rgb * vM.z, gVc * (vV.z * ' + V_BRIGHT.toFixed(2) + '), gVn) * (1.0 - uStone) * (1.0 - gBl);' + BLOOD_GLOW);
     };
-    tallMat.customProgramCacheKey = function () { return 'cm|bld'; };
-    var tg = makeRootGeo(ROOT_TALL);
-    aBld = new THREE.InstancedBufferAttribute(new Float32Array(TALLS * 4), 4); aBld.setUsage(THREE.DynamicDrawUsage);
-    aBlc = new THREE.InstancedBufferAttribute(new Float32Array(TALLS * 3), 3); aBlc.setUsage(THREE.DynamicDrawUsage);
-    aBle = new THREE.InstancedBufferAttribute(new Float32Array(TALLS * 3), 3); aBle.setUsage(THREE.DynamicDrawUsage);
-    tg.setAttribute('aBld', aBld); tg.setAttribute('aBlc', aBlc); tg.setAttribute('aBle', aBle);
-    tallMesh = new THREE.InstancedMesh(tg, tallMat, TALLS);
-    tallMesh.count = 0; tallMesh.castShadow = true; tallMesh.frustumCulled = false;
-    SG.gfx.scene.add(tallMesh);
+    rootMat.customProgramCacheKey = function () { return 'cm|vine'; };
+    // 每根藤多一個屬性 aBld（模型座標：血從哪個高度開始、到多高、往下淌了多長、濃度），只有高藤用到，短藤全是 0 ——
+    // 貫穿怪物的那一段（從身體到藤尖）裹著一層濕亮的血，身體下方有幾道血順著藤往下淌（見 BLOOD_COAT）
+    function mesh(spec, n) {
+      var g = makeRootGeo(spec), m = new THREE.InstancedMesh(g, rootMat, n);
+      [['aBld', 4], ['aBlc', 3], ['aBle', 3]].forEach(function (a) { var b = new THREE.InstancedBufferAttribute(new Float32Array(n * a[1]), a[1]); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(a[0], b); });
+      m.count = 0; m.castShadow = true; m.frustumCulled = false;
+      SG.gfx.scene.add(m);
+      return m;
+    }
+    rootMesh = mesh(ROOT_CURL, ROOTS); tallMesh = mesh(ROOT_TALL, TALLS);
+    var ta = tallMesh.geometry.attributes; aBld = ta.aBld; aBlc = ta.aBlc; aBle = ta.aBle;
     for (var i = 0; i < ROOTS + TALLS; i++) roots.push({ used: false, kind: 0, t: 0, s: 1, w: 1, hold: 1, rise: 0.32, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, pop: false });
   }
   /* 從共用的名單裡拿一根空的藤（kind：0 = 短藤、1 = 高藤；各有各的上限） */
@@ -344,8 +363,7 @@ if (vBle.g + vBle.b > 0.0) {
     if (nt) { tallMesh.instanceMatrix.needsUpdate = true; aBld.needsUpdate = aBlc.needsUpdate = aBle.needsUpdate = true; }
     if (n || nt) {
       rootMat.userData.u.uHit.value.set(VINE[0], VINE[1], VINE[2], 0.005 + 0.003 * Math.sin((SG.time || 0) * 7));
-      tallMat.userData.u.uHit.value.copy(rootMat.userData.u.uHit.value);
-      tallMat.userData.u.uTime.value = SG.time || 0;                 // 藤上靈質的螢光點閃爍
+      rootMat.userData.u.uTime.value = SG.time || 0;                 // 藤上靈質的螢光點閃爍
     }
   }
   S.init = function () { initRoots(); if (SG.dice) SG.dice.init(); if (SG.wheel) SG.wheel.init(); if (SG.slots) SG.slots.init(); if (SG.scaffold) SG.scaffold.init(); if (SG.cards) SG.cards.init(); };                               // 啟動時先建好，著色器才會跟其他東西一起預先編譯
@@ -3132,6 +3150,35 @@ if (vBle.g + vBle.b > 0.0) {
     }
   }
 
+  /* 拖行時鐵鍊擦地的火花：左、右手各一個點，就是那條鍊子從手腕垂下來、第一個碰到地板的地方（再後面的鍊節平貼在地上）。
+   * 每幀從骨架找，手抬高、鍊子甩動時點會跟著移動。拖得越快噴得越多，往拖行的反方向、斜上方甩 */
+  function msTouch(m, side, out) {
+    var low = 0.064 * m.size, i, e, y, x0, y0, z0;                                       // 鍊節躺平時中心離地約 0.045～0.057 × size
+    for (i = 0; i < 16; i++) {
+      e = m.inst.bones['c' + side + i].matrixWorld.elements; y = e[13];
+      if (y <= low) {
+        if (!i) return out.set(e[12], 0.03, e[14]);
+        y = (y0 - low) / Math.max(1e-4, y0 - y); return out.set(x0 + (e[12] - x0) * y, 0.03, z0 + (e[14] - z0) * y);
+      }
+      x0 = e[12]; y0 = y; z0 = e[14];
+    }
+    return null;                                                                       // 整條都離地
+  }
+  function msGrind(sh, dt) {
+    var d = sh.data, fx = SG.fx, k = Math.min(1, (sh.t - d.t0) / d.dragD), sp = 6 * k * (1 - k), v = sp * d.dist / d.dragD, j, n, p, w, b, h;
+    for (j = 0; j < 2; j++) {
+      p = msTouch(sh.m, j ? 'R' : 'L', MV3); if (!p) continue;
+      n = dt * 170 * sp * (0.25 + 1.5 * rnd()); n = Math.floor(n) + (rnd() < n % 1 ? 1 : 0);
+      if (n) fx.glow(p.x, 0.05, p.z, (0.2 + 0.14 * rnd()) * MS_K, 0.09 * MS_K, 0.08, [1.7, 0.72, 0.15]);              // 接觸點燒紅的一小點
+      while (n-- > 0) {
+        w = 0.55 + 0.9 * rnd(); b = v * (0.1 + 0.55 * rnd()); h = rnd() < 0.25 ? 1 : 0;              // h = 剛磨下來、最燙的那幾顆
+        fx.emit(p.x + (rnd() - 0.5) * 0.05, p.y, p.z + (rnd() - 0.5) * 0.05,
+          -d.dir.x * b + (rnd() - 0.5) * 3.2, 0.6 + 4.2 * rnd() * rnd() * (0.5 + 0.5 * sp), -d.dir.z * b + (rnd() - 0.5) * 3.2,
+          0.26 + 0.5 * rnd(), 0.055 * w, 0.012, 3.4 * w, (1.5 + 1.0 * h) * w, (0.36 + 0.9 * h) * w, fx.S.SPARK, 9, 0.7, 0.06, 0, 0, 0, 0, 0.02, 1.3);
+      }
+    }
+  }
+
   // fan 指向整疊牌的握點，+Y 朝牌頂、+Z 朝牌背。偏移以原尺寸設計，依 MS_K 轉為世界單位。
   //   MS_FAN_TILT / MS_FAN_OUT：整疊牌往玩家那邊推出去、牌頂再往前傾，不會跟垂下來的長鼻子重疊（握點附近幾乎不動，手還是握著）
   //   MS_FAN_GAP：相鄰兩張牌前後錯開的距離，要比木牌的厚度（cards.js CT × 牌高 ≈ 12 公釐）大，才不會互相穿過
@@ -3351,10 +3398,9 @@ if (vBle.g + vBle.b > 0.0) {
           var cp = msSpill(sh, 28, 1.3, [2.5, 5]); sfx.play('coins.m', { x: cp.x, y: cp.y, z: cp.z, gain: 0.8 });   // 被鍊子一扯：錢袋噴出一把金幣
         }
       } else if (ph === 'drag') {
-        // ---- 拖行：仰躺著被拖到中庭正中央；身後揚起塵土、鍊子擦出火星 ----
+        // ---- 拖行：仰躺著被拖到中庭正中央；身後揚起塵土（鍊子擦地的火花見 msGrind，取樣完骨架才放） ----
         k = Math.min(1, pt / d.dragD); sp = 6 * k * (1 - k);
         if (rnd() < dt * 30 * sp) fx.smoke(d.B.x - d.dir.x * 0.7 * MS_K, 0.12, d.B.z - d.dir.z * 0.7 * MS_K, 1, 0.5, 0.7, [0.13, 0.12, 0.1], 0.35, 0.5, 1.1);
-        if (rnd() < dt * 40 * sp) fx.burst(d.B.x + d.dir.x * 0.6 * MS_K, 0.08, d.B.z + d.dir.z * 0.6 * MS_K, 3, 1.5, 4, 0.3, 0.035, [3.0, 1.7, 0.5], 9, 0.04, 0.6);
         if (d.snd && d.snd.drag) d.snd.drag.set({ x: d.B.x, y: 0.3 * MS_K, z: d.B.z, gain: 0.5 + 0.5 * Math.min(1, sp) });
         if (rnd() < dt * 26 * Math.min(1, sp + 0.3)) {                                         // 一路從錢袋掉出金幣，留在拖過的地上
           var tp = msSpill(sh, 1, 0.5, [0.5, 2]);
@@ -3427,7 +3473,7 @@ if (vBle.g + vBle.b > 0.0) {
           sfx.play('miser.gasp', { x: d.B.x, y: 1.6 * MS_K, z: d.B.z }); sfx.duck(-6, 1.5);
         }
         if (pt >= MS.FLIP + 0.7 && msOnce(d, 'scatter')) {
-          if (CD && CD.inHand().length) { CD.scatter(msDeckY(sh), 1.67 * MS_K); sfx.play('card.scatter', { x: d.B.x, y: 1.2 * MS_K, z: d.B.z + 0.5 * MS_K }); }
+          if (CD && CD.inHand().length) { CD.scatter(SC && SC.edge ? 0 : msDeckY(sh), 1.67 * MS_K, SC && SC.edge); sfx.play('card.scatter', { x: d.B.x, y: 1.2 * MS_K, z: d.B.z + 0.5 * MS_K }); }
           if (CD) CD.discard(d.card);
         }
         if (pt >= MS.FLIP + 0.7 + MS.SCAT) msGo(d, 'aim', t);
@@ -3458,6 +3504,7 @@ if (vBle.g + vBle.b > 0.0) {
         }
       }
       msSample(sh);
+      if (d.ph === 'drag') msGrind(sh, dt);
       if (d.ph === 'draw' && E.pt >= 0.8 && msOnce(d, 'deal')) {
         anchor(m, 'drawSocket', MV1);
         if (CD) CD.deal(5, { from: MV1, size: MS.CARDH, motionScale: MS_K });

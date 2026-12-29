@@ -14,7 +14,8 @@
  *   SG.blood.drip(src, o)       從 src 往下淌、滴：o = { rate 每秒幾滴, r, spread 散開的範圍, link 接成細流的機率, col }；
  *                               回傳把手：h.rate / h.link 可以隨時改，h.stop() 停掉
  *   SG.blood.clear()            全部清掉
- *   SG.blood.BLOOD / INK / SOUL 常用的顏色（血、書的墨水、幽魂會發光的靈質） */
+ *   SG.blood.BLOOD / INK / SOUL 常用的顏色（血、書的墨水、幽魂會發光的靈質）
+ * 目前關掉（SG.CFG.bloodDrops，config.js）；網址 ?blood=1／?blood=0 可以蓋過它 */
 (function () {
   'use strict';
   var SG = window.SG, rnd = Math.random, TAU = Math.PI * 2;
@@ -202,7 +203,8 @@ if (vEm.b + vEm.g > 0.0) {
   }
 
   B.init = function (scene) {
-    if (dMesh) return;
+    var q = SG.qs.get('blood');
+    if (dMesh || !(q !== null ? q !== '0' : SG.CFG.bloodDrops)) return;      // 關掉的時候網格、著色器都不建，jet／splash／drip 也就沒有作用
     // 球的經線切成奇數段：赤道上沒有頂點，上下兩半才能乾淨地推開成膠囊
     function capGeo(n) {
       var g = new THREE.SphereGeometry(1, 8, 5), a = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);

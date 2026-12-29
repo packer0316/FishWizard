@@ -23,7 +23,8 @@
  *                                                 toQ 跟 fan 的 quat 同一個約定（+z 朝鏡頭）：翻完之後「牌面」朝 toQ 的 +z、牌的上方 = toQ 的 +y。
  *                                                 翻到側面的那一刻（約 0.58 × dur）噴一小撮金色火花（鬼牌是紫色），並呼叫 SG.cards.onFlip(i, face)（有設定的話）
  *   SG.cards.discard(i)                           翻開的牌飄走、燒成餘燼
- *   SG.cards.scatter(floorY)                      手上剩下的牌全部掉下來：翻滾、飄落、平躺在 floorY 上
+ *   SG.cards.scatter(floorY, forward, edge)       手上剩下的牌全部掉下來：翻滾、飄落、平躺在 floorY 上。forward = 至少往前飛多快；
+ *                                                 edge = SG.scaffold.edge（可省略）：台子範圍內躺在台面上，壓在邊緣的滑出去、翻下來，其餘掉到 floorY（地面）
  *   SG.cards.dissolve(dur)                        還看得到的牌全部燒成餘燼（預設 1.2 秒），結束時自動 hide()
  *   SG.cards.hide()                               立刻收掉
  *   SG.cards.update(dt)                           每幀呼叫（不會自己跑：要由表演的 update 叫；同一幀叫兩次只算一次）
@@ -549,7 +550,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
       group.add(mesh);
       cards.push({ i: i, mesh: mesh, mat: m, u: m.userData.c, cu: m.userData.u, st: 'off', pos: new THREE.Vector3(), vel: new THREE.Vector3(), q: new THREE.Quaternion(), tp: new THREE.Vector3(), tq: new THREE.Quaternion(),
         size: 0.42, sc: 1, hov: 0, hovT: 0, tug: 0, t: 0, delay: 0, face: null, p0: new THREE.Vector3(), q0: new THREE.Quaternion(), to: new THREE.Vector3(), toQ: new THREE.Quaternion(), dur: 0.8,
-        flipped: false, glow: 0, burn: 0, burnT: 0, burnD: 1, av: new THREE.Vector3(), w: 0, ph: 0, lat: new THREE.Vector3(), floorY: 0, flat: new THREE.Quaternion(), seed: rnd() });
+        flipped: false, glow: 0, burn: 0, burnT: 0, burnD: 1, av: new THREE.Vector3(), w: 0, ph: 0, lat: new THREE.Vector3(), floorY: 0, edge: null, base: 0, lift: 0, ord: 0, off: false, settle: 0, flat: new THREE.Quaternion(), seed: rnd() });
     }
     SG.gfx.scene.add(group);
     // 預熱：擺在地底畫幾幀（著色器、陰影、貼圖上傳），畫過就自己藏起來
@@ -644,7 +645,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     c.av.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(); c.w = 1.5 + 2 * rnd();
     startBurn(c, 0.15, 0.85);
   };
-  C.scatter = function (floorY, forward) {
+  C.scatter = function (floorY, forward, edge) {
     var i, c, m = hand.length;
     for (i = 0; i < m; i++) {
       c = cards[hand[i]];
@@ -656,7 +657,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
       if (forward) c.vel.z = Math.max(c.vel.z, forward);      // 越過台前的籃緣再落下
       c.av.set(rnd() - 0.5, (rnd() - 0.5) * 0.4, rnd() - 0.5).normalize(); c.w = 4 + 5 * rnd();
       c.ph = rnd() * TAU; c.lat.set(rnd() - 0.5, 0, rnd() - 0.5).normalize();
-      c.floorY = (floorY || 0) + CT * c.size * (0.55 + 1.1 * i);          // 木牌有厚度：墊高半片，疊著的再墊一片
+      c.floorY = c.base = floorY || 0; c.edge = edge || null; c.lift = 0; c.ord = 0; c.off = false; c.settle = 0.45 * c.motionScale;
       c.st = 'fall'; c.t = 0; c.landed = false;
     }
     hand.length = 0;
@@ -821,9 +822,43 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     }
     if (!alive) C.hide();
   };
+  /* 牌往水平方向 (nx, nz) 伸出去多遠（從中心算） */
+  var RX = new THREE.Vector3(), EG = {}, order = 0;
+  function reach(c, q, nx, nz) {
+    RX.set(1, 0, 0).applyQuaternion(q); var a = Math.abs(RX.x * nx + RX.z * nz);
+    RX.set(0, 1, 0).applyQuaternion(q); return (a * CW / 2 + Math.abs(RX.x * nx + RX.z * nz) / 2) * c.size;
+  }
+  /* 兩張平躺的牌有沒有疊到（四條邊的方向都分不開 = 疊到） */
+  function covers(a, b) {
+    for (var i = 0; i < 4; i++) {
+      RX.set(i & 1 ? 0 : 1, i & 1 ? 1 : 0, 0).applyQuaternion(i < 2 ? a.flat : b.flat);
+      var x = RX.x, z = RX.z;
+      if (Math.abs((a.pos.x - b.pos.x) * x + (a.pos.z - b.pos.z) * z) > reach(a, a.flat, x, z) + reach(b, b.flat, x, z)) return false;
+    }
+    return true;
+  }
+  /* 要墊多高：底下壓著比它早落地的牌才墊（一片的厚度），單獨躺著的就貼在地上 */
+  function pile(c) {
+    var y = 0, i, o;
+    for (i = 0; i < cards.length; i++) {
+      o = cards[i];
+      if (o !== c && o.ord && (!c.ord || o.ord < c.ord) && (o.st === 'rest' || o.st === 'fall') && o.base === c.base && covers(c, o)) y = Math.max(y, o.lift + CT * o.size * 1.04);
+    }
+    return y;
+  }
+  /* 翻出台緣：外側往下栽、離開台子，接下來落到地面 */
+  function tip(c, e) {
+    var v = c.vel.x * e.nx + c.vel.z * e.nz, w = Math.max(0, 0.8 * c.motionScale - v);
+    c.vel.x += e.nx * w; c.vel.z += e.nz * w;
+    c.landed = false; c.off = true; c.ord = 0; c.base = c.floorY; c.settle = 0.2 * c.motionScale;
+    c.av.set(e.nz, 0, -e.nx); c.w = 5 + 3 * rnd(); c.lat.multiplyScalar(0.25);
+  }
   /* 飄落：重力 + 很大的空氣阻力、左右飄、翻滾；快到地面時轉平，落地後滑一下停住 */
   function fall(c, dt) {
-    var h = c.pos.y - c.floorY, air = !c.landed;
+    var e = c.edge && c.edge(c.pos.x, c.pos.z, EG), air = !c.landed, thick = CT * c.size * 0.55, y0 = c.pos.y, slip = false, gap = 0, r;
+    if (!c.off) c.base = e && e.d > 0 ? e.y : c.floorY;                       // 還在台子上空：底下是台面就落在台面，否則是地面
+    r = pile(c); c.lift = air ? r : c.lift + (r - c.lift) * (1 - Math.exp(-dt * 25));
+    var floor = c.base + c.lift + thick, h = c.pos.y - floor;
     c.vel.y -= 9.8 * c.motionScale * dt;
     c.vel.multiplyScalar(Math.exp(-dt * 3.2));
     if (air) c.vel.addScaledVector(c.lat, Math.sin(c.t * 7 + c.ph) * 4.0 * c.motionScale * dt);       // 左右飄只在空中（落地後還加，速度永遠停不下來）
@@ -837,13 +872,26 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
       V2.set(0, 1, 0).applyQuaternion(c.q); V2.y = 0; if (V2.lengthSq() < 1e-6) V2.set(0, 0, 1); V2.normalize();
       E0.set(down ? PI / 2 : -PI / 2, Math.atan2(V2.x, V2.z) + (down ? 0 : PI), 0, 'YXZ'); c.flat.setFromEuler(E0);
     }
-    var settle = 0.45 * c.motionScale;
-    if (h < settle) c.q.slerp(c.flat, 1 - Math.exp(-dt * (4 + 18 * (1 - h / settle))));
-    if (c.pos.y <= c.floorY) {
-      c.landed = true;                                                    // 落地：平躺的方向就此固定，不再重算
-      c.pos.y = c.floorY; c.vel.y = 0; c.vel.x *= Math.exp(-dt * 9); c.vel.z *= Math.exp(-dt * 9);
+    if (h < c.settle) c.q.slerp(c.flat, 1 - Math.exp(-dt * (4 + 18 * (1 - Math.max(0, h) / c.settle))));
+    e = c.edge && c.edge(c.pos.x, c.pos.z, EG);
+    if (e && !c.off) {
+      if (e.d <= 0 && (!air || (y0 >= e.y && c.pos.y < e.y + thick))) {       // 中心出了台緣：在台面上滑出去的、掉下來時裡側磕到台緣的，都往外翻下去；夠遠的直接往下掉
+        if (!air || -e.d < reach(c, c.q, e.nx, e.nz)) tip(c, e); else { c.off = true; c.base = c.floorY; }
+        return;
+      }
+      slip = e.d > 0 && !air && e.d < 0.6 * reach(c, c.flat, e.nx, e.nz);     // 懸出去太多：躺不住，順勢滑出去
+    }
+    if (c.off && e && c.pos.y < e.y + thick) {                                // 台子旁邊：牌不能插進裙板裡
+      gap = reach(c, c.q, e.nx, e.nz) + 0.02 * c.motionScale + e.d;
+      if (gap > 0) { r = Math.min(gap, 2.4 * c.motionScale * dt); c.pos.x += e.nx * r; c.pos.z += e.nz * r; }
+    }
+    if (c.pos.y <= floor || !air) {
+      if (air) { c.landed = true; c.ord = ++order; }                          // 落地：平躺的方向就此固定，不再重算
+      c.pos.y = floor; c.vel.y = 0;
+      if (slip) { r = Math.max(0, 0.7 * c.motionScale - c.vel.x * e.nx - c.vel.z * e.nz); c.vel.x += e.nx * r; c.vel.z += e.nz * r; }
+      else { c.vel.x *= Math.exp(-dt * 9); c.vel.z *= Math.exp(-dt * 9); }
       c.q.slerp(c.flat, 1 - Math.exp(-dt * 30)); c.w = 0;
-      if (Math.abs(c.vel.x) + Math.abs(c.vel.z) < 0.01) { c.st = 'rest'; c.q.copy(c.flat); c.vel.set(0, 0, 0); }
+      if (!slip && gap < 1e-3 && Math.abs(pile(c) - c.lift) < 1e-3 && Math.abs(c.vel.x) + Math.abs(c.vel.z) < 0.01) { c.st = 'rest'; c.q.copy(c.flat); c.vel.set(0, 0, 0); }
     }
   }
 })();

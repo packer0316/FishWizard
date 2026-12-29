@@ -1,12 +1,11 @@
-/* 古堡 → 老城廣場 → 月桂祭壇 → 星盤宴會廳 → 紫霧墓園。獨立環境群組共用原有的對戰場地、角色和鏡頭。 */
+/* 古堡 → 老城廣場 → 月桂祭壇 → 星盤宴會廳 → 紫霧墓園 → 皇家魔法圖書館。獨立環境群組共用原有的對戰場地、角色和鏡頭。 */
 (function () {
   'use strict';
-  const SG = window.SG, T = THREE, keys = ['castle', 'square', 'shrine', 'hall', 'veilmoor'];
+  const SG = window.SG, T = THREE, keys = ['castle', 'square', 'shrine', 'hall', 'veilmoor', 'library'];
   const cycle = SG.qs.has('cycle') ? Number(SG.qs.get('cycle')) : 180;
   const period = cycle === 0 ? Infinity : (Number.isFinite(cycle) && cycle >= 6 ? cycle : 180);
   const worlds = SG.worlds = {current: 'castle', pending: null, elapsed: 0, period: period};
   const clock = {value: 0};
-  const pointK = {value: 1};   // 光點大小的倍率：gl_PointSize 是像素數，渲染解析度比 1080 低時（手機）要跟著縮小，不然會變成一顆顆大光球
   let scene, roots, originals, daylight, index = 0, next = -1;   // next：開發面板指定要去的場景，-1 = 沒有
   const color = c => new T.Color(c);
 
@@ -16,7 +15,7 @@
     mat.map.wrapS = mat.map.wrapT = T.RepeatWrapping;
     mat.roughness = .79;
     mat.envMapIntensity = .33;
-    mat.color.setScalar(forest ? .92 : .55);
+    mat.color.setScalar(forest ? .67 : .55);
     mat.customProgramCacheKey = () => 'world-paving-' + forest;
     mat.onBeforeCompile = function (s) {
       s.uniforms.uWind = clock;
@@ -39,17 +38,7 @@
         float mosaic = abs(fract(angle*15.27887)-.5);
         float mark = (1.-smoothstep(.024,.073,mosaic))*band;
         float inlay = 0.;
-        ` + (forest ? `
-          float blade = .17+.23*max(0.,cos(8.*angle));
-          float arc = min(abs(r-4.92),abs(r-3.34));
-          float compass = abs(r*(1.05+.20*abs(sin(4.*angle)))-3.16);
-          inlay = (1.-smoothstep(.018,.018+seam,min(arc,compass))) * (.91+.25*sin(uWind*1.6+r*.72));
-          inlay += (1.-smoothstep(.026,.026+seam,abs(abs(r-4.15)-blade)))*.64;
-          float light = texture2D(uVeins, p*.025+vec2(.0016,.00065)*uWind).x;
-          float mottled = smoothstep(.35,.65,light*.7+grain*.3);
-          diffuseColor.rgb *= mix(vec3(.53,.65,.72),vec3(1.2,1.13,.88),mottled);
-          diffuseColor.rgb *= mix(vec3(1.),vec3(.58,.76,.41),side*.76);
-        ` : `
+        ` + (forest ? SG.shrine.pavement : `
           float border = abs(abs(p.x)-11.4);
           ring = max(ring,1.-smoothstep(.075,.075+seam,border));
           band = max(band,1.-smoothstep(.44,.44+seam,border));
@@ -69,6 +58,13 @@
         #include <normal_fragment_maps>
         vec2 slope = vec2(dFdx(relief),dFdy(relief));
         normal = normalize(normal-vec3(clamp(slope*3.,vec2(-.14),vec2(.14)),0.));
+      `);
+      // 暮光下的漫射光減弱石柱長影。場地盡頭逐漸沒入山谷的霧色。
+      if (forest) s.fragmentShader = s.fragmentShader.replace('#include <output_fragment>', SG.shrine.reflections)
+        .replace('#include <fog_fragment>', `
+        #include <fog_fragment>
+        float valley=smoothstep(25.,47.,max(abs(wPos.x),abs(wPos.z+7.)));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.028,.063,.143),valley);
       `);
     };
   }
@@ -96,70 +92,13 @@
     `));
   }
 
-  function animateLeaves(group) {
-    const count = 66, geometry = new T.BufferGeometry(), positions = [], seeds = [];
-    for (let j=0; j<count; ++j) {
-      for (const [x,z] of [[0,.135],[-.067,.01],[0,-.10],[0,-.10],[.067,.01],[0,.135]]) {
-        positions.push(x,0,z); seeds.push(j+.25);
-      }
-    }
-    geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-    geometry.setAttribute('seed',new T.Float32BufferAttribute(seeds,1));
-    const mat = new T.ShaderMaterial({
-      side:T.DoubleSide, uniforms:{time:clock},
-      vertexShader:`
-        uniform float time;attribute float seed;varying vec3 leaf;
-        float rand(float v){return fract(sin(v*37.88)*4444.517);}
-        void main(){
-          float u=rand(seed),v=rand(seed+18.),a=time*(1.3+v)+seed;
-          float f=fract(u+time*(.048+v*.046));
-          vec3 p=vec3((rand(seed+6.)-.5)*38.+2.*sin(a*.4)+f*4.,12.*(1.-f),-24.+rand(seed+29.)*25.+.74*sin(a));
-          p+=vec3(position.x*cos(a*1.7)+position.z*sin(a),position.x*sin(a*1.7),position.z*cos(a));
-          leaf=mix(vec3(.29,.073,.009),vec3(1.32,.68,.078),u)*(.6+.37*abs(cos(a)));
-          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-        }`,
-      fragmentShader:'varying vec3 leaf;void main(){gl_FragColor=vec4(leaf,1.);}'
-    });
-    const leaves = new T.Mesh(geometry,mat);
-    leaves.name = 'FallingLeaves'; leaves.frustumCulled=false;group.add(leaves);
-  }
+  // 主光方位同時影響天光。改動後同步更新 tools/slim_worlds/data.json 的投影鏡頭。
+  const sunPosition = forest => forest ? new T.Vector3(-7,13,-53) : new T.Vector3(-26,44,15);
 
-
-  function fireflies(root) {
-    const g=new T.BufferGeometry(), seeds=[];
-    for (let i=0;i<132;i++) seeds.push((i*.6191)%1,(i*.3017)%1,(i*.7623)%1);
-    g.setAttribute('position',new T.Float32BufferAttribute(seeds,3));
-    const m=new T.ShaderMaterial({
-      uniforms:{time:clock,pointK},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-      vertexShader:`uniform float time, pointK; varying float alpha, core;
-      void main(){
-        float t = time*.54+position.y*28.;
-        float a = position.x*6.283185+time*.11;
-        float r = 3.4+position.z*5.1;
-        float h = fract(position.y+time*.046);
-        vec3 p = vec3(cos(a)*r+.44*cos(t),.7+h*9.,-24.+sin(a)*r+.37*sin(t));
-        alpha=sin(h*3.14159)*(.58+.37*cos(4.*t));
-        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-        float s = max(2.,clamp(380./max(1.,gl_Position.w),2.,28.)*pointK);
-        core = pointK<1. ? min(280.,2.47*s*s) : 280.;   // 亮核不能比一個像素還細
-        gl_PointSize = s;
-      }`,
-      fragmentShader:`varying float alpha, core;void main(){
-        float d=length(gl_PointCoord-.5);
-        gl_FragColor=vec4(vec3(2.9,1.53,.31),alpha*(.11*exp(-d*d*19.)+exp(-d*d*core)*(core/280.)));
-      }`
-    });
-    const dust=new T.Points(g,m);dust.frustumCulled=false;dust.name='ShrineMotes';root.add(dust);
-  }
-
-  // 日光方向同時用於場景主燈與天空中的太陽。
-  const sunPosition = forest => new T.Vector3(forest?-29:-26,forest?30:44,forest?-12:15);
-
-  // 只取攝影機的旋轉。每個像素以世界方向取樣，天空始終在遠裁切面，
-  // 鏡頭橫移、仰拍、變焦時，雲與山稜都不會跟著機位滑動。
+  // 天空始終在遠裁切面。祭壇的遠景另依相機位置投影，山坡使用獨立的場景網格。
   function daySky(mesh, forest) {
     const landscape=mesh.material.map;
-    landscape.wrapS=landscape.wrapT=T.ClampToEdgeWrapping;
+    if(landscape) landscape.wrapS=landscape.wrapT=T.ClampToEdgeWrapping;
     mesh.geometry=new T.BoxGeometry(2,2,2);   // 每個像素只看視線方向，外形是方是圓都一樣
     mesh.frustumCulled=mesh.castShadow=mesh.receiveShadow=false;
     mesh.renderOrder=50;   // 實景先寫深度，只在沒被遮住的地方繪製天空
@@ -167,7 +106,6 @@
       side:T.BackSide, depthWrite:false, fog:false,
       uniforms:{
         tLand:{value:landscape}, tNoise:{value:SG.assets.tex.noise}, uTime:clock,
-        uGrove:{value:forest?1:0},
         uSun:{value:sunPosition(forest).sub(SG.env.moon.target.position).normalize()}
       },
       vertexShader:`
@@ -177,22 +115,22 @@
           vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
           gl_Position=clip.xyww;
         }`,
-      fragmentShader:`
+      fragmentShader:forest ? SG.shrine.sky : `
         varying vec3 ray;
         uniform sampler2D tLand,tNoise;
         uniform vec3 uSun;
-        uniform float uGrove,uTime;
+        uniform float uTime;
 
         // 雲層投影到水平面，天頂沒有經線收束或環繞接縫。
         vec3 daylight(vec3 d){
           float h=max(d.y,0.);
           float mu=clamp(dot(d,uSun),0.,1.);
-          vec3 warm=mix(vec3(1.,.97,.91),vec3(1.,.87,.66),uGrove);
-          vec3 horizon=mix(vec3(.61,.78,.94),vec3(.89,.84,.70),uGrove);
-          vec3 blue=mix(vec3(.046,.21,.57),vec3(.082,.29,.60),uGrove);
+          vec3 warm=vec3(1.,.97,.91);
+          vec3 horizon=vec3(.61,.78,.94);
+          vec3 blue=vec3(.046,.21,.57);
           vec3 sky=mix(blue,horizon,exp(-5.2*h));
           sky+=warm*(.22*pow(mu,5.)+.64*pow(mu,60.));
-          vec2 p=d.xz*(.165/(h+.145))+vec2(.38,.04)+uGrove*vec2(.26,.62)
+          vec2 p=d.xz*(.165/(h+.145))+vec2(.38,.04)
                  +uTime*vec2(-.00068,.00021);
           vec3 shape=texture2D(tNoise,p).rgb;
           vec2 billow=texture2D(tNoise,3.8*p+.09*shape.rg).rg;
@@ -219,20 +157,15 @@
             vec3 fine=texture2D(tNoise,d.xz*(4.2/(1.-d.y))).rgb;
             float side=smoothstep(.60,.77,abs(b.x)+.11*(n.r-.5));
             float crown=dot(n-.5,vec3(.22,.146,.05))+dot(fine-.5,vec3(.061,.035,.026));
-            float edge=smoothstep(.25,.62,abs(b.x))*(1.-smoothstep(.76,.98,abs(b.x)));
-            float slope=v-.12*edge*uGrove;
+            float slope=v;
             vec3 front=texture2D(tLand,vec2(.50+.59*b.x,slope)).rgb;
             vec3 flank=texture2D(tLand,vec2(.48+.55*b.y,slope+.05)).rgb;
             vec3 land=mix(front,flank,side)*1.22;
-            float cut=mix(.42,.185,uGrove)-.05*side;
+            float cut=.42-.05*side;
             float line=smoothstep(cut-.085,cut+.095,slope+.28*crown);
-            // 只有樹葉需要不規則的邊緣，亮雲和山脊採用柔和的過渡。
-            float tree=(1.-smoothstep(.24,.49,land.b))*smoothstep(.13,.41,(land.g-land.b)/(land.g+.025));
-            line=mix(line,smoothstep(.163,.221,slope+crown),tree*uGrove);
-            land=mix(land,vec3(.47,.55,.68),edge*uGrove*.19);
             sky=mix(sky,land,line);
             // 地平線下延續草坡或石地到下半球，避免高機位從場地邊緣看見底色。
-            vec3 earth=mix(vec3(.14,.114,.086),vec3(.096,.103,.041),uGrove);
+            vec3 earth=vec3(.14,.114,.086);
             sky=mix(sky,earth*(.63+.65*fine.r+.12*fine.b),smoothstep(.78,1.,v+crown*.22));
           }
           gl_FragColor=vec4(sky,1.);
@@ -243,8 +176,8 @@
   function makeWorld(key, stone) {
     const root = SG.assets.models[key].scene, forest = key === 'shrine';
     root.name=key;
-    const masonry=stone(forest ? [1.26,1.16,.96] : [1.57,1.38,1.04]);
-    const shade=stone([.57,.61,.38]), terrace=stone(forest ? [.66,.61,.47] : [1.07,.91,.69]);
+    const masonry=stone(forest ? [.58,.64,.74] : [1.57,1.38,1.04]);
+    const shade=stone(forest ? [.24,.32,.43] : [.57,.61,.38]), terrace=stone(forest ? [.37,.46,.60] : [1.07,.91,.69]);
     root.traverse(o=>{
       if (!o.isMesh) return;
       const name=o.name;
@@ -252,9 +185,12 @@
       o.castShadow=o.receiveShadow=true;
       if (name==='Horizon') {daySky(o,forest);return;}
       if (name==='Paving') {o.castShadow=false; if (SG.perf.on) o.renderOrder=10;paving(m,forest);}
+      if (forest && (name==='Sakura'||name==='Maple')) {SG.shrine.crown(o,clock);return;}
       if (name==='Maple'||name==='Fern') {
         m.alphaTest=.46;m.transparent=false;m.depthWrite=true;m.side=T.DoubleSide;
-        m.roughness=1;m.color.setScalar(forest?1.02:.86);
+        m.roughness=1;
+        if(forest){m.color.setRGB(.12,.15,.33);o.castShadow=false;}
+        else m.color.setScalar(.86);
         flutter(m,false);
         if (forest&&SG.perf.on) o.renderOrder=-.5;            // 比建築先畫，被樹葉擋住的牆就不用算
       }
@@ -274,22 +210,36 @@
         // Flag meshes share the awning palette. Only animate cloth with a pinned top edge.
         m=o.material=m.clone();flutter(m,true);o.castShadow=false;
       }
-      if (name==='Oracle') {m.color.setScalar(.97);m.envMapIntensity=.58;}
+      if (forest && name==='Oracle') {m.color.setRGB(1.06,1.14,1.16);m.envMapIntensity=.70;}
+      if (forest && name==='Carving') m.color.setRGB(.38,.429,.54);
+      if (forest && name==='Brass') {m.color.multiplyScalar(.62);m.roughness=.57;}
       m.side=T.DoubleSide;
     });
-    if (forest) {animateLeaves(root);fireflies(root);}
+    if (forest) {SG.shrine.petals(root,clock);SG.shrine.mist(root,clock);}
     // 建築、燈具、木架、招牌、旗子一種；石材（只差顏色）一種；樹葉一種。地板、天空各自一種。
-    // 祭壇的樹葉不合併：楓葉與蕨類貼圖大小不同、又佔了大半個畫面，合併後每個像素要多讀一張貼圖，比多畫兩次還慢
+    // 祭壇的櫻花自行著色，和石階旁的矮灌木各畫一次。
     const rocks=[], isRock=o=>o.material===masonry||o.material===shade||o.material===terrace;
     root.traverse(o=>{if(o.isMesh&&isRock(o))rocks.push(o);});
     const crown=o=>o.material.userData.moves&&!o.material.userData.flag;
     SG.slotmat.scene(root,[
-      {key:'world-solid',glass:'Lantern_01_glass',pick:o=>!isRock(o)&&o.name!=='Paving'&&!crown(o),tag:m=>m.userData.flag?1:0,hook:s=>sway(s,'vTag > 0.5')},
+      {key:forest?'shrine-solid':'world-solid',glass:'Lantern_01_glass',pick:o=>!isRock(o)&&o.name!=='Paving'&&!crown(o),
+        tag:m=>m.userData.flag?1:0,hook:s=>{sway(s,'vTag > 0.5');if(forest) SG.shrine.skylight(s);}},
       {key:'world-crown',moves:true,order:-.5,pick:o=>!forest&&crown(o),hook:s=>sway(s,'')}
     ]);
     const rock=stone();rock.side=T.DoubleSide;
+    if(forest){
+      const surface=rock.onBeforeCompile;
+      rock.onBeforeCompile=s=>{surface(s);SG.shrine.skylight(s);};
+      rock.customProgramCacheKey=()=>'shrine-stone';
+    }
     SG.slotmat.tint(rocks,rock);
+    if(forest) SG.shrine.archTint(rocks);
     SG.perf.mergeStatic(root);
+    if(forest) {
+      SG.shrine.foothills(root,clock);
+      SG.shrine.arcade(root);
+      SG.shrine.brazierGlow(root,clock);
+    }
     scene.add(root);
     return root;
   }
@@ -313,8 +263,11 @@
     roots.forEach((g,j)=>{g.visible=i===j;});
     const e=SG.env;
     e.moon.shadow.needsUpdate=true;
+    // 祭壇借用第五盞燈補亮巫師像，換到其他場景時恢復原本的火光。
+    e.torchLights[4].L.color.copy(i===2?color(0xffebd8):originals.torchColor);
     if (worlds.current==='hall') SG.hall.light(e,scene,originals.map);
     else if (worlds.current==='veilmoor') SG.veilmoor.light(e,scene,originals.map);
+    else if (worlds.current==='library') SG.library.light(e,scene,originals.map);
     else outdoorLight(e,i===0,i===2);
     e.flames.n=0;e.flames.geo.instanceCount=0;
     if(worlds.onChange)worlds.onChange();
@@ -322,30 +275,34 @@
 
   function outdoorLight(e,night,forest) {
     const a=originals;
-    e.moon.color.copy(night?a.sun:color(forest?0xffdda2:0xffefd0));
+    e.moon.color.copy(night?a.sun:color(forest?0x96c7ff:0xffefd0));
     e.moon.position.copy(night?a.pos:sunPosition(forest));
-    e.moon.intensity=night?a.key:(forest?3.01:2.72);
-    e.hemi.color.copy(night?a.sky:color(forest?0xb8d5ec:0xb5d9ff));
-    e.hemi.groundColor.copy(night?a.earth:color(forest?0xa38257:0xb79477));
-    e.hemi.intensity=night?a.ambient:1.14;
-    e.fill.color.copy(night?a.fill:color(0xffeed6));
-    e.fill.intensity=night?a.front:(forest?1.06:.32);
+    e.moon.intensity=night?a.key:(forest?1.76:2.72);
+    e.hemi.color.copy(night?a.sky:color(forest?0xa9c5ff:0xb5d9ff));
+    e.hemi.groundColor.copy(night?a.earth:color(forest?0x636f99:0xb79477));
+    e.hemi.intensity=night?a.ambient:(forest ? .90:1.14);
+    e.fill.color.copy(night?a.fill:color(forest?0xdfe8ff:0xffeed6));
+    e.fill.intensity=night?a.front:(forest ? .91:.32);
     e.torchLights.forEach((obj,j)=>{
       obj.L.position.copy(a.torches[j]);
       obj.L.intensity=0;
       if(forest&&j<4) {
         obj.L.position.set((j<2?5.65:11.85)*(j%2?1:-1),2.25,j<2?-19.9:-18.45);
-        obj.L.intensity=16;
+        obj.L.intensity=7;
+      } else if(forest && j===4) {
+        obj.L.position.set(-2.4,9.7,-20.62);
+        obj.L.intensity=32;
       }
     });
-    scene.fog.color.copy(night?a.fog:color(forest?0xcab68d:0xbedafa));
-    scene.fog.density=night?a.density:(forest ? .00485:.0029);
-    scene.environment=night?a.map:daylight;
-    scene.background.copy(night?a.bg:color(forest?0x9cc4e3:0x659ed4));
+    scene.fog.color.copy(night?a.fog:color(forest?0x405e93:0xbedafa));
+    scene.fog.density=night?a.density:(forest ? .0087:.0029);
+    scene.environment=night||forest?a.map:daylight;
+    scene.background.copy(night?a.bg:color(forest?0x1a2d57:0x659ed4));
   }
   worlds.fire=function(t) {
     if (worlds.current==='hall') return SG.hall.fire(t);
     if (worlds.current==='veilmoor') return SG.veilmoor.update(t);
+    if (worlds.current==='library') return SG.library.update(t);
     if(index!==2)return;
     for (const side of [-1,1]) {
       SG.env.flame(side*18.5,6.60,-19,1.11,1.06,side*1.33,.76);
@@ -356,9 +313,9 @@
     }
     for (let j=0;j<4;j++){
       const x=(j<2?5.65:11.85)*(j%2?1:-1),z=j<2?-19.9:-18.45;
-      SG.env.flame(x,1.61,z,1.37,.97,j*1.73,.94);
-      SG.env.flame(x+.12,1.62,z,.93,1.15,j*.65,.73);
-      SG.env.torchLights[j].L.intensity=17+2*Math.sin(t*8+j)+Math.sin(t*15);
+      SG.env.flame(x,1.61,z,1.04,.71,j*1.73,.94);
+      SG.env.flame(x+.12,1.62,z,.66,.77,j*.65,.73);
+      SG.env.torchLights[j].L.intensity=7+Math.sin(t*8+j)+.45*Math.sin(t*15);
     }
   };
 
@@ -368,9 +325,10 @@
     originals={sun:e.moon.color.clone(),pos:e.moon.position.clone(),key:e.moon.intensity,
       sky:e.hemi.color.clone(),earth:e.hemi.groundColor.clone(),ambient:e.hemi.intensity,
       fill:e.fill.color.clone(),front:e.fill.intensity,map:s.environment,bg:s.background.clone(),
-      torches:e.torchLights.map(o=>o.L.position.clone()),fog:s.fog.color.clone(),density:s.fog.density};
+      torches:e.torchLights.map(o=>o.L.position.clone()),torchColor:e.torchLights[4].L.color.clone(),
+      fog:s.fog.color.clone(),density:s.fog.density};
     daylight=makeSkyLight(renderer);
-    roots=[court,makeWorld('square',stone),makeWorld('shrine',stone),SG.hall.build(scene),SG.veilmoor.build(scene)];
+    roots=[court,makeWorld('square',stone),makeWorld('shrine',stone),SG.hall.build(scene),SG.veilmoor.build(scene),SG.library.build(scene)];
     select(Math.max(0,keys.indexOf(SG.qs.get('world'))));
   };
   /* 開發面板：直接切到指定的場景（一樣有轉場，之後的輪替重新計時）。演出中先記著，等鏡頭交還才切；
@@ -389,7 +347,7 @@
   /* 換場的畫面在 warp.js，這裡只推進它的時間軸，到了 SWAP 那一刻換掉場景。
    * 換場之前遇到表演：轉場倒著收回去、畫面恢復原狀，演完再重來；已經換過去的就讓它播完。 */
   worlds.update=function(dt,t){
-    clock.value=t;pointK.value=Math.min(1,((SG.gfx&&SG.gfx.h)||1080)/1080);
+    clock.value=t;
     const warp=SG.warp, done=warp.T>=warp.SWAP;
     worlds.elapsed=Math.min(period,worlds.elapsed+dt);
     if(done){warp.advance(dt*(next<0?1:1.7));return;}         // 已經在等下一個場景：收尾快一點

@@ -509,25 +509,29 @@ ${SPEC_AA}
     floorOut.rotation.x = -Math.PI / 2; floorOut.position.set(0, -0.03, -150); scene.add(floorOut);
   }
 
-  /* ---------- 天空：全程序化（沒有貼圖雜訊）— 深藍漸層、稀疏而銳利的星點、月亮與月暈、被月光照亮邊緣的薄雲 ---------- */
+  /* ---------- 天空：深藍漸層、星星、月亮與貼著它的一小圈月暈、薄雲 ---------- */
+  // 月面：NASA 的月球實拍圖，投影成朝向地球的那一面（256×256 灰階）。照資源包的格式放，assets.js 會一起載入成 tex.det_moon
+  (window.ASSETS = window.ASSETS || {}).det_moon = 'data:image/jpeg;base64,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';
   function sky(scene) {
+    var face = SG.assets.tex.det_moon;
+    face.format = THREE.RedFormat; face.wrapS = face.wrapT = THREE.ClampToEdgeWrapping;
     var mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { uMoon: { value: MOON_SKY }, tNoise: { value: SG.assets.tex.noise }, uTime: { value: 0 }, uStars: { value: 1 } },
+      uniforms: { uMoon: { value: MOON_SKY }, tNoise: { value: SG.assets.tex.noise }, tMoon: { value: face }, uTime: { value: 0 }, uBake: { value: 0 } },
       vertexShader: 'varying vec3 vD; void main(){ vD = position - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.99999; }',
       fragmentShader: `
-uniform sampler2D tNoise; uniform vec3 uMoon; uniform float uTime; uniform float uStars;
+uniform sampler2D tNoise, tMoon; uniform vec3 uMoon; uniform float uTime, uBake;
 varying vec3 vD;
+const float MR = 0.0238;                   // 月亮的半徑（弧度）
 float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-// 一層星星：把方向投到格子上，每格最多一顆，位置與亮度隨機；用平滑的圓點畫出來（不會閃爍）
-float starLayer(vec2 uv, float scale, float density){
-  vec2 g = uv * scale, id = floor(g), f = fract(g) - 0.5;
-  float h = hash21(id);
-  if (h > density) return 0.0;
-  vec2 o = (vec2(hash21(id + 7.1), hash21(id + 3.7)) - 0.5) * 0.7;
-  float d = length(f - o);
-  float b = pow(hash21(id + 1.3), 3.0) * 0.9 + 0.1;
-  return smoothstep(0.085, 0.0, d) * b;
+// 一層星星：n = 每單位幾格，每格最多一顆，位置、冷暖隨機，亮度 lo～hi（亮的少）。
+// s = 星點半徑，至少一個多像素：鏡頭動的時候才不會閃，也不會被 gfx.js 的「去孤立亮點」濾掉
+vec3 stars(vec2 uv, float s, float n, float lo, float hi){
+  vec2 g = uv * n, id = floor(g), f = fract(g) - 0.5;
+  if (hash21(id) > 0.36) return vec3(0.0);
+  float m = hash21(id + 1.3), r = length(f - (vec2(hash21(id + 7.1), hash21(id + 3.7)) - 0.5) * 0.6) / (s * n);
+  return mix(vec3(1.0, 0.84, 0.66), vec3(0.72, 0.84, 1.0), smoothstep(0.1, 0.7, hash21(id + 5.9)))
+       * mix(lo, hi, m * m * m) * (exp(-r * r) + 0.10 * exp(-r * r * 0.2));
 }
 void main(){
   // 每一條視線都投射到原來半徑 500 的天空球，運鏡時月亮和星點不受外殼分段影響。
@@ -536,35 +540,52 @@ void main(){
   float dist = sqrt(max(0.0, b*b + 500.0*500.0 - dot(cameraPosition,cameraPosition))) - b;
   vec3 d = normalize(cameraPosition + dist * ray);
   float h = clamp(d.y, 0.0, 1.0);
-  float md = dot(d, uMoon);
-  // 底色：天頂近黑的深藍，往地平線漸亮，月亮那一側更亮一些
+  float md = max(dot(d, uMoon), 0.0), mr = distance(d, uMoon);
+  // 底色：天頂近黑的深藍，往地平線漸亮
   vec3 c = mix(vec3(0.016, 0.028, 0.062), vec3(0.0025, 0.0045, 0.012), pow(h, 0.45));
-  c += vec3(0.020, 0.032, 0.060) * pow(max(md, 0.0), 3.0) * (1.0 - h);
-  // 星星：用八面體式的平面投影（避免極點擠在一起）
-  vec2 suv = d.xz / (abs(d.y) + 1.0);
-  float st = starLayer(suv, 90.0, 0.22) + starLayer(suv + 3.1, 170.0, 0.14) * 0.6;
-  c += vec3(0.85, 0.9, 1.0) * st * 0.55 * uStars * smoothstep(0.02, 0.2, d.y);
-  // 月暈
-  c += vec3(0.50, 0.60, 0.90) * (pow(max(md, 0.0), 220.0) * 0.9 + pow(max(md, 0.0), 24.0) * 0.07);
+  vec3 glow, edge;                         // 月暈、雲被月亮照亮的邊緣
+  if (uBake > 0.5) {
+    // 烘環境反射用：月光鋪滿半邊天，牆、金屬、怪物受到的光靠它。畫面上的天空不能這樣畫，整片天會被照白
+    c += vec3(0.020, 0.032, 0.060) * pow(md, 3.0) * (1.0 - h);
+    glow = vec3(0.50, 0.60, 0.90) * (pow(md, 220.0) * 0.9 + pow(md, 24.0) * 0.07);
+    edge = vec3(0.26, 0.32, 0.50) * pow(md, 5.0) * 0.55;
+  } else {
+    // 畫面上：月暈貼著月亮，離開一個月亮的距離就幾乎看不到
+    float rim = max(mr - MR, 0.0);
+    glow = vec3(0.50, 0.60, 0.90) * (0.15 * exp(-rim * 85.0) + 0.024 * exp(-rim * 14.0));
+    edge = vec3(0.26, 0.32, 0.50) * 0.16 * exp(-rim * 9.0);
+    // 星星：球面投影到平面（避免極點擠在一起），分三層：少數亮星、中等的、大多數很暗。加的數字決定星星落在哪，平常視角那一小塊天空挑過
+    vec2 uv = d.xz / (abs(d.y) + 1.0);
+    float s = max(length(dFdx(uv)) * 1.3, 0.00072);
+    vec3 st = stars(uv + 12.6, s, 24.0, 0.30, 1.5) + stars(uv + 13.9, s, 44.0, 0.10, 0.34) + stars(uv + 4.1, s, 80.0, 0.03, 0.11);
+    // 低處的天色比較亮，星星加亮一倍才看得到；月亮旁邊的被月光蓋掉
+    c += st * smoothstep(0.0, 0.05, d.y) * (2.0 - smoothstep(0.10, 0.35, d.y)) * smoothstep(MR * 1.2, MR * 3.0, mr);
+  }
+  c += glow;
   // 雲：兩層緩慢流動的低頻雜訊，靠近月亮的邊緣被照亮
   vec2 cuv = d.xz / max(d.y + 0.14, 0.06) * 0.10 + vec2(uTime * 0.003, uTime * 0.001);
   float cl = texture2D(tNoise, cuv).r * 0.65 + texture2D(tNoise, cuv * 2.1 + 0.4).g * 0.35;
   float cov = smoothstep(0.50, 0.80, cl) * smoothstep(0.0, 0.22, d.y);
-  vec3 cloudC = vec3(0.012, 0.016, 0.030) + vec3(0.26, 0.32, 0.50) * pow(max(md, 0.0), 5.0) * 0.55;
-  c = mix(c, cloudC, cov * 0.8);
-  // 月面：亮盤 + 暗斑（畫在雲的前面，雲太厚會擋住月亮就不好看了）
-  float disc = smoothstep(0.99966, 0.99976, md);
-  if (disc > 0.0){
-    vec3 t1 = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0))), t2 = cross(t1, uMoon);
-    vec2 mp = vec2(dot(d, t1), dot(d, t2)) * 42.0;
-    float mare = texture2D(tNoise, mp * 0.8 + 0.3).r;
-    c = mix(c, vec3(7.5, 7.9, 8.6) * (0.72 + 0.38 * smoothstep(0.35, 0.7, mare)), disc);
+  c = mix(c, vec3(0.012, 0.016, 0.030) + edge, cov * 0.8);
+  // 月面（畫在雲的前面，雲太厚會擋住月亮就不好看了）
+  vec3 t1 = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0))), t2 = cross(t1, uMoon);
+  vec2 mp = vec2(dot(d, t1), dot(d, t2));
+  if (uBake > 0.5) {
+    float mare = texture2D(tNoise, mp * 33.6 + 0.3).r;
+    c = mix(c, vec3(7.5, 7.9, 8.6) * (0.72 + 0.38 * smoothstep(0.35, 0.7, mare)), smoothstep(0.99966, 0.99976, md));
+  } else {
+    // 亮度壓在「亮但不過曝」：再高月海就看不見了。光從右上方來，左下緣暗一點，看得出是一顆球
+    vec3 n = vec3(mp / MR, 0.0); n.z = sqrt(max(0.0, 1.0 - dot(n.xy, n.xy)));
+    float a = texture2D(tMoon, n.xy * 0.5 + 0.5).r, lit = clamp(dot(n, vec3(0.34, 0.20, 0.92)) * 1.05 + 0.06, 0.0, 1.0);
+    vec3 face = vec3(1.0, 0.95, 0.85) * (0.035 + 3.1 * pow(a, 2.4)) * (0.25 + 0.75 * sqrt(lit));
+    float w = length(dFdx(d)) * 0.75;      // 邊緣柔一個像素
+    c = mix(c, face, 1.0 - smoothstep(MR - w, MR + w, mr));
   }
   gl_FragColor = vec4(c, 1.0);
 }`
     });
     var m = new THREE.Mesh(new THREE.IcosahedronGeometry(500, 0), mat);
-    m.renderOrder = -10;
+    m.renderOrder = 40;                                       // 不透明的東西都畫完才畫：天空只算露出來的那一小塊，不用先鋪滿整個畫面
     scene.add(m);
     env.anim.push(function (t) { mat.uniforms.uTime.value = t; });
     env.skyMat = mat;
@@ -687,8 +708,9 @@ void main(){
     var sk = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), env.skyMat.clone());
     sk.material.uniforms = THREE.UniformsUtils.clone(env.skyMat.uniforms);
     sk.material.uniforms.tNoise.value = SG.assets.tex.noise;
+    sk.material.uniforms.tMoon.value = SG.assets.tex.det_moon;
     sk.material.uniforms.uMoon.value = MOON_SKY;
-    sk.material.uniforms.uStars.value = 0;                    // 星點不烘進反射（模糊後只會變成雜訊）
+    sk.material.uniforms.uBake.value = 1;                     // 烘的是大片的月光，沒有星點（模糊後只會變成雜訊）
     es.add(sk);
     // 地面：暗色，帶一點火光的暖色
     var gnd = new THREE.Mesh(new THREE.CircleGeometry(48, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.03, 0.025, 0.025) }));

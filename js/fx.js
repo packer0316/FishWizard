@@ -1,6 +1,6 @@
 /* 特效：全部畫在 3D 場景裡（HDR，亮的地方會被 Bloom 暈開），不用任何貼圖檔。
  *   粒子：一個實例化網格、一次繪製。預乘透明度混合，所以同一批裡可以同時有「加色」的光（火花、光暈、光環、星芒、火焰）
- *         和「遮蔽」的煙塵。每顆粒子可以面向鏡頭、沿速度方向拉長（流星般的火花），或平貼地面（衝擊波、焦痕）。
+ *         和「遮蔽」的煙塵、碎塊。每顆粒子可以面向鏡頭、沿速度方向拉長（流星般的火花），或平貼地面（衝擊波、焦痕）。
  *   光束：兩點之間面向鏡頭的帶狀網格（能量束、鎖鏈、閃電、魔藤），端點可以跟著怪物移動。
  *   金幣：實體的 3D 金幣（金屬材質、吃場景光照），從怪物身上噴出、落地彈跳，再飛向左下角的餘額。
  *   光彈：依押注分四級（冰藍 → 青綠 → 紫 → 金），帶拖尾與火花；魔杖尖端與命中點各有一盞會閃的點光源。
@@ -17,8 +17,8 @@
   var TIER = fx.TIER = [[0.55, 0.85, 1.7], [0.35, 1.5, 1.15], [1.35, 0.55, 1.9], [2.1, 1.4, 0.45]];
   var ARC = fx.ARC = [1.15, 0.5, 2.5], ARCW = [2.3, 2.0, 2.8];     // 擴散彈：電光紫、接近白的亮核
   // 形狀代號
-  var GLOW = 0, SPARK = 1, RING = 2, STAR = 3, SMOKE = 4, FLAME = 5, WAVE = 6, HALO = 7;
-  fx.S = { GLOW: GLOW, SPARK: SPARK, RING: RING, STAR: STAR, SMOKE: SMOKE, FLAME: FLAME, WAVE: WAVE };
+  var GLOW = 0, SPARK = 1, RING = 2, STAR = 3, SMOKE = 4, FLAME = 5, WAVE = 6, HALO = 7, CHIP = 8;
+  fx.S = { GLOW: GLOW, SPARK: SPARK, RING: RING, STAR: STAR, SMOKE: SMOKE, FLAME: FLAME, WAVE: WAVE, CHIP: CHIP };
 
   /* ====================================================================
    * 粒子
@@ -95,6 +95,7 @@ varying vec2 vUv; varying vec4 vC; varying vec4 vS;
 void main(){
   vec2 q = vUv - 0.5;
   float r = length(q) * 2.0, sh = vS.x, a = 0.0;
+  vec3 lit = vec3(1.0);
   float pg = 0.62 / max(vS.w * vS.w, 1e-6), pl = 1.4 / max(vS.w, 1e-6);     // 高斯亮核、星芒線條最多可以多銳利（電腦上 vS.w = 0，等於不限制）
   if (sh < 0.5){                                   // 光暈：高斯衰減 + 小小的亮核
     float gk = min(42.0, pg);
@@ -116,6 +117,19 @@ void main(){
     float n = texture2D(tNoise, q * 0.5 + vec2(vS.y * 0.31, vS.y * 0.17 - uTime * 0.35)).r * 0.6 + texture2D(tNoise, q * 1.3 + vec2(-vS.y * 0.2, -uTime * 0.6)).g * 0.4;
     float body = smoothstep(1.0, 0.1, r) * smoothstep(0.3, 0.78, n + (1.0 - r) * 0.55);
     a = body * (0.55 + 1.2 * smoothstep(0.6, 0.0, r));
+  } else if (sh > 7.5){                            // 碎塊：五刀隨機切出來的塊，邊緣被雜訊啃過、表面有纖維、有一側帶皮（顏色較深），朝上的亮、朝下的暗，邊飛邊翻面。代號 = CHIP + 0～63 / 64，決定這一塊長什麼樣子
+    float sd = floor((sh - 8.0) * 64.0 + 0.5) / 64.0, n = texture2D(tNoise, q * vec2(0.25, 0.9) + vec2(sd * 3.7, sd * 9.1)).r, up = dot(q, normalize(dFdy(vUv) + 1e-6));
+    q.y /= 0.45 + 0.55 * abs(sin(vS.y * 0.9 + sd * 40.0));
+    float d = 0.97 - length(q) * 2.0, skin = 0.0;
+    for (int i = 0; i < 5; i++){
+      vec2 h = fract(sin(float(i) * vec2(12.9, 4.1) + sd * vec2(78.2, 39.4)) * 437.5);
+      float t = (float(i) + 0.8 * h.x) * 1.2566, e = 0.34 + 0.4 * h.y - dot(q, vec2(cos(t), sin(t))) * 2.0;
+      if (i == 0) skin = e;
+      d = min(d, e);
+    }
+    d += (n - 0.5) * 0.4;
+    a = smoothstep(0.0, max(fwidth(d) * 1.5, 0.06), d);
+    lit = mix(vec3(0.5, 0.26, 0.6), vec3(1.0), smoothstep(0.08, 0.2, skin)) * (0.35 + 0.9 * n + 0.9 * up);
   } else if (sh > 6.5){                            // 怪物身上的光暈：由內往外的漸層，中間兩個轉折點各隻不同（kit.halo），整數 = 半徑 ×100、小數 = 亮度
     vec2 k1 = vec2(floor(vS.y) * 0.01, fract(vS.y)), k2 = vec2(floor(vS.z) * 0.01, fract(vS.z));
     a = r < k1.x ? mix(1.0, k1.y, r / k1.x) : r < k2.x ? mix(k1.y, k2.y, (r - k1.x) / (k2.x - k1.x)) : k2.y * max(1.0 - (r - k2.x) / (1.0 - k2.x), 0.0);
@@ -124,7 +138,7 @@ void main(){
     float n = texture2D(tNoise, vec2(atan(q.y, q.x) * 0.32, r * 0.5 + vS.y)).r;
     a = edge * (0.5 + 0.9 * n) + smoothstep(0.45, 0.95, r) * step(r, 0.965) * 0.10 * n;
   }
-  if (vC.a > 0.0){ float al = clamp(a * vC.a, 0.0, 1.0); gl_FragColor = vec4(vC.rgb * al, al); }
+  if (vC.a > 0.0){ float al = clamp(a * vC.a, 0.0, 1.0); gl_FragColor = vec4(vC.rgb * lit * al, al); }
   else gl_FragColor = vec4(vC.rgb * a, 0.0);
 }`
     });
@@ -197,8 +211,9 @@ void main(){
       P[i + 4] -= P[i + 15] * dt;
       P[i] += P[i + 3] * dt; P[i + 1] += P[i + 4] * dt; P[i + 2] += P[i + 5] * dt;
       P[i + 17] += P[i + 18] * dt;
-      // 落地的火花彈一下
-      if (P[i + 1] < 0.03 && P[i + 4] < 0 && P[i + 15] > 0 && !P[i + 20]) { P[i + 1] = 0.03; P[i + 4] *= -0.35; P[i + 3] *= 0.6; P[i + 5] *= 0.6; }
+      // 落地的火花彈一下；碎塊每彈一次就少轉一點，最後停在地上
+      var chip = P[i + 14] >= CHIP, lo = chip ? 0.3 * P[i + 9] : 0.03;
+      if (P[i + 1] < lo && P[i + 4] < 0 && P[i + 15] > 0 && !P[i + 20]) { P[i + 1] = lo; P[i + 4] *= -0.35; P[i + 3] *= 0.6; P[i + 5] *= 0.6; if (chip) P[i + 18] *= 0.4; }
     }
   }
 
@@ -607,11 +622,28 @@ void main(){
    * 金幣
    * ==================================================================== */
   var CMAX = 260, coins = [], coinMesh, DM = new THREE.Object3D(), CT = new THREE.Vector3(), RAY = new THREE.Vector3();
+  /* 一枚金幣 = 20 角的圓柱（80 面）。微凹的幣面、外圈的凸緣、磨圓的邊都不刻出來，由著色器照位置算法線，近看也是圓的。
+   * vCo = 這一點在金幣上的位置（中心是原點、半徑 1，轉到鏡頭的方向） */
+  var COIN_FACE = `
+{
+  float h = dot(vCo, normal);
+  vec3 t = vCo - normal * h;              // 幣面上：從圓心往外；側邊上：從中線往上或往下
+  float r = length(t), k = h > 0.5 ? 4.0 * r : mix(mix(-0.1 * r, -0.24, smoothstep(0.66, 0.78, r)), 0.85, smoothstep(0.82, 1.0, r));      // 法線往外斜多少
+  geometryNormal = normal = normalize(normal * sqrt(1.0 - k * k) + t * (k / max(r, 1e-3)));
+}
+`;
+  function coinFace(sh) {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCo;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCo = normalMatrix * (mat3(instanceMatrix) * position) / length(instanceMatrix[0].xyz);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCo;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + COIN_FACE);
+  }
   function initCoins(scene) {
-    // 車削出一枚有凸緣的硬幣（躺平，軸是 y）
-    var pr = [[0, 0.10], [0.70, 0.10], [0.78, 0.16], [0.94, 0.16], [1.0, 0.08], [1.0, -0.08], [0.94, -0.16], [0.78, -0.16], [0.70, -0.10], [0, -0.10]];
-    var g = new THREE.LatheGeometry(pr.map(function (p) { return new THREE.Vector2(p[0], p[1]); }), 28);
-    var m = new THREE.MeshStandardMaterial({ color: new THREE.Color(1.0, 0.74, 0.28), metalness: 1.0, roughness: 0.28, emissive: new THREE.Color(0.30, 0.17, 0.03), envMapIntensity: 2.2 });
+    var g, m = new THREE.MeshStandardMaterial({ color: new THREE.Color(1.0, 0.74, 0.28), metalness: 1.0, roughness: 0.28, emissive: new THREE.Color(0.30, 0.17, 0.03), envMapIntensity: 2.2 });
+    if (SG.qs.get('low') === '0') {       // 比較用（跟怪物同一個參數，見 sdf.js）：原本整枚車削出來的金幣，504 面
+      var pr = [[0, 0.10], [0.70, 0.10], [0.78, 0.16], [0.94, 0.16], [1.0, 0.08], [1.0, -0.08], [0.94, -0.16], [0.78, -0.16], [0.70, -0.10], [0, -0.10]];
+      g = new THREE.LatheGeometry(pr.map(function (p) { return new THREE.Vector2(p[0], p[1]); }), 28);
+    } else { g = new THREE.CylinderGeometry(1.008, 1.008, 0.3, 20); m.onBeforeCompile = coinFace; }      // 躺平，軸是 y
     coinMesh = new THREE.InstancedMesh(g, m, CMAX);
     coinMesh.count = 0; coinMesh.frustumCulled = false; coinMesh.castShadow = false;
     scene.add(coinMesh);
@@ -693,6 +725,7 @@ float spNoise(vec3 x) {
   function initSpill(scene, g, m) {
     var mat = m.clone();
     mat.onBeforeCompile = function (sh) {
+      m.onBeforeCompile(sh);              // 幣面的凸緣跟噴出來的金幣一樣畫（clone 不會帶過來）
       sh.uniforms.uMelt = SPU.uMelt;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSp;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSp = transformed * 2.7 + instanceMatrix[3].xyz * 3.1;');   // 每一枚各自的溶法

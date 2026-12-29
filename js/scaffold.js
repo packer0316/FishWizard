@@ -26,6 +26,7 @@
  *                                           並呼叫 SG.scaffold.onImpact(pos)（有設定的話；pos = 刀口中點的世界座標）；之後 phase = 'chopped'
  *   SG.scaffold.dissolve(dur)               整座崩成灰燼與餘燼、沉進地裡（預設 2.4 秒），結束時自動 hide()
  *   SG.scaffold.hide()                      立刻收掉
+ *   SG.scaffold.edge(x, z, out)             台面的邊緣：out.y = 台面的世界高度、out.d = 離最近的邊多遠（台面內是正的、外面是負的）、out.nx / nz = 那一邊朝外的方向；台子沒立好傳回 null
  *   SG.scaffold.floorAt(x, z)               世界座標 (x, z) 的落腳高度：台子立好（ready）之後，台面範圍內 = 台面的世界高度，其餘 = 0（地面）
  *   SG.scaffold.update(dt)                  每幀呼叫（不會自己跑：要由表演的 update 叫，建議跟 SG.slots.update 放在一起，表演結束後崩解才跑得完；同一幀叫兩次只算一次）
  *   SG.scaffold.on / phase / ready / locked / impacted / impactT / progress / travel / dropTime
@@ -950,6 +951,14 @@ void main(){
     if (!D.on || !D.ready) return 0;
     var dx = x - S.x, dz = z - S.z, c = Math.cos(S.yaw), s = Math.sin(S.yaw), lx = (dx * c - dz * s) / S.scale, lz = (dx * s + dz * c) / S.scale;
     return Math.abs(lx) < DX && lz > DZ0 && lz < DZ1 ? DH * S.scale : 0;
+  };
+  D.edge = function (x, z, out) {
+    if (!D.on || !D.ready) return null;
+    var dx = x - S.x, dz = z - S.z, c = Math.cos(S.yaw), s = Math.sin(S.yaw), lx = (dx * c - dz * s) / S.scale, lz = (dx * s + dz * c) / S.scale;
+    var side = DX - Math.abs(lx), front = DZ1 - lz, back = lz - DZ0, nx = 0, nz = 0, d;
+    if (side < front && side < back) { d = side; nx = lx < 0 ? -1 : 1; } else if (front < back) { d = front; nz = 1; } else { d = back; nz = -1; }
+    out.d = d * S.scale; out.y = DH * S.scale; out.nx = nx * c + nz * s; out.nz = nz * c - nx * s;
+    return out;
   };
   D.begin = function (o) {
     o = o || {};
