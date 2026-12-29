@@ -1,4 +1,4 @@
-// node tools/library/covers.js [預覽.png]。四本浮書的書皮圖稿，寫進 assets/pack_library.js 的 tex_covers（其他項目不動）。
+// node tools/library/covers.js [預覽.png]。四本浮書的書皮圖稿，寫成 tools/lit_worlds/source/pack_covers.js 的 tex_covers。遊戲讀的是烘好的場景，重畫後要跑 node tools/lit_worlds library。
 // 四款由左到右：酒紅（太陽）、墨綠（藤葉）、褐（羅盤星）、藏青（新月）。花紋左右對稱，每款只存右半邊，js/library.js 的 folios 鏡射回來。
 // 通道：R = 高度（128 是皮面）、G = 金的部分（燙金與黃銅包角）、B = 皮面加深（內框的染色與壓痕）。
 'use strict';
@@ -89,9 +89,8 @@ const gray=async s=>(await sharp(s).extract({left:M,top:M,width:CW*K,height:CH*K
     .composite(cells.map((input,i)=>({input,left:i*CW,top:0}))).removeAlpha().png().toBuffer();
   if(process.argv[2])await sharp(sheet).toFile(process.argv[2]);
   const webp=await sharp(sheet).webp({nearLossless:true,quality:40,effort:6}).toBuffer();
-  const file=path.join(__dirname,'../../assets/pack_library.js'),old=fs.readFileSync(file,'utf8');
-  const entry='(window.ASSETS = window.ASSETS || {}).tex_covers = "data:image/webp;base64,'+webp.toString('base64')+'";\n';
-  const rest=old.replace(/^.*\.tex_covers = .*\n/m,'');
-  fs.writeFileSync(file,rest.replace(/\n*$/,'\n')+entry);
-  console.log('tex_covers',CW*4+'x'+CH,webp.length,'pack_library.js',fs.statSync(file).size);
+  const file=path.join(__dirname,'../lit_worlds/source/pack_covers.js');
+  const entry='/* 由 tools/library/covers.js 產生：浮書的書皮花紋。光影已烘進場景，只有烘焙工具與 ?lit=0 會載入 */\n(window.ASSETS = window.ASSETS || {}).tex_covers = "data:image/webp;base64,'+webp.toString('base64')+'";\n';
+  fs.writeFileSync(file,entry);
+  console.log('tex_covers',CW*4+'x'+CH,webp.length,'pack_covers.js',fs.statSync(file).size);
 })().catch(e=>{console.error(e);process.exitCode=1;});

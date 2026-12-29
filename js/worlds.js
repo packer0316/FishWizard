@@ -174,7 +174,17 @@
     });
   }
 
+  // 光影烘好的版本（lit.js）：天空、花瓣、霧、火光照舊，其餘一張圖畫完
+  function litWorld(key) {
+    const root = new T.Group(), forest = key === 'shrine', sky = SG.lit.build(key, root).model.getObjectByName('Horizon');
+    root.name = key;
+    root.add(sky);daySky(sky,forest);
+    if (forest) {SG.shrine.petals(root,clock);SG.shrine.mist(root,clock);SG.shrine.foothills(root,clock);SG.shrine.brazierGlow(root,clock);}
+    scene.add(root);
+    return root;
+  }
   function makeWorld(key, stone) {
+    if (SG.lit.on) return litWorld(key);
     const root = SG.assets.models[key].scene, forest = key === 'shrine';
     root.name=key;
     const masonry=stone(forest ? [.58,.64,.74] : [1.57,1.38,1.04]);
@@ -344,7 +354,7 @@
   /* 換場的畫面在 warp.js，這裡只推進它的時間軸，到了 SWAP 那一刻換掉場景。
    * 換場之前遇到表演：轉場倒著收回去、畫面恢復原狀，演完再重來；已經換過去的就讓它播完。 */
   worlds.update=function(dt,t){
-    clock.value=t;
+    clock.value=SG.lit.time.value=t;
     const warp=SG.warp, done=warp.T>=warp.SWAP;
     worlds.elapsed=Math.min(period,worlds.elapsed+dt);
     if(done){warp.advance(dt*(next<0?1:1.7));return;}         // 已經在等下一個場景：收尾快一點

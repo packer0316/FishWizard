@@ -1,11 +1,12 @@
-/* 場景與主角減面。遊戲用的 GLB 是這支算出來的，不要手動改；要換模型或調細節就改 SOURCE、recipe.js 再重跑。
+/* 場景與主角減面。主角的 GLB 與場景的原始模型是這支算出來的，不要手動改；要換模型或調細節就改 SOURCE、recipe.js 再重跑。
+ * 場景輸出到 tools/lit_worlds/source，之後要再跑 node tools/lit_worlds 把光影烘進貼圖，才是遊戲用的檔案。
  *
  *   cd tools/slim_worlds && npm install                       第一次先裝減面與攤平貼圖的函式庫
  *   node tools/slim_worlds castle|square|shrine|hall|veilmoor|wizard <輸出.glb>
  *
  * 場景：刪掉所有鏡頭都看不到的面 → 依畫面像素誤差減面 → 再刪一次 → 補影子 → 寫成 GLB。
  * 每一面的用途寫在 primitive.extras.passes（兩面一個位元組）：1 = 畫出來、2 = 投影子、4 = 平常視角看得到，由 js/perf.js 讀取。
- * 所以場景模型只有在遊戲裡的鏡位才是完整的；新增會飛到別處的運鏡時，要把鏡位加進 data.json 的 cams 再重跑。
+ * 所以場景模型只有在遊戲裡的鏡位才是完整的；新增會飛到別處的運鏡時，要把鏡位加進 data.json 的 cams 再重跑（光影的烘焙另外也讀 tools/library/cams.json）。
  * 主角：見 wizard.js。 */
 'use strict';
 const G=require('./glb'),fs=require('fs'),path=require('path'),L=require('./reduce'),DATA=require('./data.json'),LIGHT=DATA.light;

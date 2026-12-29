@@ -144,6 +144,14 @@
   const shiny = {Pewter:1, Honey:1, Gilt:1, Bronze:1};
 
   hall.build = function (scene) {
+    if (SG.lit.on) {
+      const root = new T.Group();
+      root.name = 'hall';
+      needle = SG.lit.build('hall', root).parts.Meridian;
+      lampGlow(root);
+      scene.add(root);
+      return root;
+    }
     const root = SG.assets.models.hall.scene;
     root.name = 'hall';
     needle = root.getObjectByName('Meridian');

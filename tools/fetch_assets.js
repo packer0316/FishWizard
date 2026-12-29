@@ -4,6 +4,7 @@
  *
  * 全部資源來自 Poly Haven（https://polyhaven.com），授權為 CC0：可商用、可修改、不需標示作者。
  * 下載到 tools/raw/，再壓縮、縮小、轉成 base64 寫進 assets/*.js。
+ * 場景的光影已經烘進貼圖（tools/lit_worlds），城牆、屋瓦只有烘焙時才要用，寫到 tools/lit_worlds/source/pack_stone.js，不跟著遊戲下載。
  * 為什麼要轉成 .js：Chrome 用 file:// 開啟網頁時，WebGL 不能讀取本機圖檔（會被當成跨來源），
  * 但 data: URL 可以，所以雙擊 index.html 就能玩，不需要架伺服器。 */
 'use strict';
@@ -33,23 +34,14 @@ function api(id) {
  * size：輸出邊長；maps：要哪幾張（Diffuse 顏色、nor_gl 法線、arm = AO/粗糙/金屬） */
 const TEXTURES = [
   { id: 'monastery_stone_floor', key: 'floor', size: 1024, maps: ['Diffuse', 'nor_gl', 'arm'] },
-  { id: 'stone_brick_wall_001', key: 'wall', size: 1024, maps: ['Diffuse', 'nor_gl', 'arm'] },
-  { id: 'roof_slates_02', key: 'roof', size: 512, maps: ['Diffuse'] },
+  { id: 'stone_brick_wall_001', key: 'wall', size: 1024, maps: ['Diffuse', 'nor_gl', 'arm'], bake: true },   // bake：只有烘焙場景時用
+  { id: 'roof_slates_02', key: 'roof', size: 512, maps: ['Diffuse'], bake: true },
 ];
 
-/* ---------- 模型：場景擺設 ---------- */
+/* ---------- 模型：寶箱（怪物「貪婪寶箱」的本體） ---------- */
 const MODELS = [
-  // ratio = 保留的三角面比例、err = 簡化允許的誤差（相對於模型大小）。這些都是遠景小擺設，面數壓得很低
-  { id: 'gothic_statue', key: 'statue', tex: 512, ratio: 0.16, err: 0.004 },
-  { id: 'Lantern_01', key: 'lantern', tex: 512, ratio: 0.12, err: 0.01 },
-  { id: 'stone_fire_pit', key: 'firepit', tex: 512, ratio: 0.2, err: 0.006 },
-  { id: 'treasure_chest', key: 'chest', tex: 512, ratio: 0.06, err: 0.01 },
-  { id: 'rock_moss_set_01', key: 'rocks', tex: 512, ratio: 0.05, err: 0.012 },
-  { id: 'large_castle_door', key: 'door', tex: 512, ratio: 0.4 }
-];
-/* 模組化石造堡壘（城牆、圓塔、城門、步道…共 22 個模組，節點名稱保留，場景依名稱取用） */
-const FORT = [
-  { id: 'modular_fort_01', key: 'fort', tex: 1024, ratio: 1 }
+  // ratio = 保留的三角面比例、err = 簡化允許的誤差（相對於模型大小）
+  { id: 'treasure_chest', key: 'chest', tex: 512, ratio: 0.06, err: 0.01 }
 ];
 
 /* ---------- 怪物表面細節：三張灰階打包成一張 RGB（R = 高度、G = 明暗、B = 粗糙）----------
@@ -104,17 +96,17 @@ function fonts() {
   console.log('wrote', file);
 }
 
-function writeJs(name, entries) {
+function writeJs(name, entries, dir) {
   const lines = ['/* 自動產生（tools/fetch_assets.js）：Poly Haven CC0 資源，base64 內嵌 */', '(function (A) {'];
   for (const [k, v] of entries) lines.push('A[' + JSON.stringify(k) + '] = ' + JSON.stringify(v) + ';');
   lines.push('})(window.ASSETS = window.ASSETS || {});');
-  const file = path.join(OUT, name);
+  const file = path.join(dir || OUT, name);
   fs.writeFileSync(file, lines.join('\n'));
   console.log('wrote', file, (fs.statSync(file).size / 1e6).toFixed(2) + 'MB');
 }
 
 async function textures() {
-  const entries = [];
+  const entries = [], bake = [];
   for (const t of TEXTURES) {
     console.log('texture', t.id);
     const files = api(t.id);
@@ -124,10 +116,11 @@ async function textures() {
       const q = m === 'nor_gl' ? 90 : 82;
       const buf = await sharp(raw).resize(t.size, t.size).jpeg({ quality: q, mozjpeg: true }).toBuffer();
       const tag = m === 'Diffuse' ? 'col' : m === 'nor_gl' ? 'nrm' : 'arm';
-      entries.push(['tex_' + t.key + '_' + tag, 'data:image/jpeg;base64,' + buf.toString('base64')]);
+      (t.bake ? bake : entries).push(['tex_' + t.key + '_' + tag, 'data:image/jpeg;base64,' + buf.toString('base64')]);
     }
   }
   writeJs('pack_tex.js', entries);
+  writeJs('pack_stone.js', bake, path.join(__dirname, 'lit_worlds', 'source'));
 }
 
 async function sky() {
@@ -143,8 +136,7 @@ async function sky() {
   writeJs('pack_sky.js', [['sky_night', 'data:image/jpeg;base64,' + buf.toString('base64')]]);
 }
 
-async function models(LIST, packName) {
-  LIST = LIST || MODELS; packName = packName || 'pack_models.js';
+async function models() {
   const { NodeIO } = await import('@gltf-transform/core');
   const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions');
   const { dedup, weld, simplify, prune, textureCompress, resample } = await import('@gltf-transform/functions');
@@ -152,7 +144,7 @@ async function models(LIST, packName) {
   await MeshoptSimplifier.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const entries = [];
-  for (const m of LIST) {
+  for (const m of MODELS) {
     console.log('model', m.id);
     const files = api(m.id);
     const g = files.gltf['1k'].gltf;
@@ -175,8 +167,7 @@ async function models(LIST, packName) {
     console.log('  ->', (glb.byteLength / 1e6).toFixed(2) + 'MB');
     entries.push(['glb_' + m.key, 'data:model/gltf-binary;base64,' + Buffer.from(glb).toString('base64')]);
   }
-  writeJs(packName, entries);
-  if (packName === 'pack_models.js') writeJs('pack_chest.js', entries.filter(([key]) => key === 'glb_chest'));
+  writeJs('pack_chest.js', entries);
 }
 
 (async () => {
@@ -184,7 +175,6 @@ async function models(LIST, packName) {
   if (!only || only === 'tex') await textures();
   if (only === 'sky') await sky();          // 天空已改為全程序化，預設不再產生 pack_sky.js
   if (!only || only === 'models') await models();
-  if (!only || only === 'fort') await models(FORT, 'pack_fort.js');
   if (!only || only === 'detail') await details();
   if (!only || only === 'fonts') fonts();
   console.log('done');

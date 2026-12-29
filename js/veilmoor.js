@@ -362,9 +362,9 @@ function candles(scene) {
 
 // 以同一組場景資源持續使用，離開墓園後根節點隱藏，無額外燈光或更新。
 veilmoor.build=function(scene){
- const root=S.assets.models.veilmoor.scene;
+ const root=S.lit.on?new T.Group():S.assets.models.veilmoor.scene;
  root.name='veilmoor';
- for(const key of ['Night','Cloud','Moon','Distant','MeadowField','Tuft']){
+ for(const key of ['Night','Cloud','Moon','Distant','Tuft'].concat(S.lit.on?[]:'MeadowField')){          // 地表遮罩只有即時算光照的原始場景要用
   const tex=S.assets.tex['det_veilmoor_'+key];
   tex.flipY=key!=='MeadowField';
   tex.anisotropy=1;
@@ -374,7 +374,7 @@ veilmoor.build=function(scene){
  }
  U.clockWind={value:0};U.clockTime={value:0};
  U.mistStrength={value:1};U.screenY={value:S.gfx.h};
- root.traverse(o=>{
+ if(!S.lit.on)root.traverse(o=>{
   if(!o.isMesh)return;
   const m=o.material;
   o.receiveShadow=true;
@@ -386,8 +386,9 @@ veilmoor.build=function(scene){
   side:T.BackSide,depthWrite:false,uniforms:U,vertexShader:skyVS,fragmentShader:skyFS}));
  sky.name='VeilmoorSky';sky.frustumCulled=false;sky.renderOrder=40;
  root.add(sky);
- turf(root,root.getObjectByName('HeatherGround').material);
  candles(root);
+ if(S.lit.on){showTerrace=S.lit.build('veilmoor',root).show;scene.add(root);return root;}
+ turf(root,root.getObjectByName('HeatherGround').material);
  // 階梯、扶手、銅甕和藤蔓跟著一起合批，但排在最後：隱藏露台時，影子、深度、色彩都只畫到它們之前。
  terrace.name='VeilmoorTerrace';
  terrace.add(...root.children.filter(o=>o.name.startsWith('Terrace_')));

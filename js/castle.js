@@ -23,14 +23,15 @@
   }
 
   SG.buildCastle = function (court, stone, fortDetail) {
-    const e = SG.env, root = SG.assets.models.castle.scene;
+    const e = SG.env;
     e.balconyFires = []; e.gateFires = [];
     for (const side of [-1,1]) {
       e.gateFires.push(new T.Vector3(3.3*side,.5,-23.4));
       e.balconyFires.push(new T.Vector3(1.56*side,SG.CFG.wizard.y+1.19*e.balconyScale,8.96));
       for (const z of [2.84,-4.44,-11.72]) e.torches.push(new T.Vector3(side*15.18,3.62,z));
     }
-    const masonry = {
+    if (SG.lit.on) { SG.lit.build('castle', court); return; }
+    const root = SG.assets.models.castle.scene, masonry = {
       CoursedStone:stone([1,.95,.88]),
       OldWard:stone([.62,.61,.64])
     };

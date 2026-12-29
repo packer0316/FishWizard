@@ -1,4 +1,5 @@
-/* 皇家魔法圖書館的模型。遊戲用的 GLB 是這支算出來的，不要手動改。
+/* 皇家魔法圖書館的原始模型，不要手動改。輸出到 tools/lit_worlds/source/RoyalLibrary_v2.glb，
+ * 再跑 node tools/lit_worlds library 把光影烘進貼圖，才是遊戲用的檔案。
  *
  *   node tools/library/build.js <輸出.glb> [--full]      --full = 保留所有鏡頭都看不到的面（檢查形狀用）
  *

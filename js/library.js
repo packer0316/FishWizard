@@ -1,4 +1,4 @@
-/* 皇家魔法圖書館。室內結構、書本及窗外景片皆在 RoyalLibrary_v2.glb，三張薄頁共用 pack_library.js 的手稿圖集。
+/* 皇家魔法圖書館。室內結構、書本及窗外景片皆在 RoyalLibrary_v3.glb（光影已烘進貼圖，見 js/lit.js；以下的材質與燈光只在 ?lit=0 與烘焙工具裡有作用），三張薄頁共用 pack_library.js 的手稿圖集。
  * 只用原有的五盞燈。
  * 地板是緞面拋光的淺色大理石。光影與光澤在載入時烘成一張小貼圖（library.bake，由 main.js 呼叫一次），之後每幀只查一次圖：
  *   光澤 = 從地板下方的鏡像鏡頭畫一次房間，暈開、上下拉長，再投影回地面。只看得到柔和的光，看不出倒影的形狀（清楚的鏡面倒影使用者不喜歡）。
@@ -12,7 +12,7 @@
   // 吊燈與燭火的光：烘進光格，不是真的燈（env.bakeLamps）。
   const lamps=[[-17,8.68,-15.3,41,25],[17,8.68,-15.3,41,25],[-9.2,8,-25.2,26,16],[9.2,8,-25.2,24,16],[0,7.32,-24.3,9,14,0xff8a3a]];
   const tex={}, floorLight={uBaked:{value:null}};
-  let tome,terrace,pave,vista,skylight,ambience,flutter,trims;
+  let tome,showTerrace,terrace,pave,vista,skylight,ambience,flutter,trims;
   const sunlight=`
     // 後窗是一片面光源：朝著窗、離得近的面才亮，沒有硬邊也沒有窗櫺條紋。
     float windowLight(vec3 p,vec3 n){
@@ -768,6 +768,16 @@
     const o=new T.Mesh(g,mat);o.name='LibraryLight';o.frustumCulled=false;root.add(o);
   }
   library.build=function(scene){
+    if(S.lit.on){
+      const root=new T.Group(),baked=S.lit.build('library',root);
+      root.name='library';
+      tome=baked.parts.Grimoire;showTerrace=baked.show;
+      ambience=roomLight(S.gfx.renderer);
+      flutter=loosePages();flutter(0);
+      gleams(root);
+      scene.add(root);
+      return root;
+    }
     const root=S.assets.models.library.scene;
     root.name='library';
     const joinery=root.getObjectByName('Joinery').material;
@@ -791,7 +801,7 @@
           leafShade(o.material);
           break;
         case 'Lectern':m.envMapIntensity=.57;m.emissiveMap=m.map;m.emissive.setRGB(.17,.116,.065);break;
-        case 'Balcony':terrace=o;interior(m,o.name);break;
+        case 'Balcony':terrace=o;showTerrace=on=>{terrace.visible=on;};interior(m,o.name);break;
         case 'Joinery':interior(m,o.name);break;
         case 'Pavement':pave=o;pavement(m);o.receiveShadow=false;if(S.perf.on)o.renderOrder=10;break;
         case 'Stacks':stacks(m);break;
@@ -823,7 +833,7 @@
     tome.rotation.set(-.295+.029*Math.sin(t*1.04),.056*Math.sin(.78*t),.028*Math.sin(.93*t));
     flutter(t);
     tome.updateMatrix();tome.updateMatrixWorld(true);
-    terrace.visible=!(S.cam.shot.w>.02 && S.cam.position.z<S.CFG.wizard.z+2.6)||!!(S.shows&&S.shows.wiz);
+    showTerrace(!(S.cam.shot.w>.02 && S.cam.position.z<S.CFG.wizard.z+2.6)||!!(S.shows&&S.shows.wiz));
     for(const x of [-1.56,1.56]){
       S.env.flame(x,3.74,8.96,.42,.78,x,.76);
       S.env.flame(x+.04,3.76,8.95,.30,.53,x*.67,.7);

@@ -15,7 +15,8 @@ const MIME = {
   '.jpg': 'image/jpeg', '.png': 'image/png', '.mp3': 'audio/mpeg'
 };
 const GAME_FILES = [
-  /^\/assets\/worlds\/(?:Square_v2|AstrolabeHall_v2|Shrine_v3|Moonkeep_v3|Veilmoor_v3|RoyalLibrary_v2)\.glb$/,
+  /^\/assets\/worlds\/(?:Moonkeep_v4|Square_v3|Shrine_v4|AstrolabeHall_v3|Veilmoor_v4|RoyalLibrary_v3)\.glb$/,
+  /^\/tools\/lit_worlds\/source\/\w+\.(?:glb|js)$/,      // ?lit=0 才會要的原始場景與它的貼圖
   /^\/(?:index\.html|cover\.jpg|css\/[\w-]+\.css)$/,
   /^\/(?:js\/(?:creatures\/)?|lib\/)[\w-]+(?:\.min)?\.js$/,
   /^\/assets\/(?:pack_\w+\.js|audio\/bgm\.mp3|help\/\w+\.jpg)$/,

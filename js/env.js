@@ -30,13 +30,16 @@
     var T = SG.assets.tex;
     var rep = 1 / 2.6;                        // 每 2.6 公尺重複一次
     var W = 64, D = 60;
+    env.floorMap = { rep: rep, ox: W / 2, oz: D / 2 - 12 };   // 世界座標 → 地板貼圖 UV：u = (x + ox) * rep，v = (oz - z) * rep
+    env.floorTex = texRepeat(T.tex_floor_col, W * rep, D * rep);   // 魔法陣也要知道石板的顏色
+    if (SG.lit.on) return;                    // 地板跟著場景一起烘好了（lit.js）
     var geo = new THREE.PlaneGeometry(W, D, 1, 1);
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, 0, -12);
     geo.setAttribute('uv2', geo.attributes.uv);
     var arm = texRepeat(T.tex_floor_arm, W * rep, D * rep);   // 粗糙度與環境遮蔽是同一張圖，共用一份
     var mat = new THREE.MeshStandardMaterial({
-      map: texRepeat(T.tex_floor_col, W * rep, D * rep),
+      map: env.floorTex,
       normalMap: texRepeat(T.tex_floor_nrm, W * rep, D * rep),
       roughnessMap: arm, aoMap: arm,
       normalScale: new THREE.Vector2(1.1, 1.1),
@@ -65,7 +68,6 @@ normal = normalize(mix(normal, normalize(vNormal), gWet * 0.85));` + SPEC_AA);
     mesh.receiveShadow = true;
     scene.add(mesh);
     env.floor = mesh;
-    env.floorMap = { rep: rep, ox: W / 2, oz: D / 2 - 12 };   // 世界座標 → 地板貼圖 UV：u = (x + ox) * rep，v = (oz - z) * rep
   }
 
   /* ---------- 魔法陣：鑿在石板上的古老法陣 ----------
@@ -270,7 +272,7 @@ normal = normalize(mix(normal, normalize(vNormal), gWet * 0.85));` + SPEC_AA);
     var mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, premultipliedAlpha: true,      // 一次畫完：刻痕壓暗石面（alpha）＋ 發光（rgb）
       uniforms: {
-        tMap: { value: tex }, tNoise: { value: T.noise }, tFloor: { value: env.floor.material.map },
+        tMap: { value: tex }, tNoise: { value: T.noise }, tFloor: { value: env.floorTex },
         uFloor: { value: new THREE.Vector3(FM.ox, FM.oz, FM.rep) },
         uSun: { value: new THREE.Vector2(-MOON_DIR.x, MOON_DIR.z).normalize().multiplyScalar(1.3 / S) },   // 月光在貼圖上前進的方向（算刻痕的受光面）
         uTime: { value: 0 }, uCol: { value: new THREE.Color(0.35, 0.65, 1.0) }, uBoost: { value: 0 }
@@ -501,6 +503,7 @@ ${SPEC_AA}
       var m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: li ? new THREE.Color(0.006, 0.009, 0.016) : new THREE.Color(0.014, 0.021, 0.04), fog: false }));
       m.frustumCulled = false; m.renderOrder = -9; scene.add(m);
     });
+    if (SG.lit.on) return;
     // 城外的地面：中間挖掉石板那一塊（x ±32、z −42..18），不然被蓋住的半個畫面都白算一次光照
     var yard = new THREE.Shape([[-450, -250], [450, -250], [450, 250], [-450, 250]].map(function (p) { return new THREE.Vector2(p[0], p[1]); }));
     yard.holes.push(new THREE.Path([[-32, -168], [-32, -108], [32, -108], [32, -168]].map(function (p) { return new THREE.Vector2(p[0], p[1]); })));
@@ -707,6 +710,7 @@ void main(){
   env.bakeLamps = function (lamps, fill, char) {
     var fc = new THREE.Color(fill[0]);
     SG.cmat.light(Object.assign({ fill: [fc.r, fc.g, fc.b, fill[1]] }, char));       // 同一份補光，怪物與巫師在自己的著色器裡算
+    if (SG.lit.on) return;                                  // 建築、地板的光已經烘在貼圖裡
     var g = bakeGrid(), A = g.uLampA.value, B = g.uLampB.value, a = A.image.data, b = B.image.data, half = THREE.DataUtils.toHalfFloat;
     var fy = 6 / Math.hypot(2, 6, 24) * fill[1], fx = fy / 3, fz = fy * 4;       // 補光的方向 (2, 6, 24)
     var L = lamps.map(function (l) { return { x: l[0], y: l[1], z: l[2], I: l[3], r2: l[4] * l[4], c: new THREE.Color(l[5] || 0xff9a4a) }; });
@@ -788,12 +792,12 @@ void main(){
     env.scene = scene;
     if (SG.perf.on) {
       // 不透明的東西由近到遠畫：怪物、建築先畫，地板、遠景、天空最後補上沒被擋住的地方
-      env.floor.renderOrder = 10;
+      if (env.floor) env.floor.renderOrder = 10;
       court.traverse(function (o) { if (o.renderOrder < 0) o.renderOrder = 40 - o.renderOrder; });
     }
     // 遠景（樹林、山脊、窗洞裡的燈火、塔樓的亮窗、門後的暗處）全部不受光，一次畫完，排在天空之後
-    SG.slotmat.flats(court, court.children.filter(function (o) { return o.isMesh && o.material.isMeshBasicMaterial; }), { name: 'Backdrop', order: 51 });
-    SG.perf.mergeStatic(court);
+    SG.slotmat.flats(court, court.children.filter(function (o) { return o.isMesh && o.material.isMeshBasicMaterial && !o.castShadow; }), { name: 'Backdrop', order: 51 });
+    if (!SG.lit.on) SG.perf.mergeStatic(court);
     flames(scene);
     lights(scene);
     envMap(renderer, scene);

@@ -297,10 +297,25 @@
     if (!on) return null;
     const g = new T.BufferGeometry(), side = mesh.material.side === T.DoubleSide ? 1 : 0, src = mesh.geometry;
     g.setAttribute('position', src.attributes.position); g.setIndex(src.userData.passes ? only(src, passes(src), 2).index : src.index);
-    const m = new T.Mesh(g, shadowMats[side]);
-    m.name = 'StaticShadow'; m.castShadow = true; m.customDepthMaterial = staticDepth[side];
+    const m = perf.shadowMesh(g, side === 1);
     m.position.copy(mesh.position); m.quaternion.copy(mesh.quaternion); m.scale.copy(mesh.scale);
     mesh.parent.add(m); mesh.castShadow = false;
+    return m;
+  };
+
+  /* 索引排成四段（geo.userData.seg = 每一段的終點）的場景網格，這個鏡頭要畫哪幾段；shown = tail 要不要顯示 */
+  perf.segments = function (geo, camera, shown) {
+    const end = geo.userData.seg, a = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
+    const home = camera.isPerspectiveCamera && !p[8] && !p[9] && p[0] > 1.144 && p[5] > 2.73 &&
+      Math.abs(a[12]) < .52 && Math.abs(a[13]-6.9) < .5 && Math.abs(a[14]-15.8) < .001 &&
+      a[0] > .999 && a[10] > .974 && Math.abs(a[9]-.201) < .025 && Math.abs(a[8]) < .025;
+    const from = home ? end[0] : 0, to = !shown ? end[1] : home ? end[2] : end[3];
+    geo.setDrawRange(from, to - from);
+  };
+  /* 只投影子、不畫出來的場景網格；two = 雙面 */
+  perf.shadowMesh = function (geo, two) {
+    const side = two ? 1 : 0, m = new T.Mesh(geo, on ? shadowMats[side] : new T.MeshBasicMaterial({ side: two ? T.DoubleSide : T.FrontSide, colorWrite: false, depthWrite: false }));
+    m.name = 'StaticShadow'; m.castShadow = true; m.customDepthMaterial = staticDepth[side];
     return m;
   };
 
@@ -317,15 +332,8 @@
       for (let i = 0; i < src.length; i += 3) { const s = seg[i < at ? (near[i / 3] ? 1 : 0) : (near[i / 3] ? 2 : 3)]; s.push(src[i], src[i+1], src[i+2]); }
       if (!seg[0].length && !seg[2].length && !seg[3].length) return;
       let o = 0;
-      const end = seg.map(s => { src.set(s, o); return (o += s.length); });
-      mesh.onBeforeRender = function (renderer, scene, camera) {
-        const a = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
-        const home = camera.isPerspectiveCamera && !p[8] && !p[9] && p[0] > 1.144 && p[5] > 2.73 &&
-          Math.abs(a[12]) < .52 && Math.abs(a[13]-6.9) < .5 && Math.abs(a[14]-15.8) < .001 &&
-          a[0] > .999 && a[10] > .974 && Math.abs(a[9]-.201) < .025 && Math.abs(a[8]) < .025;
-        const from = home ? end[0] : 0, to = !shown ? end[1] : home ? end[2] : end[3];
-        geo.setDrawRange(from, to - from);
-      };
+      geo.userData.seg = seg.map(s => { src.set(s, o); return (o += s.length); });       // 烘焙工具（tools/lit_worlds）也要知道每一段是什麼
+      mesh.onBeforeRender = function (renderer, scene, camera) { perf.segments(geo, camera, shown); };
     }
     const inv = root.matrixWorld.clone().invert(), list = [];
     root.traverse(m => {
@@ -362,13 +370,12 @@
       shadow.setAttribute('position', full.attributes.position);
       shadow.setIndex(cast);
       full.setIndex(lit);
-      const m = new T.Mesh(shadow, shadowMats[side]);
-      m.name = 'StaticShadow'; m.castShadow = true; m.customDepthMaterial = staticDepth[side];
+      const m = perf.shadowMesh(shadow, side === 1);
       solid.forEach(p => { p.mesh.castShadow = false; });
       root.add(m);
       const d = new T.Mesh(full, depthMats[side]);
       d.name = 'StaticDepth'; d.renderOrder = -1;             // 在怪物（-2）之後、場景（0）之前
-      if (castAt >= 0) mark(m, castAt, cast.length);
+      if (castAt >= 0) { mark(m, castAt, cast.length); shadow.userData.cut = castAt; }
       if (!SG.gfx.mobile) { limitView(d, near, litAt < 0 ? lit.length : litAt); root.add(d); }      // 手機的顯示卡本來就會先找出誰在最前面，多畫這一遍只是浪費
     }
     // 只投影子、不畫出來的面，影子做好之後就拿掉
