@@ -467,7 +467,8 @@ tools/              資源下載與打包（開發用，遊戲本身不需要 no
 
 六份場景模型在 assets/worlds，光影、材質、反光都已經烘進貼圖，執行時每個像素只查一張圖（[js/lit.js](js/lit.js)）。
 
-- **改了場景的模型、材質、燈光、平常的鏡位，都要重做**：`node tools/lit_worlds`（六個約兩分鐘），或 `node tools/lit_worlds castle library` 只做其中幾個。做完把新的檔案大小填回 js/preload.js。
+- **製作過程不用烘**：本機網址加 `?lit=0` 就是即時算光照的場景，改完重新整理就看得到（平常開的遊戲還是上次烘好的樣子）。定版、要 commit push 或上傳之前才烘一次。
+- **改了場景的模型、材質、燈光、平常的鏡位，定版時都要重做**：`node tools/lit_worlds`（六個約兩分鐘），或 `node tools/lit_worlds castle library` 只做其中幾個。做完把新的檔案大小填回 js/preload.js。
 - **新增或改了開獎運鏡**：先跑 `node tools/library/record.js` 重錄鏡位，重建圖書館（`node tools/library/build.js tools/lit_worlds/source/RoyalLibrary_v2.glb`），再跑 `node tools/lit_worlds` 六個全部重烘，不然新鏡位會看到破洞或糊掉的面。其他五個場景如果看到破洞，把鏡位加進 tools/slim_worlds/data.json 的 `cams`，用 `node tools/slim_worlds` 重建。
 - **每種改動的完整步驟、收尾清單、檢查方法與常見問題**寫在 [.claude/skills/scene-bake/SKILL.md](.claude/skills/scene-bake/SKILL.md)，Claude Code 動到場景時會自動載入。
 - 原始模型（光影還沒烘的）在 [tools/lit_worlds/source](tools/lit_worlds/source)。`node tools/slim_worlds`、`node tools/library/build.js` 都輸出到這裡，再由 `node tools/lit_worlds` 烘成遊戲用的檔案。同一個資料夾的 pack_stone.js（城牆、屋瓦）、pack_covers.js（浮書書皮）、pack_meadow.js（墓園地表遮罩）也只有烘焙與 `?lit=0` 會用。這個資料夾不會上傳，玩家不會下載，但**不能刪**，刪了就沒辦法重烘。
