@@ -1,4 +1,4 @@
-/* 低面數版的怪物：從烤好的模型挑出該保留的面，存成 assets/pack_slim.js（只有面清單，頂點沿用原本的模型）。
+/* 低面數版的怪物與道具：從烤好的模型挑出該保留的面，存成 assets/pack_slim.js（只有面清單，頂點沿用原本的模型）。
  *
  *   node tools/bake_slim.js            重做（改了 RECIPE、或改了怪物的形體重烤 pack_sculpt.js 之後）
  *   node tools/bake_slim.js --check    只檢查有沒有過期，不寫檔（過期時結束碼是 1）
@@ -15,6 +15,27 @@ const { openGame } = require('./game_page');
 
 const OUT = path.join(__dirname, '..', 'assets', 'pack_slim.js');
 
+/* 貪婪寶箱的鐵件只有幾公釐厚：側面與貼著木板的背面都看不到，只留朝外的那一面。board(part) = 木板那一塊，keep(part) = 整塊都要留 */
+const uvOf = (p, v) => [p.uv[v * 2], p.uv[v * 2 + 1]], thick = c => Math.min(...c.size) > 0.0105 && Math.max(...c.size) < 0.1, bar = c => { const [, b, a] = c.size.slice().sort((x, y) => x - y); return a > 0.4 && b < 0.08; };
+const proud = (p, v, c) => [0, 1, 2].map(q => { const x = p.position[v * 3 + q]; return c.size[q] < 0.0135 ? c.at[q] + (x - c.at[q]) * 3 : x; });      // 鐵片只比木板高幾公釐：厚度方向的誤差算三倍，不然會被壓進木頭裡
+function plates(board, keep) {
+  return (p, parts) => {
+    const at = i => [0, 1, 2].map(q => p.position[i * 3 + q]), sub = (a, b) => a.map((x, i) => x - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
+    const face = (a, b, c) => { const u = sub(b, a), v = sub(c, a); return unit([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]); };
+    const wood = [], out = [], each = (c, fn) => { for (let t = 0; t < c.index.length; t += 3) fn([0, 1, 2].map(q => c.verts[c.index[t + q]])); };
+    parts.filter(board).forEach(c => each(c, i => { const [a, b, d] = i.map(at); wood.push([a, sub(b, a), sub(d, a), face(a, b, d)]); }));
+    const outward = (x, n) => {                                              // 跟附近的木板有多同向。箱子的邊邊離兩、三片木板一樣近，只看最近的那片會把整條鐵邊丟掉
+      const l = wood.map(([a, u, v, m]) => {
+        const w = sub(x, a), uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), wu = dot(w, u), wv = dot(w, v), D = uu * vv - uv * uv || 1e-12, s = Math.max(0, Math.min(1, (vv * wu - uv * wv) / D)), t = Math.max(0, Math.min(1 - s, (uu * wv - uv * wu) / D));
+        return [Math.hypot(...sub(x, a.map((e, i) => e + u[i] * s + v[i] * t))), dot(m, n)];
+      }), near = Math.min(...l.map(e => e[0]));
+      return Math.max(...l.filter(e => e[0] < near + 0.012).map(e => e[1]));
+    };
+    for (const c of parts) { const all = board(c) || keep(c); each(c, i => { const [a, b, d] = i.map(at); if (all || outward(a.map((e, q) => (e + b[q] + d[q]) / 3), face(a, b, d)) >= 0.4) out.push(...i); }); }
+    return Uint32Array.from(out);
+  };
+}
+
 /* 每一塊用下面其中一種做法：
  *
  * 1. 雕出來的模型：faces = 最多幾面、times = 這一塊用幾次（沒寫 = 1）
@@ -23,7 +44,8 @@ const OUT = path.join(__dirname, '..', 'assets', 'pack_slim.js');
  *      split(v) = 要減到很少、顏色保不住時才用：先分類、把邊界切開，{ g: 哪一類, far: [離第 0 類的純色多遠, 第 1 類…] }。邊界會變成一格一格的，只適合牙齒、骨板這種本來就分明的
  *      pose = { bone: 第幾根骨頭, at: 軸的位置, angle }：先擺成這個姿勢再算誤差（嘴巴閉著的時候上下兩片貼在一起，看不出誤差）
  * 2. 薄片（翅膀、骨刺、牙、爪）：grid = [{ nu, nv, u: [要留的欄], v: [要留的列] }]，nu × nv 照抄 M.sheet 的格數
- *      翅膀攤平的時候幾乎是平的，用 1 的做法會被減到只剩幾面，一收起來就破；小牙齒則會整顆不見 */
+ *      翅膀攤平的時候幾乎是平的，用 1 的做法會被減到只剩幾面，一收起來就破；小牙齒則會整顆不見
+ * 3. 道具（寶箱的木箱、骰子、命輪、拉霸石機）：有寫 crease 或 parts 的就是，欄位說明在下面的 hard()。處刑台是方塊組成的，直接在 js/scaffold.js 裡少切幾面 */
 const RECIPE = {
   'hydra.body': { faces: 4500, weight: { normal: 0.01, color: 0.6, ao: 0.01 }, pure: 0.24,
     split: v => ({ g: v.det2 > (v.z > -2.2 ? 0.85 : 0.5) ? 1 : 0, far: [v.det2, 1 - v.det2] }) },                       // 鱗片、骨板
@@ -49,8 +71,9 @@ const RECIPE = {
     { nu: 5, nv: 2, u: [0, 2, 3, 5], v: [0, 2] },                                                                            // 牙
     { nu: 10, nv: 10, u: [0, 2, 4, 6, 8, 10], v: [0, 3, 6, 8, 10] }] },                                                      // 爪
   'dragon.wing': { grid: [
-    { nu: 80, nv: 16, u: [0, 2, 5, 8, 11, 14, 15, 18, 21, 24, 27, 28, 31, 34, 37, 39, 40, 44, 48, 52, 56, 59, 60, 64, 69, 75, 80], v: [0, 3, 7, 11, 13, 15, 16] },   // 翼膜
-    { nu: 8, nv: 16, u: [0, 2, 4, 6, 8], v: [0, 6, 8, 10, 13, 15, 16] }] },                                                  // 指骨
+    { nu: 80, nv: 16, u: [0, 3, 6, 9, 12, 14, 17, 20, 24, 27, 30, 33, 36, 39, 44, 49, 54, 59, 61, 63, 66, 70, 75, 80], v: [0, 3, 6, 9, 12, 14, 16] },   // 翼膜：14、27、39 = 指骨、59 = 腕到臀、66 = 前臂，這幾欄與第 9 列（上臂）一定要留
+    { nu: 8, nv: 12, u: [0, 2, 4, 6, 8], v: [0, 3, 6, 9, 12] },                                                              // 上緣的肌腱
+    { nu: 8, nv: 16, u: [0, 2, 4, 6, 8], v: [0, 3, 6, 8, 10, 12, 14, 16] }] },                                                  // 指骨
 
   // 小隻的怪物：場上看起來很小，但一次會出好幾隻
   'fairy.body': { faces: 650, weight: { normal: 0.02, color: 0.2, ao: 0.02 } },
@@ -67,10 +90,39 @@ const RECIPE = {
   'owl.detail': { faces: 750, weight: { normal: 0.02, color: 0.3, ao: 0.02 }, keep: v => v.y > 0.3 && v.rough < 0.5 },     // 眼睛、嘴
   'owl.wings': { grid: [
     { nu: 64, nv: 8, u: Array.from({ length: 65 }, (_, i) => i), v: [0, 2, 3, 5, 8] },                                      // 翅膀：每一欄都是羽毛的尖端或縫隙，不能少；沿著羽毛方向幾乎是直的，可以少
-    { nu: 24, nv: 6, u: Array.from({ length: 25 }, (_, i) => i), v: [0, 3, 6] }] }                                          // 尾羽
+    { nu: 24, nv: 6, u: Array.from({ length: 25 }, (_, i) => i), v: [0, 3, 6] }] },                                         // 尾羽
+
+  // 道具（做法 3）
+  'chest.lower': { faces: 2720, weight: { normal: 0.02, color: 0.35, ao: 0.02 } },                                         // 牙齦、舌頭、牙
+  'chest.upper': { faces: 1000, weight: { normal: 0.02, color: 0.35, ao: 0.02 } },
+  'chest.box': { faces: 1870, crease: 55, weld: true, min: () => 4, weight: { normal: 0.004, color: 0, extra: [0.15, 0.15] }, extra: uvOf, shape: proud,
+    trim: plates(c => c.size[0] > 0.8 && c.size[1] > 0.4 && c.size[2] > 0.4, thick), gain: c => bar(c) ? 8 : c.faces === 247 ? 2 : !thick(c) ? 1 : c.size[2] > 0.08 ? 3 : 2 },   // 包邊的鐵條；247 面那一塊 = 正面的鎖扣；提環很細，要多留
+  'chest.boxlid': { faces: 1400, crease: 55, weld: true, min: () => 4, weight: { normal: 0.004, color: 0, extra: [0.15, 0.15] }, extra: uvOf, shape: proud,
+    trim: plates(c => c.size[0] > 0.8 && c.size[1] > 0.18 && c.size[2] > 0.4, c => thick(c) && c.faces < 40 || c.faces === 491) },               // 491 面那一塊 = 鎖
+  'dice.stone': { faces: 2000, times: 2, crease: 55, weight: { normal: 0.02, color: 0.8, ao: 0.03, extra: [0.12] }, extra: (p, v) => [p.aD[v * 4 + 2]] },
+  'dice.gold': { faces: 2960, crease: 50, weight: { normal: 0.025, color: 0.6, ao: 0.03, extra: [0.1] }, extra: (p, v) => [p.aD[v * 4 + 2]] },
+  'wheel.frame': { faces: 4620, crease: (p, v) => p.aM[v * 4 + 1] > 0.5 ? 75 : 50, weight: { normal: 0.05, color: 0.2, ao: 0.03 },             // 銅件是圓的，稜線要放寬
+    shape: (p, v) => {                                                                                                      // 中央的飛龍放大來算、看不到的背面壓扁
+      const x = p.position[v * 3], y = p.position[v * 3 + 1], z = p.position[v * 3 + 2], r = Math.hypot(x, y), t = Math.max(0, Math.min(1, (r - 0.42) / 0.8)), k = 1.5 - 0.5 * t * t * (3 - 2 * t);
+      return [x * k, y * k, k > 1 ? z * k : z < -0.1 && r < 2.9 ? -0.1 + (z + 0.1) * 0.2 : z];
+    } },
+  'wheel.wedge': { faces: 150, times: 9, crease: 50, weight: { normal: 0.03, color: 0.05, ao: 0.02 } },
+  'wheel.arch': { faces: 900, crease: 65, weight: { normal: 0.03, color: 0.02, ao: 0.01 } },
+  'wheel.hanger': { faces: 900, crease: 65, weight: { normal: 0.01, color: 0.01, ao: 0.005 } },
+  'wheel.mount': { faces: 1200, crease: 65, weight: { normal: 0.008, color: 0.01, ao: 0.005 } },
+  'wheel.brakeL': { faces: 360, crease: 50, weight: { normal: 0.02, color: 0.02, ao: 0.01 } },
+  'wheel.brakeR': { faces: 360, crease: 50, weight: { normal: 0.02, color: 0.02, ao: 0.01 } },
+  'slots.body': { faces: 23400, crease: 45, weight: { normal: 0.03, color: 0.3, ao: 0.05, extra: [2, 2, 1, 0.6, 0.15, 0.15] },
+    extra: (p, v) => { const k = p.aU[v * 4 + 3] < 3.5 ? 1 : 0.02; return [p.aU[v * 4] * k, p.aU[v * 4 + 1] * k, p.aU[v * 4 + 2], p.aG[v * 4 + 2], p.aC[v * 4 + 1], p.aC[v * 4 + 3]]; },   // 賠率表的貼圖座標、發光的縫
+    gain: c => c.size[0] > 0.8 && Math.hypot(c.at[0], c.at[1] - 4.7, c.at[2] - 1.6) < 0.45 ? 3 : c.faces === 3916 ? 1.6 : 1,   // 頂上的火盆、出幣口
+    keep: (p, v, c) => {                                                                                                    // 滾輪兩端的銅軸：每 30 度留一點，不然圓孔會變成一顆星星
+      if (c.faces !== 1248) return false;
+      const y = p.position[v * 3 + 1] - 2.55, z = p.position[v * 3 + 2] + 0.22, r = Math.hypot(y, z), a = Math.atan2(y, z) / Math.PI * 6;
+      return r > 0.15 && r < 0.34 && Math.abs(a - Math.round(a)) < 0.06;
+    } }
 };
 
-const TYPES = { position: Float32Array, normal: Float32Array, color: Float32Array, aM: Float32Array, aD: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, index: Uint32Array };
+const TYPES = { skinIndex: Uint16Array, index: Uint32Array };                       // 其餘的欄位都是 Float32Array
 const INIT = `window.__slim = {};
   window.SG_SLIM_REC = function (key, geo, hash) { __slim[key] = { hash: hash, geo: geo }; };
   window.__b64 = function (a) { var u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength), s = ''; for (var i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };`;
@@ -83,7 +135,7 @@ function collect(url, full) {
       const p = parts[key] = { hash: await run(`__slim['${key}'].hash`) };
       if (!full) continue;
       const raw = await run(`(function () { var g = __slim['${key}'].geo, o = { index: __b64(new Uint32Array(g.index.array)) }; Object.keys(g.attributes).forEach(function (n) { o[n] = __b64(g.attributes[n].array); }); return o; })()`);
-      for (const n in TYPES) { const b = Buffer.from(raw[n], 'base64'); p[n] = new TYPES[n](b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }
+      for (const n in raw) { const b = Buffer.from(raw[n], 'base64'); p[n] = new (TYPES[n] || Float32Array)(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }
     }
     return parts;
   });
@@ -139,9 +191,95 @@ function thin(p, recipe) {
   return { pack: { h: p.hash, v: b64(v), d: b64(d) }, faces: d.length / 3, verts: v.length };
 }
 
+/* 道具（轉盤、骰子、拉霸機、處刑台、木箱）：大片的平面加上稜角，常常由好幾塊不相連的零件組成。跟怪物不同的地方：
+ *   - 每一塊零件各自減面，全部共用同一個「容許誤差」（二分法找到剛好放得進 faces 的那個），最少留 min 面。整個一起減的話，面數一不夠，大塊的方材就會先塌成一片
+ *   - 誤差用公尺算：weight 的單位是「這個欄位差 1 等於形狀差幾公尺」
+ *   - 減完之後法線照新的面重算（面積大的面說了算），夾角超過 crease 度的稜線把頂點拆開，存在 n（每個分量一個位元組）。
+ *     沿用原本圓角上的法線的話，一片平面會從這頭到那頭慢慢變色，看起來像充氣的
+ * 其他可以寫的：gain(part) = 這塊零件重要幾倍、min(part) = 最少幾面、extra(p, v) = 還要在意的其他欄位、shape(p, v) = 算誤差時改用的位置（看不到的背面可以壓扁）、
+ *   swap(part) = 直接給面（[頂點…]）、skip(part) = 整塊不要。part = { bone, faces, verts, size: [寬, 高, 深], at: 中心 } */
+function partsOf(p) {
+  const P = p.position, I = p.index, n = P.length / 3, up = Int32Array.from({ length: n }, (_, i) => i), find = x => { while (up[x] !== x) x = up[x] = up[up[x]]; return x; }, bone = i => p.skinIndex ? p.skinIndex[i * 4] : 0;
+  const same = new Map();
+  for (let i = 0; i < n; i++) { const k = [bone(i), ...[0, 1, 2].map(q => Math.round(P[i * 3 + q] * 1e5))].join(); if (same.has(k)) up[find(i)] = find(same.get(k)); else same.set(k, i); }
+  for (let t = 0; t < I.length; t += 3) { up[find(I[t])] = find(I[t + 1]); up[find(I[t + 1])] = find(I[t + 2]); }
+  const parts = new Map();
+  for (let t = 0; t < I.length; t += 3) { const r = find(I[t]); if (!parts.has(r)) parts.set(r, { bone: bone(r), index: [], id: new Map(), verts: [] }); const c = parts.get(r); for (let q = 0; q < 3; q++) { const v = I[t + q]; if (!c.id.has(v)) { c.id.set(v, c.verts.length); c.verts.push(v); } c.index.push(c.id.get(v)); } }
+  for (const c of parts.values()) {
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    c.verts.forEach(v => { for (let q = 0; q < 3; q++) { lo[q] = Math.min(lo[q], P[v * 3 + q]); hi[q] = Math.max(hi[q], P[v * 3 + q]); } });
+    c.faces = c.index.length / 3; c.size = [0, 1, 2].map(q => hi[q] - lo[q]); c.at = [0, 1, 2].map(q => (hi[q] + lo[q]) / 2);
+  }
+  return [...parts.values()];
+}
+function hard(simplifier, p, recipe) {
+  const P = p.position, W = recipe.weight, more = recipe.extra ? recipe.extra(p, 0).length : 0, K = 8 + more, kept = [];
+  const w = [W.normal, W.normal, W.normal, W.color, W.color, W.color, W.emis || 0, W.ao || 0].concat(W.extra || []);
+  if (recipe.weld) {                                                       // 同位置、同貼圖座標的頂點併成一個：原本為了硬邊拆開的頂點會把鐵件的輪廓卡住，減不下去（法線反正會照 crease 重算）
+    const seen = new Map(), to = Uint32Array.from({ length: P.length / 3 }, (_, i) => { const k = [0, 1, 2].map(q => Math.round(P[i * 3 + q] * 1e5)).concat([0, 1].map(q => Math.round(p.uv[i * 2 + q] * 2e3))).join(); if (!seen.has(k)) seen.set(k, i); return seen.get(k); });
+    p = Object.assign({}, p, { index: p.index.map(i => to[i]) });
+  }
+  if (recipe.trim) p = Object.assign({}, p, { index: recipe.trim(p, partsOf(p)) });
+  const parts = partsOf(p).filter(c => !(recipe.skip && recipe.skip(c)));
+  for (const c of parts) {
+    const m = c.verts.length;
+    c.pos = new Float32Array(m * 3); c.attr = new Float32Array(m * K); c.lock = new Uint8Array(m); c.idx = new Uint32Array(c.index);
+    c.verts.forEach((v, i) => {
+      c.pos.set(recipe.shape ? recipe.shape(p, v, c) : P.subarray(v * 3, v * 3 + 3), i * 3);
+      const q = p.color ? [0, 1, 2].map(e => Math.sqrt(Math.max(0, p.color[v * 3 + e]))) : [0, 0, 0];
+      c.attr.set([p.normal[v * 3], p.normal[v * 3 + 1], p.normal[v * 3 + 2], ...q, p.aM ? p.aM[v * 4 + 2] : 0, p.aD ? p.aD[v * 4 + 3] : 0].concat(more ? recipe.extra(p, v) : []), i * K);
+      if (recipe.keep && recipe.keep(p, v, c)) c.lock[i] = 1;
+    });
+    c.ext = simplifier.getScale(c.pos, 3); c.w = w.map(x => x / c.ext); c.gain = recipe.gain ? recipe.gain(c) : 1; c.min = Math.min(c.faces, recipe.min ? recipe.min(c) : 12);
+    c.fixed = recipe.swap && recipe.swap(c, p);
+  }
+  const cut = (c, e) => {                                                  // 分幾次、一次比一次放寬：直接給很大的誤差，細長的木板會卡在半路（再減就有面會翻過來）
+    if (c.fixed) return c.fixed;
+    let idx = c.idx;
+    for (const k of recipe.steps || [1]) idx = simplifier.simplifyWithAttributes(idx, c.pos, 3, c.attr, K, c.w, c.lock, c.min * 3, e * k / c.gain / c.ext, [])[0];
+    return Array.from(idx, i => c.verts[i]);
+  };
+  const all = e => parts.map(c => cut(c, e)), count = a => a.reduce((s, x) => s + x.length / 3, 0);
+  let lo = 0, hi = 0.5, out = all(hi);
+  if (count(out) > recipe.faces) throw new Error(`就算誤差放到 ${hi} 公尺也還有 ${count(out)} 面（${parts.length} 塊零件），放不進 ${recipe.faces}`);
+  for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2, a = all(mid); if (count(a) > recipe.faces) lo = mid; else { hi = mid; out = a; } }
+  const tri = [].concat(...out);
+  if (!recipe.crease) {                                                    // 有法線貼圖的模型（木箱）：貼圖是照原本的法線畫的，不能重算
+    const id = new Map(), d = tri.map(i => { if (!id.has(i)) id.set(i, id.size); return id.get(i); });
+    return { pack: { h: p.hash, v: b64([...id.keys()]), d: b64(d) }, raw: { v: [...id.keys()], d }, faces: tri.length / 3, verts: id.size, error: hi, parts: parts.length };
+  }
+  // 法線
+  const F = tri.length / 3, fn = new Float32Array(F * 3), pull = new Float32Array(F * 3), at = new Map(), good = [];
+  const keyOf = i => [0, 1, 2].map(q => Math.round(P[i * 3 + q] * 1e4)).join() + (p.skinIndex ? ',' + p.skinIndex[i * 4] : ''), sub = (a, b) => [0, 1, 2].map(q => P[a * 3 + q] - P[b * 3 + q]), len = a => Math.hypot(a[0], a[1], a[2]) || 1e-12;
+  for (let f = 0; f < F; f++) {
+    const c = tri.slice(f * 3, f * 3 + 3), u = sub(c[1], c[0]), v = sub(c[2], c[0]), x = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(x[0], x[1], x[2]);
+    if (l < 1e-9) continue;
+    good.push(f); fn.set(x.map(e => e / l), f * 3);
+    c.forEach((i, q) => {
+      const s = sub(c[(q + 1) % 3], i), t = sub(c[(q + 2) % 3], i), k = keyOf(i);
+      pull[f * 3 + q] = Math.acos(Math.max(-1, Math.min(1, (s[0] * t[0] + s[1] * t[1] + s[2] * t[2]) / len(s) / len(t)))) * l;
+      if (!at.has(k)) at.set(k, []);
+      at.get(k).push(f * 3 + q);
+    });
+  }
+  const map = new Map(), v = [], d = [], nn = [], creaseOf = typeof recipe.crease === 'function' ? recipe.crease : () => recipe.crease;
+  for (const f of good) for (let q = 0; q < 3; q++) {
+    const i = tri[f * 3 + q], s = [0, 0, 0], cos = Math.cos(creaseOf(p, i) * Math.PI / 180);
+    for (const o of at.get(keyOf(i))) {
+      const g = (o / 3) | 0;
+      if (fn[f * 3] * fn[g * 3] + fn[f * 3 + 1] * fn[g * 3 + 1] + fn[f * 3 + 2] * fn[g * 3 + 2] >= cos) for (let e = 0; e < 3; e++) s[e] += fn[g * 3 + e] * pull[o];
+    }
+    const l = len(s), z = s.map(e => Math.round(e / l * 127)), k = i + ':' + z;
+    if (!map.has(k)) { map.set(k, v.length); v.push(i); nn.push(...z); }
+    d.push(map.get(k));
+  }
+  return { pack: { h: p.hash, v: b64(v), n: Buffer.from(new Int8Array(nn).buffer).toString('base64'), d: b64(d) }, raw: { v, d, n: nn.map(e => e / 127) }, faces: d.length / 3, verts: v.length, error: hi, parts: parts.length };
+}
+
 function reduce(simplifier, p, recipe) {
   if (p.position.length / 3 > 65535) throw new Error('頂點超過 65535，格式放不下');
   if (recipe.grid) return thin(p, recipe);
+  if (recipe.crease || recipe.parts) return hard(simplifier, p, recipe);
   const n = p.position.length / 3, all = Array.from({ length: n }, (_, i) => i);
   const s = recipe.split ? separate(p, recipe) : { at: all, from: all, kind: null, index: p.index }, m = s.at.length;
   const pos = new Float32Array(m * 3), attr = new Float32Array(m * 8), lock = new Uint8Array(m), W = recipe.weight, K = recipe.pose;
@@ -166,6 +304,7 @@ function reduce(simplifier, p, recipe) {
   return { pack, faces: d.length / 3, verts: v.length, error: err * simplifier.getScale(pos, 3) };
 }
 
+module.exports = { RECIPE, reduce };
 if (require.main === module) (async function () {
   const site = await startServer();
   try {

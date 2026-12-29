@@ -68,3 +68,4 @@ module.exports=async(data,OUT)=>{const S=(await import('meshoptimizer')).Meshopt
  J2.accessors=AC;J2.bufferViews=BV;let B=Buffer.concat(bufs);if(B.length%4)B=Buffer.concat([B,Buffer.alloc(4-B.length%4)]);J2.buffers=[{byteLength:B.length}];let js=Buffer.from(JSON.stringify(J2));if(js.length%4)js=Buffer.concat([js,Buffer.alloc(4-js.length%4,32)]);const h=Buffer.alloc(20);h.writeUInt32LE(0x46546C67,0);h.writeUInt32LE(2,4);h.writeUInt32LE(28+js.length+B.length,8);h.writeUInt32LE(js.length,12);h.writeUInt32LE(0x4E4F534A,16);const h2=Buffer.alloc(8);h2.writeUInt32LE(B.length,0);h2.writeUInt32LE(0x4E4942,4);
  fs.writeFileSync(OUT,Buffer.concat([h,js,h2,B]));console.log(OUT,g.size,'→',fs.statSync(OUT).size);
 };
+module.exports.Near=Near;

@@ -579,9 +579,11 @@
   var group, disc, ptr, crystal, crystalU, pool, glowU, F, colA, warm = 0, types = [];
   var wd = [];                                                // 九塊石板：{ hold, mesh, u, have, fly, a（字的不透明度）, landT, dim }
   var st = { mode: 0, t: 0, th: 0, thP: 0, th0: 0, th1: 0, dur: 1, lit: -1, litT: 0, tick: 0, flick: 0, flickV: 0, spinT: 0, kick: 0, go: false, twk: 0.5 };
+  /* 換成低面數版（assets/pack_slim.js；?low=0 = 原本的面數） */
+  function low(M, part) { M.geometry = SG.SDF.slim(M.geometry, 'wheel', part); M.stats.tris = M.geometry.index.count / 3; return M; }
   W.init = function () {
     if (group) return;
-    var t0 = performance.now(), M = frameModel(), WM = wedgeModel(), A = archModel(), HG = hangerModel(), MT = mountModel(), BL = brakeModel(-1), BR = brakeModel(1), i;
+    var t0 = performance.now(), M = low(frameModel(), 'frame'), WM = low(wedgeModel(), 'wedge'), A = low(archModel(), 'arch'), HG = low(hangerModel(), 'hanger'), MT = low(mountModel(), 'mount'), BL = low(brakeModel(-1), 'brakeL'), BR = low(brakeModel(1), 'brakeR'), i;
     W.stats = { tris: M.stats.tris + WM.stats.tris * N + A.stats.tris + HG.stats.tris + MT.stats.tris + BL.stats.tris + BR.stats.tris, pointer: A.stats.tris + HG.stats.tris + MT.stats.tris };
     group = new THREE.Group();
     // 石輪是道具：跟場景一起打光，不吃怪物的角色光（charLight: false）

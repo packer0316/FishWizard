@@ -594,11 +594,18 @@
       for (i = 0; i < V.length; i++) for (q = 0; q < n; q++) arr[i * n + q] = a.array[(nm === 'aD' && q === 3 ? V : src)[i] * n + q];      // aD 的第 4 個是遮蔽，跟著位置走
       out.setAttribute(nm, new THREE.BufferAttribute(arr, n));
     });
+    if (m.n) {                                            // n = 重算過的法線（道具：平面要平、稜角要利），每個分量一個位元組
+      var bn = atob(m.n), N = out.attributes.normal.array, k, x, y, z, l;
+      for (k = 0; k < V.length; k++) {
+        x = bn.charCodeAt(k * 3) << 24 >> 24; y = bn.charCodeAt(k * 3 + 1) << 24 >> 24; z = bn.charCodeAt(k * 3 + 2) << 24 >> 24; l = Math.sqrt(x * x + y * y + z * z) || 1;
+        N[k * 3] = x / l; N[k * 3 + 1] = y / l; N[k * 3 + 2] = z / l;
+      }
+    }
     out.setIndex(new THREE.BufferAttribute(idx, 1));
     out.computeBoundingSphere();
     return out;
   }
 
   // built：雕過（或讀過）的模型的指紋，依序；main.js 用它記下每種怪物由哪幾塊組成，頭像靠這個判斷有沒有過期
-  SG.SDF = { built: [], P: P, Model: Model, noise3: noise3, fbm3: fbm3, euler: euler, smin: smin, smax: smax, slim: slim };
+  SG.SDF = { built: [], P: P, Model: Model, noise3: noise3, fbm3: fbm3, euler: euler, smin: smin, smax: smax, slim: slim, low: slimOn };
 })();

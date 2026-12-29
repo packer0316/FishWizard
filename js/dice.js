@@ -217,12 +217,15 @@
     });
   }
 
+  /* 換成低面數版（assets/pack_slim.js；?low=0 = 原本的面數） */
+  function lowPoly(M, part) { M.geometry = SG.SDF.slim(M.geometry, 'dice', part); M.stats.tris = M.geometry.index.count / 3; return M; }
+
   /* ==================================================================== 一組骰子 */
   var sets = [], A = {};
   D.init = function () {
     if (A.stone) return;
     var t0 = performance.now();
-    A.stone = stoneModel(HS); A.gold = goldModel(HG);
+    A.stone = lowPoly(stoneModel(HS), 'stone'); A.gold = lowPoly(goldModel(HG), 'gold');
     A.stoneDec = decalGeo(HS); A.goldDec = decalGeo(HG);
     A.stoneTex = atlas(false, HS); A.goldTex = atlas(true, HG);
     D.buildMs = Math.round(performance.now() - t0);
@@ -231,12 +234,12 @@
     s.warm = 2;
   };
   function makeSet() {
-    var group = new THREE.Group(), dice = [];
+    var group = new THREE.Group(), dice = [], low = SG.SDF.low;                // 低面數版的表面沒有起伏了，改用凹凸紋理補：紋理放大、加深
     for (var i = 0; i < 3; i++) {
       var gold = i === 2;
       // 輪廓光偏暖、偏強：骰子在夜裡的輪廓要清楚（骰子本身發光，邊緣被自己的光勾出來）
-      var mesh = kit.prop(gold ? A.gold : A.stone, gold ? { detA: 'rock', scaleA: 3, bumpA: 0.004, rim: [0.30, 0.20, 0.08, 2.4], env: 1.4, charLight: false }
-        : { detA: 'rock', scaleA: 1.6, bumpA: 0.014, rim: [0.24, 0.17, 0.09, 2.4], charLight: false });   // 骰子是道具：跟場景一起打光，不吃怪物的角色光
+      var mesh = kit.prop(gold ? A.gold : A.stone, gold ? { detA: 'rock', scaleA: low ? 1.5 : 3, bumpA: low ? 0.011 : 0.004, rim: [0.30, 0.20, 0.08, 2.4], env: 1.4, charLight: false }
+        : { detA: 'rock', scaleA: low ? 1.15 : 1.6, bumpA: low ? 0.022 : 0.014, rim: [0.24, 0.17, 0.09, 2.4], charLight: false });   // 骰子是道具：跟場景一起打光，不吃怪物的角色光
       var dec = new THREE.Mesh(gold ? A.goldDec : A.stoneDec, decalMat(gold ? A.goldTex : A.stoneTex, gold ? [3.2, 2.3, 1.1] : [2.6, 1.9, 1.2]));
       dec.frustumCulled = false; dec.renderOrder = 5;
       mesh.add(dec);

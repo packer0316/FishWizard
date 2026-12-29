@@ -21,7 +21,7 @@ const GAME_FILES = [
   /^\/assets\/(?:pack_\w+\.js|audio\/bgm\.mp3|help\/\w+\.jpg)$/,
   /^\/assets\/ui\/(?:fonts\.js|\w+\.png)$/,
   /^\/assets\/models\/miser\/Miser_v12\.glb$/,
-  /^\/assets\/models\/wraith\/Wraith_v3\.glb$/,
+  /^\/assets\/models\/wraith\/Wraith_v4\.glb$/,
   /^\/assets\/models\/treant\/Treant_v3\.glb$/,
   /^\/assets\/models\/dryad\/Treant_v4\.glb$/,
   /^\/assets\/models\/gargoyle\/Gargoyle_v3\.glb$/,
@@ -29,7 +29,7 @@ const GAME_FILES = [
   /^\/assets\/models\/snowling\/Snowling_v2\.glb$/,
   /^\/assets\/models\/pumpkin\/Pumpkin_v3\.glb$/,
   /^\/assets\/models\/wizard\/PlayerWizard_v6\.glb$/,
-  /^\/assets\/models\/brownie\/Brownie_v2\.glb$/,
+  /^\/assets\/models\/brownie\/Brownie_v3\.glb$/,
   /^\/assets\/models\/cockatrice\/Cockatrice_v2\.glb$/
 ];
 

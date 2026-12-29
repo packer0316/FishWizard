@@ -10,18 +10,23 @@
  * 做法：分三種精度雕（共用同一副骨架），再加上薄片，最後合併：
  *   身體  粗格點：軀幹、脖子、尾巴、四肢（到腕／蹠球為止）、翼臂。
  *   頭    細格點：顱骨、上下顎、角。        手腳  細格點：爪掌、腳趾與爪、尾端的骨刃。
- *   薄片  背棘、牙齒、頭上的小骨刺（圓錐管，併進主網格）；翼膜與指骨（另一個網格，皮革材質）。
+ *   薄片  背棘、牙齒、頭上的小骨刺（圓錐管，併進主網格）；翼膜與指骨（另一個網格；鱗片、血管、皺褶、透光在著色器裡算，見 wingSkin）。
  *
  * 動作：
  *   腿用 IK（模型座標）：腳掌目標點 → 蹠骨方向 → 兩節骨的解析解，腳一定踩在 y = 0，走路不滑步；步態是四拍慢走，停下來時腳留在原地。
  *   腳趾有自己的骨頭（toesOf）：離地是「腳跟先起、趾最後離地」；腳掌的高度由 soleNeed 依傾角與趾的彎度算出來，爪尖不會插進地面。
+ *   翅膀：骨頭只管手臂與指骨；翼膜一片一根「膜骨」（mb0～mb6），每幀照骨頭現在的位置算出來（membranePose），收攏時自動往內打褶。收翼的姿勢寫在 TUCK。
+ *   指骨是弧形：wf 是筆直的指骨、wt（弓骨）推開中段，弧度寫在 BOW；膜的中段用 mc、md 跟著推。左右各有一串彈簧（springs）：落腳、張收翅膀時手臂先動，前臂、指尖慢半拍跟上再回彈。
+ *   翅膀的厚度靠上緣：翼根到手腕是一條看得見粗細的肌腱（leadCord，骨頭 mf 每幀拉在兩端之間），它與手臂之間是黑色厚皮，後緣也有一圈深色厚邊。
+ *   翼膜的頂點色不是顏色而是資料：r = 離後緣幾公尺、g = 離上緣幾公尺、b = 1 是手臂前面那一片；著色器靠它畫厚邊與黑皮。
+ *   膜長在手臂上：格線的一欄、一列正好走在前臂與上臂的軸心（BOWF、BOWH），那裡的膜跟著手臂的骨頭轉，離開手臂才交給膜骨；少了這個，翅膀一扭膜就會穿過前臂。
  *   前腿的 ua / fa 是肌肉的葉骨：手肘彎、撐體重、張爪時會鼓起（只在地面動作用，飛行時不動）。
  *   地面：m.ph 步態（四拍慢走，前腳落地在 ph = π/2 + nπ）、m.moveK、m.act / m.actT（人立張翼噴火）、m.kick、m.dieK、m.data.fireAim。
  *   飛行（表演用）：m.data.fly 有值時不看步態與 act，改用下面的欄位（都是 0..1 的連續混合，可以同時有值）：
  *     air    0 = 站在地上、1 = 在空中（腿收起、翅膀張開）          ph / amp  拍翅相位（cos(ph) = 翼尖高度，0..π 是下拍）／幅度（0 = 滑翔）
  *     hover  0 = 往前飛的流線姿勢、1 = 懸停（翅膀前後划、腿與尾巴垂下）   fold  俯衝收翼          flare  降落前張翼煞車、腿往下伸
  *     slam   0.5 = 前腿與胸口往下砸、雙翼往上後甩；1 = 落地後四肢深蹲、頭壓低、雙翼往外拍在地上（腳在 y = 0）
- *     perch  蹲在平台上（平台頂面 = 模型的 y = 0）：後腿深蹲、爪尖抓著石面，前爪扣住前緣（hold）、雙翼半張、尾巴從後面垂下去
+ *     perch  蹲在平台上（平台頂面 = 模型的 y = 0）：後腿深蹲、爪尖抓著石面，前爪扣住前緣（hold）、雙翼張開、翼面朝前（吸氣時往上撐、噴火時往前壓）、尾巴從後面垂下去
  *     inhale 吸氣（頭頸後收、胸腔鼓起、餘燼變亮）   fire 噴火（頸往目標伸、嘴大張、頭微顫）   roar 咆哮   jaw 額外張嘴
  *     aim / aimK  嘴要對準的世界座標點／對準的程度。整條脖子一起彎（各節繞同一根軸、不扭轉），頭保持水平。
  *     hold   （可省略）perch 時四隻腳的位置 [左前, 右前, 左後, 右後]，各是 [x, y, z, 朝外的方向]（模型座標、大小 1）：前爪的指關節卡在那一點的邊緣上
@@ -142,7 +147,7 @@
   }
 
   /* ---------- 翅膀：靜止姿勢是完全展開的水平翼面；收合、半張、拍動都由動畫轉骨頭得到 ----------
-   * 翼面內角度 θ（度）：0 = 往外、+90 = 往前、-90 = 往後。h = 肱骨、f = 前臂、k = 四根指骨（每根兩節：wfN 基節、wtN 末節） */
+   * 翼面內角度 θ（度）：0 = 往外、+90 = 往前、-90 = 往後。h = 肱骨、f = 前臂、k = 四根指骨（wfN = 指骨本身、wtN = 弓骨：和 wfN 同方向、往旁邊推一段，指骨中段跟著它走就彎成弧形） */
   var WING = { root: [0.48, 3.22, 0.85], lh: 1.9, lf: 2.2, lk: [4.0, 3.7, 3.4, 3.0], hip: [0.42, 2.74, -1.5] };
   var REST = { h: -18, f: 28, k: [-10, -42, -74, -104] };
   var FOLD = { h: -72, f: 78, k: [-102, -108, -114, -121] };
@@ -156,6 +161,17 @@
     return { R0: R0, E: E, W: W, T: T, Mid: Mid, H: [s * WING.hip[0], WING.hip[1], WING.hip[2]] };
   }
   var GW = { '-1': wingGeo(-1), '1': wingGeo(1) };
+  /* 翼膜不跟著骨頭做一般的蒙皮（收翼時一邊被手指拉、一邊被身體拉，會塌成平板、互相穿過去），改成一片膜一根「膜骨」：
+   * 每片膜由三個角決定（腕 W、四個指尖 T0～T3、肘 E、翼根 R0、臀 H），每幀用這三點現在的位置算出整片膜的變形（membranePose），邊緣一定貼著指骨與手臂。
+   * 膜骨 0～2 = 四根指骨之間、3 = 小指到臀、4、5 = 手臂後面到身體、6 = 手臂前面的小片。最後一個數字 = 收起來時褶子多深
+   * 指骨是彎的，膜的中段也要跟著推過去：mc、md = 同一片膜骨再加上兩側指骨的弓度（BOW 的那段位移），按 LAM 混進去 */
+  var PANEL = [['W', 'T0', 'T1', 3.4], ['W', 'T1', 'T2', 3.4], ['W', 'T2', 'T3', 3.4], ['W', 'T3', 'H', 1.6], ['W', 'E', 'H', 0.7], ['E', 'R0', 'H', 0.7], ['R0', 'E', 'W', 0.7]];
+  var PNAME = PANEL.map(function (q, i) { return 'mb' + i; }).concat(['mc0', 'mc1', 'mc2', 'mc3', 'md0', 'md1', 'md2', 'mf']);
+  function panelBones(M) { [-1, 1].forEach(function (s) { PNAME.forEach(function (n) { M.bone(n + (s < 0 ? 'L' : 'R'), 'chest', [0, 0, 0]); }); }); }
+  /* 指骨的弧度：r = 沿著指骨的位置（0 腕、1 指尖），中段推出去最多，靠指尖那半彎得比較急 */
+  /* 翅膀上緣（翼根 → 手腕）那條粗肌腱：LEAD(x) = 走到比例 x 時，往手臂那一側內凹多少公尺；mf = 它的骨頭，每幀拉在兩個關節之間，粗細不隨長度變 */
+  function LEAD(x) { return x <= 0 || x >= 1 ? 0 : 1.04 * x * (1 - x) * (1.25 - 0.5 * x); }
+  function LAM(r) { return r <= 0 || r >= 1 ? 0 : Math.min(1, r * (1 - r) * (1 + 0.6 * r) * 3.04); }
 
   /* ---------- 骨架（三個精度的模型與薄片共用同一份，蒙皮索引才對得上） ---------- */
   function rig(M) {
@@ -195,9 +211,11 @@
       .mat('maw', { color: [0.2, 0.036, 0.016], rough: 0.5, emis: 0.3 })
       .mat('tongue', { color: [0.3, 0.07, 0.045], rough: 0.4, emis: 0.2 })
       .mat('nostril', { color: SG.lin(0x100c0a), rough: 0.7 })
-      .mat('memb', { color: SG.lin(0x3a2620), rough: 0.74, det: 1, amt: 0.9, sheen: 0.08 })
-      .mat('membEdge', { color: SG.lin(0x5a2418), rough: 0.66, det: 1, amt: 0.6, sheen: 0.12, emis: 0.15 })
-      .mat('finger', { color: SG.lin(0x2a2520), rough: 0.5 });
+      // 翼膜與指骨的顏色、鱗片、血管、皺褶由 wingSkin 逐點算；這裡只給粗糙度，emis = 1 的地方是自由邊緣（最薄），amt = 1 是指骨、0.5 是上緣的肌腱
+      .mat('memb', { color: SG.lin(0x3a2620), rough: 0.5, amt: 0, sheen: 0.06 })
+      .mat('membEdge', { color: SG.lin(0x5a2418), rough: 0.46, amt: 0, sheen: 0.1, emis: 1 })
+      .mat('finger', { color: SG.lin(0x2a2520), rough: 0.44, amt: 1, sheen: 0.04 })
+      .mat('cord', { color: SG.lin(0x2a2520), rough: 0.44, amt: 0.5, sheen: 0.04 });
   }
   var SCARS = [];                                    // 舊傷疤：[ax,ay,az, bx,by,bz, 寬]（表面上的線段，雕完身體後再找）
   function scarK(x, y, z) {
@@ -384,11 +402,18 @@
     [-1, 1].forEach(function (s) {
       var k = s < 0 ? 'L' : 'R', g = GW[s], wo = { mat: 'limb', color: limbCol, soft: 0.05 };
       M.add(P.sphere(g.R0, 0.25), { bone: 'wg' + k, mat: 'scale', color: bodyCol, k: 0.24, soft: 0.06 });
-      M.add(P.cone(g.R0, g.E, 0.175, 0.12), opt(wo, { bone: 'wg' + k, k: 0.08 }));
-      M.add(P.ellipsoid(lerp3(g.R0, g.E, 0.3), [0.5, 0.15, 0.2], [0, -s * REST.h * D2R, 0]), opt(wo, { bone: 'wg' + k, k: 0.08 }));           // 肱二頭肌
+      // 手臂不是直棍：沿著骨頭往前緣拱一點，靠近關節的那一半是肌肉、往下收成細細的腱
+      var along = function (a, b, deg) { var c = Math.cos(deg * D2R), sn = Math.sin(deg * D2R); return function (t, off, up) { var p = lerp3(a, b, t); return [p[0] - s * sn * off, p[1] + up, p[2] + c * off]; }; };
+      var hu = along(g.R0, g.E, REST.h), fo = along(g.E, g.W, REST.f), tube = function (f, list) { return P.chain(list.map(function (q) { return f(q[0], q[1], q[2]).concat(q[3]); })); };
+      M.add(tube(hu, [[0, 0, 0, 0.2], [0.2, 0.05, 0.03, 0.19], [0.42, 0.08, 0.04, 0.15], [0.66, 0.06, 0.03, 0.112], [0.88, 0.01, 0.01, 0.105], [1, 0, 0, 0.125]]), opt(wo, { bone: 'wg' + k, k: 0.08 }));
+      M.add(P.ellipsoid(hu(0.36, 0.13, 0.03), [0.43, 0.13, 0.13], [0, -s * REST.h * D2R, 0]), opt(wo, { bone: 'wg' + k, k: 0.08 }));      // 肱二頭肌（前緣）
+      M.add(P.ellipsoid(hu(0.44, -0.07, 0.02), [0.52, 0.11, 0.12], [0, -s * REST.h * D2R, 0]), opt(wo, { bone: 'wg' + k, k: 0.09 }));     // 肱三頭肌（後緣）
       M.add(P.sphere(g.E, 0.135), opt(wo, { bone: 'we' + k, k: 0.05 }));
-      M.add(P.cone(g.E, g.W, 0.12, 0.1), opt(wo, { bone: 'we' + k, k: 0.05 }));
-      M.add(P.sphere(g.W, 0.15), opt(wo, { bone: 'we' + k, k: 0.06 }));
+      M.add(P.cone(g.E, add(g.E, [s * 0.02, 0.03, -0.2]), 0.1, 0.05), opt(wo, { bone: 'we' + k, k: 0.07 }));                               // 肘尖
+      M.add(tube(fo, [[0, 0, 0, 0.125], [0.14, 0.06, 0.02, 0.14], [0.32, 0.11, 0.03, 0.125], [0.52, 0.12, 0.03, 0.095], [0.74, 0.08, 0.02, 0.078], [0.92, 0.02, 0.01, 0.085], [1, 0, 0, 0.1]]), opt(wo, { bone: 'we' + k, k: 0.05 }));
+      M.add(P.ellipsoid(fo(0.25, 0.14, 0.04), [0.42, 0.1, 0.11], [0, -s * (REST.f + 5) * D2R, 0]), opt(wo, { bone: 'we' + k, k: 0.08 }));   // 前臂的伸肌
+      M.add(P.sphere(g.W, 0.13), opt(wo, { bone: 'we' + k, k: 0.06 }));
+      REST.k.forEach(function (a, i) { M.add(P.sphere(add(g.W, [s * Math.cos(a * D2R) * 0.11, 0.015, Math.sin(a * D2R) * 0.11]), 0.095 - 0.006 * i), opt(wo, { bone: 'we' + k, k: 0.05 })); });      // 指節
       var th0 = add(g.W, [s * 0.02, 0.02, 0.12]), th1 = add(g.W, [s * 0.04, 0.03, 0.36]);
       M.add(P.cone(th0, th1, 0.08, 0.055), opt(wo, { bone: 'we' + k, k: 0.04 }));
       hsp(th1, add(g.W, [s * 0.03, -0.1, 0.66]), 0.055, 'we' + k);
@@ -424,9 +449,11 @@
     SCARS.push(A3.concat(B3, [0.04]));
 
     // ---- 翼膜與指骨（薄片，共用骨架；之後合併成一個網格） ----
+    M.build();
+    panelBones(M);
     [-1, 1].forEach(function (s) { membrane(M, s, GW[s]); });
     [-1, 1].forEach(function (s) { for (var f = 0; f < 4; f++) fingerTube(M, s, GW[s], f); });
-    M.build();
+    [-1, 1].forEach(function (s) { leadCord(M, s, GW[s]); });
     return M;
   }
 
@@ -619,8 +646,8 @@
       chest: ['ribs', [0, -0.3, 0.85]],
       throat: ['neck1', [0, -0.34, 0.28]],
       tail: [TP[NT][4], [0, 0, -1.4]],
-      wtipL: ['wt1L', sub(GW[-1].T[0], GW[-1].Mid[0])],
-      wtipR: ['wt1R', sub(GW[1].T[0], GW[1].Mid[0])],
+      wtipL: ['wf1L', sub(GW[-1].T[0], GW[-1].W)],
+      wtipR: ['wf1R', sub(GW[1].T[0], GW[1].W)],
       footFL: ['paL', [0, -0.12, 0.3]], footFR: ['paR', [0, -0.12, 0.3]],
       footHL: ['ftL', [0, -0.15, 0.3]], footHR: ['ftR', [0, -0.15, 0.3]]
     },
@@ -650,12 +677,14 @@
     },
 
     spawn: function () {
-      var memb = { detA: 'leather', scaleA: 1.1, bumpA: 0.005, env: 0.45, rim: [0.015, 0.01, 0.008, 4.0] };
+      var memb = { detA: 'leather', detB: 'scales', env: 0.8, rim: [0.05, 0.04, 0.045, 3.2] };
       var body = { detA: 'scales', detB: 'rock', scaleA: 1.9, scaleB: 1.6, bumpA: 0.007, bumpB: 0.01, rim: [0.1, 0.12, 0.2, 3.0] };
       if (SG.slotmat.on) memb.second = body;
       var inst = SG.slotmat.on ? kit.instance(def.model, memb) : kit.instance(def.model, body, [SG.cmat.make(memb)]);
       inst.bones.wgL.rotation.order = 'ZXY';       // 翼根：先在翼面內掃動，再繞身體長軸翻起
       inst.bones.wgR.rotation.order = 'ZXY';
+      PNAME.forEach(function (n) { inst.bones[n + 'L'].matrixAutoUpdate = inst.bones[n + 'R'].matrixAutoUpdate = false; });
+      if (inst.extras[0]) pleatHook(inst.extras[0].material, false);
       inst.glow = glowHook(inst.mesh.material);
       return inst;
     },
@@ -678,12 +707,116 @@
   });
 
   /* 餘燼的亮度（喉部甲片的接縫、口腔）可以整隻調：材質多一個 uGlow（眼睛不受影響）。這隻龍的主材質因此用自己的著色器程式 */
+  /* 膜被壓扁、打褶時，法線不能照一般蒙皮的算法轉（褶子的兩面會跟平的一樣亮），要用餘因子矩陣 */
+  function pleatNormal(sh, pair) {
+    sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n' + (pair ? 'if (aK < 0.5) ' : '') +
+      '{ mat3 pm = mat3(skinMatrix); objectNormal = mat3(cross(pm[1], pm[2]), cross(pm[2], pm[0]), cross(pm[0], pm[1])) * normal; }');
+  }
+  /* 翼膜與指骨的皮膚：用靜止時的位置（翼面是平的，x、z 就是攤開的翅膀）算每一點離骨頭多遠、在哪兩根指骨之間，不需要另外的貼圖。
+   *   骨頭附近是鱗片，往外一片一片散掉變成光滑的皮；皮上有從手腕往外分岔的血管、橫著拉在指骨之間的彈性皺褶、靠手腕的放射狀褶子；
+   *   越靠骨頭越厚，中間與邊緣薄，光從背後照過來會透出血色（gThin）。gH、gRough、gTone 與一般怪物材質共用後面的凹凸與光照 */
+  function wingSkin(sh, pair) {
+    var g = GW[1], LE = leadOf(g), mf = add(lerp3(g.E, g.W, 0.42), armNear(lerp3(g.E, g.W, 0.42), g.E, g.W, BOWF, 1).o), mh = add(lerp3(g.R0, g.E, 0.42), armNear(lerp3(g.R0, g.E, 0.42), g.R0, g.E, BOWH, 1).o), v2 = function (p) { return 'vec2(' + p[0].toFixed(3) + ', ' + p[2].toFixed(3) + ')'; }, col = function (h) { return 'vec3(' + SG.lin(h).map(function (x) { return x.toFixed(4); }).join(', ') + ')'; };
+    var on = pair ? 'if (vK < 0.5) ' : '', f = sh.fragmentShader, swap = function (a, b) { if (f.indexOf(a) < 0) throw Error('古龍翅膀：著色器少了 ' + a); f = f.replace(a, function () { return b; }); };
+    swap('float gH = 0.5', `
+float gThin = 0.0, gRim = 0.0, gDark = 0.0;
+float wSeg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
+float gH = 0.5`);
+    swap('diffuseColor.rgb *= gTone;', `diffuseColor.rgb *= gTone;
+  ${on}{
+    vec2 q = vec2(abs(vRest.x), vRest.z), r = q - ${v2(g.W)}, fu = vec2(0.0);
+    float rho = length(r), dF = 9.0, cr, al, dd;
+    ${g.T.map(function (t) { var d = norm(sub(t, g.W)); return `cr = ${d[0].toFixed(4)} * r.y - (${d[2].toFixed(4)}) * r.x; al = ${d[0].toFixed(4)} * r.x + (${d[2].toFixed(4)}) * r.y; dd = al > 0.0 ? abs(cr) : rho; if (dd < dF) { dF = dd; fu = vec2(cr, al); }`; }).join(' ')}
+    float dA = min(min(wSeg(q, ${v2(g.E)}, ${v2(mf)}), wSeg(q, ${v2(mf)}, ${v2(g.W)})), min(wSeg(q, ${v2(g.R0)}, ${v2(mh)}), wSeg(q, ${v2(mh)}, ${v2(g.E)}))), bone = min(min(dF, dA), vColor.g * 0.8);
+    float px = length(fwidth(q)), F = step(0.25, vD.z), six = vColor.b * (1.0 - F), edge = clamp(vM.z, 0.0, 1.0), under = vRestN.y < 0.0 ? 1.0 : 0.0;
+    vec3 n1 = texture2D(uNoiseT, q * 0.17 + 0.3).rgb, n2 = texture2D(uNoiseT, q * 0.71).rgb, L = texture2D(uDetA, q * 0.85 + n1.rg * 0.3).rgb;
+    float th = atan(r.y, r.x);
+    // 血管：主幹順著指骨的方向從手腕往外，細的在中間亂走
+    float t1 = abs(texture2D(uNoiseT, vec2(th * 0.62, rho * 0.075) + n2.rg * 0.035).r - 0.5), t2 = abs(texture2D(uNoiseT, q * 0.33 + n2.gr * 0.05).g - 0.5);
+    float ves = max(1.0 - smoothstep(0.004, 0.022 + px * 0.4, t1), 0.6 * (1.0 - smoothstep(0.002, 0.016 + px * 0.4, t2))) * smoothstep(0.02, 0.18, dF) * clamp(1.3 - px * 14.0, 0.0, 1.0);
+    // 彈性皺褶：橫著拉在兩根指骨之間（靠骨頭處最深）；手腕附近是放射狀的褶子
+    float w1 = 0.5 + 0.5 * sin(rho * 31.0 + n1.r * 26.0 + n2.g * 7.0), w2 = 0.5 + 0.5 * sin(th * 52.0 + n1.g * 14.0);
+    float a1 = (0.3 + 0.7 * (1.0 - smoothstep(0.08, 0.75, dF))) * smoothstep(0.3, 0.65, n1.b * 0.3 + n2.r * 0.7) * clamp(1.4 - px * 16.0, 0.0, 1.0), a2 = 1.0 - smoothstep(0.5, 2.4, rho);
+    // 鱗片：指骨上繞著圓管排，膜上順著最近的那根骨頭排
+    vec2 le = q - ${v2(g.R0)}; float lx = dot(le, ${v2(LE.d)}), lu = clamp(lx / ${LE.L.toFixed(3)}, 0.0, 1.0);
+    vec2 us = F > 0.5 && vD.z < 0.75 ? vec2(atan(vRest.y - ${g.W[1].toFixed(3)}, dot(le, ${v2(LE.n)}) - 1.04 * lu * (1.0 - lu) * (1.25 - 0.5 * lu)) * 0.15915, lx * 1.7) : F > 0.5 ? vec2(atan(vRest.y - ${g.W[1].toFixed(3)}, fu.x) * 0.15915, fu.y * 1.7) : dF < dA ? fu * 2.0 : q.yx * 2.0;
+    vec3 Sc = texture2D(uDetB, us).rgb;
+    float band = 1.0 - smoothstep(0.02, 0.44, bone + (n2.b - 0.5) * 0.1 + (n2.r - 0.5) * 0.42), sc = F > 0.5 ? 1.0 : smoothstep(0.3, 0.62, band * (0.55 + 0.75 * Sc.r));
+    float mus = exp(-dF * 5.5) + exp(-dA * 4.0) + exp(-vColor.g * 6.0);               // 靠骨頭、靠上緣的肉比較厚
+    // 後緣：膜的邊不是切斷的，收成一圈深色的厚邊（rim），內側有一道陰影；鱗片皮疊在膜上，交界處也有陰影
+    float de = vColor.r + (n2.r - 0.5) * 0.05 + (n2.b - 0.5) * 0.02, rim = (1.0 - F) * (1.0 - smoothstep(0.045, 0.095, de)), lip = (1.0 - F) * (1.0 - smoothstep(0.08, 0.3, de)) * (1.0 - rim);
+    // 顏色
+    float mot = clamp(n1.g * 0.65 + n2.r * 0.5 - 0.08, 0.0, 1.0);
+    vec3 skin = mix(mix(${col(0x2a1d18)}, ${col(0x4a342a)}, mot), mix(${col(0x3b231c)}, ${col(0x674336)}, mot), 0.35 + 0.65 * under);
+    skin = mix(skin, ${col(0x5c2a1f)}, edge * 0.5);
+    skin *= (1.0 - 0.5 * clamp(mus, 0.0, 1.0)) * (1.0 - 0.45 * lip) * (1.0 - 0.45 * band * (1.0 - sc));
+    skin = mix(skin, ${col(0x1d1614)} * (0.6 + 0.7 * mot), six * 0.9);
+    skin = mix(skin, ${col(0x2c0f10)}, ves * 0.6);
+    skin *= (0.62 + 0.76 * L.r) * (1.0 - 0.42 * a1 * (1.0 - w1)) * (1.0 - 0.36 * a2 * (1.0 - w2));
+    vec3 plate = mix(${col(0x1b1817)}, ${col(0x3f372e)}, clamp(n2.g * 1.5 - 0.3, 0.0, 1.0)) * (0.5 + 1.0 * Sc.r);
+    plate *= 1.0 - 0.5 * (1.0 - F) * (exp(-dF * dF * 34.0) + exp(-vColor.g * vColor.g * 34.0));     // 骨頭、肌腱旁邊的陰影：它們是凸起來的
+    plate *= mix(1.0, 0.2 + 0.3 * smoothstep(0.1, 0.5, vColor.g), six) * (F > 0.5 ? (vD.z < 0.75 ? 0.26 : 0.6) : 1.0);      // 上緣是黑色的厚皮，往手臂才慢慢變回鱗片的顏色
+    diffuseColor.rgb = mix(mix(skin, plate, sc), ${col(0x1a1312)} * (0.55 + 0.9 * L.r), rim * 0.92);
+    diffuseColor.rgb *= 1.0 - 0.62 * (1.0 - F) * (1.0 - smoothstep(0.07, 0.3, dA));                                              // 手臂壓在膜上的陰影
+    gTone = 0.6 + 0.8 * mix(L.r, Sc.r, sc);
+    float soft = 1.0 - smoothstep(0.05, 0.6, band);                                  // 高度的交界要慢慢換，一片一片的硬邊會冒出亮點
+    gH = (1.0 - F) * soft * ((L.r - 0.5) * 0.006 + a1 * w1 * 0.018 + a2 * w2 * 0.016 + (1.0 - smoothstep(0.0, 0.05, t1)) * smoothstep(0.02, 0.18, dF) * 0.012) + (Sc.r - 0.5) * 0.007 * (F > 0.5 ? 1.0 : smoothstep(0.1, 0.7, band)) + (1.0 - F) * (mus * 0.045 + 0.02 * smoothstep(0.08, 0.65, band) + 0.012 * (1.0 - smoothstep(0.0, 0.14, de)));
+    gRough = mix((L.b - 0.5) * 0.3 + (n1.r - 0.5) * 0.34 - ves * 0.05, 0.05 - 0.1 * (Sc.r - 0.5), sc) + 0.35 * rim;
+    gRim = rim; gDark = max(six * (1.0 - 0.5 * smoothstep(0.15, 0.6, vColor.g)), F * (vD.z < 0.75 ? 1.0 : 0.45));
+    gThin = (1.0 - F) * (1.0 - sc) * (1.0 - rim) * (1.0 - 0.85 * six) * smoothstep(0.04, 0.7, bone) * (1.0 - 0.72 * ves) * (0.35 + 0.9 * n2.r) * (0.7 + 0.5 * edge) * (0.45 + 0.55 * mix(1.0, w1, a1)) * mix(1.0, 0.45 + 0.55 * w2, a2);
+  }`);
+    // 膜很薄，擋不住從背後來的光：凹凸會把背光的表面扳成朝著燈，冒出一點一點的亮點。以沒有凹凸的面為準，真的背對燈的地方就不受光
+    var LB = '#include <lights_fragment_begin>', chunk = THREE.ShaderChunk.lights_fragment_begin;
+    ['getPointLightInfo( pointLight, geometry, directLight );', 'getDirectionalLightInfo( directionalLight, geometry, directLight );'].forEach(function (i) {
+      if (chunk.indexOf(i) < 0) throw Error('古龍翅膀：找不到 ' + i);
+      chunk = chunk.replace(i, i + ' ${on}directLight.color *= smoothstep(-0.02, 0.22, dot(geometryNormal, directLight.direction));'.replace('${on}', on));
+    });
+    swap(LB, chunk);
+    // 邊緣不再自己發光，改成透光
+    var em = 'totalEmissiveRadiance += vColor.rgb * vM.z';
+    swap(em, 'totalEmissiveRadiance += vColor.rgb * ' + (pair ? '(vK < 0.5 ? 0.0 : vM.z)' : '0.0'));
+    var ao = 'reflectedLight.indirectDiffuse *= gAO;';
+    swap(ao, `
+  ${on}{                                                                             // 皮上的油光：用比較平滑的表面算，翼面起伏時會跟著流動，不會碎成亮點
+    reflectedLight.directSpecular *= 1.0 - 0.72 * gDark;                              // 上緣的黑皮、指骨：反光壓低，火光下才不會變成褐色
+    vec3 sn = normalize(geometryNormal + 0.55 * (geometry.normal - geometryNormal));
+    float sg = pow(max(0.0, dot(sn, normalize(geometry.viewDir + uCharDir))), 26.0) * uCharKey.a * uCharK * 0.05;
+    #if NUM_DIR_LIGHTS > 0
+      sg += pow(max(0.0, dot(sn, normalize(geometry.viewDir + directionalLights[0].direction))), 34.0) * step(0.0, dot(geometryNormal, directionalLights[0].direction)) * 0.05;
+    #endif
+    reflectedLight.directSpecular += uCharKey.rgb * (sg * (0.55 + 0.9 * (gTone - 0.6)) * (1.0 - 0.9 * gRim) * (1.0 - 0.6 * gDark) * (1.0 - uStone));
+  }
+  if (gThin > 0.0) {                                                                 // 透光：光打在背面，血色從這一面透出來
+    vec3 tr = uCharKey.rgb * (uCharKey.a * uCharK * 0.5 * max(0.0, dot(-geometry.normal, uCharDir)));
+    #if NUM_DIR_LIGHTS > 0
+      tr += directionalLights[0].color * (max(0.0, dot(-geometry.normal, directionalLights[0].direction)) * 0.8 + 0.7 * pow(max(0.0, dot(-geometry.viewDir, directionalLights[0].direction)), 6.0));
+    #endif
+    #if NUM_POINT_LIGHTS > 0
+      IncidentLight tl;
+      #pragma unroll_loop_start
+      for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+        getPointLightInfo(pointLights[i], geometry, tl);
+        tr += tl.color * max(0.0, dot(-geometry.normal, tl.direction));
+      }
+      #pragma unroll_loop_end
+    #endif
+    reflectedLight.directDiffuse += tr * ${col(0x84402a)} * (0.13 * gThin * (1.0 - uStone));
+  }
+` + ao);
+    sh.fragmentShader = f;
+  }
+  function pleatHook(mat, pair) {
+    var base = mat.onBeforeCompile;
+    mat.onBeforeCompile = function (sh) { base(sh); pleatNormal(sh, pair); wingSkin(sh, pair); };
+    mat.customProgramCacheKey = function () { return 'cm|dragonwing'; };
+  }
   function glowHook(mat) {
     var u = mat.userData && mat.userData.u, base = mat.onBeforeCompile;
     if (!u || !base) return null;
     u.uGlow = { value: 1 };
     mat.onBeforeCompile = function (sh) {
       base(sh);
+      if (SG.slotmat.on) { pleatNormal(sh, true); wingSkin(sh, true); }
       var f = sh.fragmentShader, a = 'uniform float uStone;', b = 'totalEmissiveRadiance += vColor.rgb * vM.z';
       if (f.indexOf(a) < 0 || f.indexOf(b) < 0) return;
       sh.uniforms.uGlow = u.uGlow;
@@ -734,22 +867,34 @@
     dead: [-0.02, -0.04, -0.04, -0.02, 0.02, 0.06, 0.08, 0.06],
     deadPerch: [-0.10, -0.26, -0.46, -0.36, -0.14, 0.0, 0.06, 0.06]
   };
-  /* 翅膀的姿勢：[open（0 收合、1 全展）, roll（翼面往上抬）, pitch（前緣往下）, sweep（翼根在翼面內往前）, hand（外翼相對內翼往上折）, curl（指尖往上捲）] */
+  /* 翅膀的姿勢：[open（0 收合、1 全展）, roll（翼面往上抬）, pitch（前緣往下）, sweep（翼根在翼面內往前）, hand（外翼相對內翼往上折）, curl（指尖往上捲）, tuck（收攏貼在身側，見 TUCK）] */
   var WPOSE = {
-    fold: [0, FROLL, FPITCH, 0, 0, 0],
-    glide: [1, 0.08, -0.02, 0, 0.07, 0.06],
-    hover: [1, 0.22, -0.08, 0.06, 0.05, 0.03],
-    dive: [0.3, 0.5, 0.06, -0.08, 0.0, 0.0],
-    flare: [1, 0.46, -0.5, 0.16, -0.2, -0.18],
-    slamUp: [0.8, 1.05, -0.2, -0.25, 0.15, 0.1],
-    slamDn: [0.92, -0.3, 0.12, 0.05, -0.12, -0.1],
-    perch: [0.4, 0.88, 0.04, 0.0, 0.05, 0.0],
-    act: [0.82, 0.5, -0.14, 0.0, 0.1, 0.08],
-    dead: [0.46, -0.25, 0.16, -0.08, -0.18, -0.22],
-    deadPerch: [0.34, -0.2, 0.16, 0, -0.16, -0.2]
+    fold: [0, FROLL, FPITCH, 0, 0, 0, 1],
+    glide: [1, 0.08, -0.02, 0, 0.07, 0.06, 0],
+    hover: [1, 0.22, -0.08, 0.06, 0.05, 0.03, 0],
+    dive: [0.3, 0.5, 0.06, -0.08, 0.0, 0.0, 0],
+    flare: [1, 0.46, -0.5, 0.16, -0.2, -0.18, 0],
+    slamUp: [0.8, 1.05, -0.2, -0.25, 0.15, 0.1, 0],
+    slamDn: [0.92, -0.19, 0.1, 0.05, -0.05, 0.1, 0],
+    perch: [0.74, 0.2, -0.95, 0.06, -0.16, -0.34, 0],
+    act: [0.82, 0.5, -0.14, 0.0, 0.1, 0.08, 0],
+    dead: [0.46, -0.25, 0.16, -0.08, -0.18, -0.22, 0],
+    deadPerch: [0.34, -0.2, 0.16, 0, -0.16, -0.2, 0]
   };
   var nx = [0, 0, 0, 0, 0, 0, 0], ny = [0, 0, 0, 0, 0, 0, 0], tx = [0, 0, 0, 0, 0, 0, 0, 0], ty = [0, 0, 0, 0, 0, 0, 0, 0];
-  var WG = { p: [0, 0, 0, 0, 0, 0], eZ: 0, lag: [0, 0, 0, 0], curl: [0, 0, 0, 0] }, WGS = { p: [0, 0, 0, 0, 0, 0], eZ: 0, lag: [0, 0, 0, 0], curl: [0, 0, 0, 0] };
+  function wingVars() { return { p: [0, 0, 0, 0, 0, 0, 0], eZ: 0, lag: [0, 0, 0, 0], fan: [0, 0, 0, 0], curl: [0, 0, 0, 0], air: [0, 0, 0, 0, 0, 0, 0], sway: 0, dip: 0, fore: 0 }; }
+  var WG = wingVars(), WGS = wingVars();
+  /* 翅膀的彈簧（左右各一串：手臂 → 前臂 → 指骨，一節帶一節，欠阻尼所以會多晃一兩下）；x、v 各四個：手臂、前臂、指骨、翼面抬起的角度 */
+  function springs(st, dt, drive, roll) {
+    if (!st.x) { st.x = [0, 0, 0, roll]; st.v = [0, 0, 0, 0]; }
+    var x = st.x, v = st.v, n = Math.max(1, Math.ceil(dt / 0.012)), h = Math.min(dt, 0.1) / n;
+    for (; n > 0 && h > 0; n--) for (var i = 0; i < 4; i++) {
+      var w = SPR[i], to = i === 0 ? drive : i === 3 ? roll : x[i - 1];
+      v[i] += (w * w * (to - x[i]) - 2 * (i === 3 ? 0.42 : 0.24) * w * v[i]) * h; x[i] += v[i] * h;
+    }
+    return x;
+  }
+  var SPR = [11, 14, 18, 10], SP0 = {};
   function mixA(a, b, w) { if (w <= 0) return; for (var i = 0; i < a.length; i++) a[i] += (b[i] - a[i]) * w; }
   function addA(a, b, w) { if (!w) return; for (var i = 0; i < a.length; i++) a[i] += b[i] * w; }
 
@@ -912,6 +1057,9 @@
       air = c01(F.air || 0); hov = c01(F.hover || 0); fold = c01(F.fold || 0); flare = c01(F.flare || 0); slam = c01(F.slam || 0); perch = c01(F.perch || 0);
       inh = c01(F.inhale || 0); fire = c01(F.fire || 0); roar = c01(F.roar || 0); jawX = c01(F.jaw || 0); amp = c01(F.amp || 0); wph = F.ph || 0;
       if (F.aim && F.aimK > 0) { aim = F.aim; aimW = c01(F.aimK); }
+      // 拍翅的幅度、懸停的程度由表演一段一段給，換段時可能一幀就變掉（開始俯衝的那一刻）：慢慢跟上，翅膀才不會瞬移
+      var ease = D.fAmp === undefined ? 1 : 1 - Math.exp(-Math.max(0, dt || 0) * 11);
+      amp = D.fAmp = lerp(D.fAmp || 0, amp, ease); hov = D.fHov = lerp(D.fHov || 0, hov, ease);
     }
     var sUp = sm(0, 0.5, slam) * (1 - sm(0.5, 1, slam)), sDn = sm(0.5, 1, slam);
     var gP = perch, gD = sDn * (1 - gP), aw = air * (1 - gP) * (1 - sDn);       // 三種「在地上」：站、砸地後伏低（gD）、蹲在平台上（gP）；aw = 在空中
@@ -1006,13 +1154,18 @@
     }
 
     // ================= 翅膀 =================
-    var W = WG.p, bal = fly ? 0 : Math.pow(Math.max(0, Math.sin(t * 0.33 + seed * 5)), 8) * go;
-    for (i = 0; i < 6; i++) W[i] = WPOSE.fold[i];
-    W[0] += 0.1 * bal; W[1] += -0.1 * bal + 0.015 * br + 0.7 * bF; W[2] += 0.02 * Math.cos(2 * (aF - 1.2)) * go;      // 收著的翅膀跟著肩膀的起伏慢半拍晃
+    var W = WG.p;
+    for (i = 0; i < 7; i++) W[i] = WPOSE.fold[i];
+    WG.sway = 0.012 * br; WG.dip = 0.35 * bF;
+    for (i = 0; i < 7; i++) WG.air[i] = 0;
     if (aw > 0) { mixA(W, WPOSE.glide, aw * (1 - hov)); mixA(W, WPOSE.hover, aw * hov); mixA(W, WPOSE.dive, aw * fold); }
-    mixA(W, WPOSE.slamUp, sUp); mixA(W, WPOSE.slamDn, gD); mixA(W, WPOSE.perch, gP); mixA(W, WPOSE.flare, flare);
+    // 砸地：身體一碰地就停住，翅膀慢一點才拍到地上（不能一幀就從上面跳到下面）
+    var wsl = slam;
+    if (fly && D.wsl !== undefined && slam > D.wsl) wsl = D.wsl + (slam - D.wsl) * (1 - Math.exp(-Math.max(0, dt || 0) * 15));
+    if (fly) D.wsl = wsl;
+    mixA(W, WPOSE.slamUp, sm(0, 0.5, wsl)); mixA(W, WPOSE.slamDn, sm(0.5, 1, wsl) * (1 - gP)); mixA(W, WPOSE.perch, gP); mixA(W, WPOSE.flare, flare);
     WG.eZ = 0;
-    for (i = 0; i < 4; i++) { WG.lag[i] = 0; WG.curl[i] = W[5]; }
+    for (i = 0; i < 4; i++) { WG.lag[i] = WG.fan[i] = 0; WG.curl[i] = W[5] * c01(W[0]) * (1 - c01(W[6])); }
     if (fa > 0.001) {
       // 拍翅：翼根帶頭（cos），外翼、指尖依序慢半拍；下拍時前緣往下壓、整片張滿，上拍時腕與肘折起來、前緣翻上
       var up = Math.pow(Math.max(0, -Math.sin(wph + 0.15)), 0.8), dn = Math.max(0, sw);
@@ -1021,13 +1174,17 @@
       W[2] += (lerp(0.2, 0.36, hov) * dn - lerp(0.16, 0.5, hov) * up) * fa;
       W[3] += -lerp(0.08, 0.34, hov) * Math.cos(wph - 0.25) * fa;
       W[4] += lerp(0.3, 0.36, hov) * Math.sin(wph - 0.55) * fa;
-      WG.eZ = 0.12 * Math.sin(wph - 0.3) * fa;
+      WG.eZ = 0.12 * Math.sin(wph - 0.3) * fa; for (i = 0; i < 7; i++) WG.air[i] = (1.7 * dn - 0.8 * up) * fa;          // 下拍時空氣把膜往上頂、上拍時往下壓
       for (i = 0; i < 4; i++) { WG.curl[i] += 0.24 * Math.sin(wph - 0.95 - 0.14 * i) * fa; WG.lag[i] = 0.16 * (i / 3) * Math.sin(wph - 0.75) * fa; }
     }
     // 滑翔、棲息時翼面微微起伏；咆哮：雙翼張開抖動
     W[1] += 0.02 * Math.sin(t * 1.3) * aw * (1 - amp) + 0.04 * idle * gP + 0.16 * roar * (1 - aw) + 0.012 * shud;
     W[0] += 0.03 * Math.sin(t * 0.6 + 1) * gP + 0.22 * roar * (1 - aw) * (1 - 0.6 * gD);
     W[4] += 0.03 * Math.sin(t * 1.1 + 2) * (aw * (1 - amp) + gP);
+    if (gP > 0) {                                                              // 蹲在平台上：吸氣時雙翼往上往後撐開，噴火時往前壓、被後座力震得發抖
+      W[0] += (0.1 * inh - 0.06 * fire) * gP; W[1] += (0.2 * inh - 0.1 * fire + 0.012 * Math.sin(t * 33) * fire) * gP;
+      W[3] += (-0.12 * inh + 0.16 * fire) * gP; W[4] += (0.1 * inh - 0.1 * fire) * gP;
+    }
 
     // ================= 地面的特殊動作：人立張翼 → 頭往後收 → 低頭張大嘴噴火、橫掃 =================
     //   時間軸（k = actT）：0–.1 蹲、重心往後坐 → 前腳一先一後離地、整個上半身抬起來、吸氣 → .31–.38 甩頸噴出（後座力）
@@ -1062,10 +1219,10 @@
       for (i = 0; i < NT; i++) { tx[i] += [0.2, 0.13, 0.08, 0.04, 0.02, 0, -0.01, -0.02][i] * rear - 0.012 * imp; ty[i] -= 0.035 * Math.sin((sm(0.38 + 0.015 * i, 0.88, k) - 0.5) * 2.2) * fr; }
       // 翅膀：翼根先抬、再張開、外翼最後甩開；噴出的瞬間往前壓一下；落地時先張著緩衝再收
       var wa = WPOSE.act, wo = sm(0.09, 0.29, k) * (1 - sm(0.85, 0.985, k)) * alive, wr = sm(0.05, 0.24, k) * (1 - sm(0.87, 1, k)) * alive, wh = sm(0.17, 0.36, k) * (1 - sm(0.8, 0.95, k)) * alive;
-      W[0] = lerp(W[0], wa[0], wo); W[1] = lerp(W[1], wa[1], wr); W[2] = lerp(W[2], wa[2], wo); W[3] = lerp(W[3], wa[3], wo); W[4] += (wa[4] - W[4]) * wh - 0.22 * wo * (1 - wh); W[5] += (wa[5] - W[5]) * wh;
+      W[0] = lerp(W[0], wa[0], wo); W[1] = lerp(W[1], wa[1], wr); W[2] = lerp(W[2], wa[2], wo); W[3] = lerp(W[3], wa[3], wo); W[4] += (wa[4] - W[4]) * wh - 0.22 * wo * (1 - wh); W[5] += (wa[5] - W[5]) * wh; W[6] *= 1 - wr;
       var beat = hump(0.29, 0.5, k), brake = hump(0.75, 0.93, k);
       W[1] += (-0.2 * beat + 0.16 * brake + 0.06 * Math.sin(t * 2.1)) * wo; W[3] += 0.12 * beat * wo; W[4] += (0.06 * Math.sin(t * 2.1 - 0.9) - 0.12 * brake) * wo;
-      for (i = 0; i < 4; i++) WG.curl[i] = W[5] + (-0.3 * wo * (1 - wh) + 0.14 * beat + 0.05 * Math.sin(t * 2.1 - 1.5 - 0.2 * i)) * wo;
+      for (i = 0; i < 4; i++) WG.curl[i] = W[5] * (1 - c01(W[6])) + (-0.3 * wo * (1 - wh) + 0.14 * beat + 0.05 * Math.sin(t * 2.1 - 1.5 - 0.2 * i)) * wo;
       swA = swL * fr; rs = 0.07 * pull; B.ribs.scale.x += rs; B.ribs.scale.y += rs * 1.25;
       if (inst.glow) inst.glow.value = 1 + 1.2 * pull + 1.8 * fr;
     } else if (inst.glow) inst.glow.value = 1 + 1.5 * inh + (2.2 + 0.4 * Math.sin(t * 27)) * fire + 0.8 * roar;
@@ -1100,14 +1257,37 @@
     B.head.rotation.x = nx[6]; B.head.rotation.y = ny[6]; B.head.rotation.z = die > 0 && !dP ? side * 0.3 * limp : -0.8 * rF;
     B.jaw.rotation.x = Math.min(1.05, jaw);
     for (i = 0; i < NT; i++) { q = B[TP[i + 1][4]]; q.rotation.x = tx[i]; q.rotation.y = ty[i]; }
-    // ---- 翅膀（兩邊對稱；棲息、咆哮時左右各有一點自己的晃動） ----
+    // ---- 翅膀：左右各走各的（各自的步伐、呼吸、彈簧） ----
+    var tuck = c01(W[6]), alv = 1 - fall, still = gP * (1 - fire) * alv;
     for (j = 0; j < 2; j++) {
-      var sd = j ? 1 : -1, own = Math.sin(t * 0.9 + j * 2.3 + seed * 6) * (gP * 0.03 + rear * 0.02);
-      for (i = 0; i < 6; i++) WGS.p[i] = W[i];
-      WGS.p[1] += own; WGS.p[0] += own * 0.5; WGS.eZ = WG.eZ;
-      if (die > 0 && !dP) WGS.p[1] -= sd * side * 0.37 * fall;            // 壓在下面的那一側翅膀攤平在地上、朝上的那一側垮下來蓋著身體
-      for (i = 0; i < 4; i++) { WGS.lag[i] = WG.lag[i]; WGS.curl[i] = WG.curl[i]; }
+      var sd = j ? 1 : -1, P7 = WGS.p, bt = t * 1.15 - 0.5 - j * 0.7;
+      for (i = 0; i < 7; i++) { P7[i] = W[i]; WGS.air[i] = WG.air[i]; }
+      // 這一側的前腳落地 → 肩膀一沉，翅膀的重量往下墜再彈回來
+      var st = aF - j * PI, hit = Math.pow(Math.abs(Math.cos((st - 0.25) * 0.5)), 16) - 0.2, X = springs(D === F0 ? SP0 : (D.wsp || (D.wsp = [{}, {}]))[j], D === F0 ? 0 : dt || 0, 0.105 * hit * go, P7[1]);
+      if (D === F0) { X[0] = X[1] = X[2] = 0; X[3] = P7[1]; }
+      var d0 = X[0], d1 = X[1] - X[0], d2 = X[2] - X[1], ro = SG.clamp((X[3] - P7[1]) * (1 - tuck) * (1 - 0.7 * fa), -0.45, 0.45);
+      // 每隔幾秒抖一下、重新收好；左右錯開
+      var cy1 = (t / (gP > 0 ? 6.5 : 7.5) + seed * 3 + j * 0.37) % 1, ruf = hump(0, 0.17, cy1) * alv * (fly && gP <= 0 ? 0 : 1) * (1 - rear) * (1 - roar), shk = ruf * Math.sin(cy1 * 95);
+      P7[6] -= 0.24 * ruf * tuck;
+      WGS.sway = WG.sway + 0.6 * d0 + 0.05 * ruf + 0.012 * shk + 0.02 * Math.sin(st - 0.9) * go;
+      WGS.dip = WG.dip + 1.0 * d0 - 0.05 * ruf + 0.012 * br * (j ? 1 : 0.7);
+      WGS.fore = 1.5 * d1 - 0.1 * ruf + 0.012 * Math.sin(bt);
+      // 站在機台上：吸吐一次，翅膀從翼根到指尖依序撐開、放鬆
+      var own = Math.sin(t * 0.63 + j * 2.3 + seed * 6);
+      P7[0] += (0.045 * Math.sin(bt) + 0.03 * own - 0.09 * ruf) * still; P7[1] += (0.07 * Math.sin(bt + 0.3) + 0.05 * own * sd + 0.12 * ruf + 0.02 * shk) * still + own * rear * 0.02;
+      P7[2] += 0.05 * Math.sin(bt - 0.6) * still; P7[3] += (0.05 * Math.sin(t * 0.8 + j * 1.9) - 0.05 * ruf) * still; P7[4] += (0.09 * Math.sin(bt - 0.7) + 0.05 * shk) * still;
+      WGS.eZ = WG.eZ + 0.05 * Math.sin(bt - 0.4) * still;
+      if (die > 0 && !dP) P7[1] -= sd * side * 0.37 * fall;            // 壓在下面的那一側翅膀攤平在地上、朝上的那一側垮下來蓋著身體
+      for (i = 0; i < 4; i++) {
+        var w1 = Math.sin(bt - 1.0 - 0.45 * i), w2 = Math.sin(t * 2.7 - 0.8 * i - j * 1.3);
+        WGS.lag[i] = WG.lag[i] + ro * (0.3 + 0.12 * i) + (0.035 * w1 + 0.012 * w2) * still + (0.55 * d2 * (1 - 0.15 * i) - 0.05 * shk + 0.012 * Math.sin(bt - 0.4 * i)) * tuck;
+        WGS.fan[i] = WG.fan[i] + (0.03 * Math.sin(bt - 0.6 * i) + 0.02 * w2) * still + (-1.6 * d2 * (1 + 0.12 * i) + (0.10 - 0.075 * i) * ruf + [0.03, -0.015, 0.02, -0.03][i] + 0.012 * Math.sin(bt - 0.5 * i)) * tuck;
+        WGS.curl[i] = WG.curl[i] + ro * 0.7 + (0.13 * w1 + 0.04 * w2 + 0.1 * shk) * still + (1.2 * d2 + 0.12 * shk + 0.025 * Math.sin(bt - 0.7)) * tuck;
+      }
+      // 翼膜被風鼓起來又放鬆，從翼尖往身體傳
+      for (i = 0; i < 7; i++) WGS.air[i] += (-0.7 + 0.75 * Math.sin(t * 1.9 - 0.75 * i - j * 1.1) + 0.2 * Math.sin(t * 4.3 - 1.4 * i)) * (still + 0.6 * rear * alv) + 6 * d2 * tuck;
       wingPose(B, sd, WGS);
+      membranePose(B, sd, WGS.air);
     }
 
     // ================= 腿（IK） =================
@@ -1260,11 +1440,28 @@
     }
   }
 
-  /* 翅膀姿勢。P.p = [open, roll, pitch, sweep, hand, curl]、eZ = 前臂相對於肱骨往上折、lag[i] = 第 i 根指骨整根慢半拍（往上）、curl[i] = 末節往上捲 */
-  var WK = { '-1': [], '1': [] };
+  /* 翅膀姿勢。P.p = [open, roll, pitch, sweep, hand, curl, tuck]、sway = 收著的翅膀跟著身體起伏的晃動、eZ = 前臂相對於肱骨往上折、lag[i] = 第 i 根指骨整根往上、fan[i] = 在翼面內往前緣、curl[i] = 指骨往上捲、
+   * dip / fore = 收著的翅膀整個往下沉、前臂跟著慢半拍沉、air[i] = 第 i 片膜被空氣頂起來的程度（負 = 垂得更深） */
+  var BOW = { n: [0.13, 0.115, 0.1, 0.085], fn: [0.115, 0.12, 0.12, 0.115], fu: [-0.05, -0.045, -0.035, -0.025] };      // 指骨的弓度（佔指骨長度）：n = 張開時往前緣、fn / fu = 收攏時往上緣、往身體外側
+  var BV = [new V3(), new V3(), new V3(), new V3()];
+  var WK = { '-1': [], '1': [] }, QE = new Q4();
   (function () {
     [-1, 1].forEach(function (s) { REST.k.forEach(function (a) { var r = a * D2R; WK[s].push(new V3(-Math.sin(r), 0, s * Math.cos(r))); }); });
   })();
+  /* 收攏貼在身側的姿勢（右側的方向，左側鏡射）：手肘往後貼著背，手腕折回肩膀上方，四根指骨併攏、往後斜斜垂到臀部外側。up = 手臂那一段翼面的背面朝哪（朝內） */
+  var TUCK = { h: [0.17, 0.09, -0.98], f: [0.02, 0.38, 0.92], up: [-0.98, 0.2, 0], k: [[0.03, -0.26, -0.965], [0.07, -0.34, -0.935], [0.10, -0.43, -0.90], [0.13, -0.52, -0.84]] };
+  var TQ = {};
+  function dirQ(d0, d1, u1) {                          // 靜止時朝 d0、背面朝上的一段 → 朝 d1、背面朝 u1
+    var a = new V3().fromArray(d0).normalize(), b = new V3().fromArray(d1).normalize(), u = new V3().fromArray(u1);
+    u.addScaledVector(b, -u.dot(b)).normalize();
+    var m0 = new THREE.Matrix4().makeBasis(a, YAX, new V3().crossVectors(a, YAX)), m1 = new THREE.Matrix4().makeBasis(b, u, new V3().crossVectors(b, u));
+    return new Q4().setFromRotationMatrix(m1.multiply(m0.transpose()));
+  }
+  [-1, 1].forEach(function (s) {
+    var g = GW[s], X = function (p) { return [s * p[0], p[1], p[2]]; }, hn = cross(TUCK.k[0], TUCK.k[3]);
+    var h = dirQ(sub(g.E, g.R0), X(TUCK.h), X(TUCK.up)), f = dirQ(sub(g.W, g.E), X(TUCK.f), X(TUCK.up));
+    TQ[s] = { h: h, f: h.clone().invert().multiply(f), k: TUCK.k.map(function (d, i) { return f.clone().invert().multiply(dirQ(sub(g.T[i], g.W), X(d), X(hn))); }) };
+  });
   function wingPose(B, s, P) {
     var k = s < 0 ? 'L' : 'R', p = P.p, open = SG.clamp(p[0], 0, 1.04), ax = WK[s];
     var dh = (lerp(FOLD.h, REST.h, open) - REST.h) * D2R + p[3], df = (lerp(FOLD.f, REST.f, open) - REST.f) * D2R;
@@ -1274,72 +1471,168 @@
     for (var i = 0; i < 4; i++) {
       var a = (lerp(FOLD.k[i], REST.k[i], open) - REST.k[i]) * D2R, wf = B['wf' + (i + 1) + k];
       wf.rotation.y = -s * (a - df); wf.rotation.z = s * p[4] * open;
-      if (P.lag[i]) wf.quaternion.multiply(QT.setFromAxisAngle(ax[i], P.lag[i]));
-      B['wt' + (i + 1) + k].quaternion.setFromAxisAngle(ax[i], P.curl[i] * open);
+    }
+    var tk = c01(p[6]), Q = TQ[s];
+    if (tk > 0) {
+      wg.quaternion.slerp(QT.setFromAxisAngle(ZAX, s * P.sway).multiply(QE.setFromAxisAngle(XAX, P.dip)).multiply(Q.h), tk);
+      we.quaternion.slerp(QT.copy(Q.f).multiply(QE.setFromAxisAngle(YAX, s * P.fore)), tk);
+      for (i = 0; i < 4; i++) B['wf' + (i + 1) + k].quaternion.slerp(Q.k[i], tk);
+    }
+    // 指骨：捲起來 = 整根轉一半、中段往反方向推，兩端不動的弧形
+    for (i = 0; i < 4; i++) {
+      wf = B['wf' + (i + 1) + k]; var c = P.curl[i], r = REST.k[i] * D2R, L = WING.lk[i], bn = L * lerp(BOW.n[i], BOW.fn[i], tk), bu = L * (BOW.fu[i] * tk - 0.2 * c), wt = B['wt' + (i + 1) + k], M0 = GW[s].Mid[i], W0 = GW[s].W;
+      wf.quaternion.multiply(QT.setFromAxisAngle(YAX, -s * P.fan[i])).multiply(QT.setFromAxisAngle(ax[i], P.lag[i] + 0.5 * c));
+      BV[i].set(-s * Math.sin(r) * bn, bu, Math.cos(r) * bn);
+      wt.position.set(M0[0] - W0[0] + BV[i].x, M0[1] - W0[1] + BV[i].y, M0[2] - W0[2] + BV[i].z);
     }
   }
 
+  /* 翼膜：用三個角現在的位置算出每片膜的變形，寫進膜骨（都在胸口的座標裡）。
+   * 膜越收攏（面積比 r 越小）多出來的布就越多：垂度從往下鬆弛翻成往內（身體那一側）打褶。air = 空氣把膜往上頂的程度 */
+  var LM = { R0: new V3(), E: new V3(), W: new V3(), T0: new V3(), T1: new V3(), T2: new V3(), T3: new V3(), H: new V3() }, PN = {};
+  var PQ = new Q4(), PQ2 = new Q4(), PE1 = new V3(), PE2 = new V3(), PE3 = new V3();
+  [-1, 1].forEach(function (s) {
+    var g = GW[s], R = { R0: g.R0, E: g.E, W: g.W, T0: g.T[0], T1: g.T[1], T2: g.T[2], T3: g.T[3], H: g.H }, v = function (n) { return new V3().fromArray(R[n]); };
+    PN[s] = PANEL.map(function (q) {
+      var A = v(q[0]), a = v(q[1]).sub(A), b = v(q[2]).sub(A), n = new V3().crossVectors(a, b), area = n.length();
+      return { inv: new THREE.Matrix4().makeBasis(a, b, n.normalize()).setPosition(A).invert(), area: area };
+    });
+    var le = leadOf(g);
+    PN[s].lead = le.L; PN[s].linv = new THREE.Matrix4().makeBasis(new V3().fromArray(le.d), new V3(0, 1, 0), new V3().fromArray(le.n)).setPosition(new V3().fromArray(g.R0)).invert();
+  });
+  function bowBone(b, from, v) { var e = b.matrix.copy(from.matrix).elements; e[12] += v.x; e[13] += v.y; e[14] += v.z; b.matrixWorldNeedsUpdate = true; }
+  function membranePose(B, s, air) {
+    var k = s < 0 ? 'L' : 'R', g = GW[s], wg = B['wg' + k], we = B['we' + k], i, q, n, l, r, bone;
+    LM.R0.copy(wg.position); PQ.copy(wg.quaternion);
+    LM.E.copy(we.position).applyQuaternion(PQ).add(LM.R0); PQ.multiply(we.quaternion);
+    LM.W.copy(B['wf1' + k].position).applyQuaternion(PQ).add(LM.E);
+    for (i = 0; i < 4; i++) {
+      PQ2.copy(PQ).multiply(B['wf' + (i + 1) + k].quaternion); n = LM['T' + i];
+      n.fromArray(g.T[i]).sub(PE1.fromArray(g.W)).applyQuaternion(PQ2).add(LM.W); BV[i].applyQuaternion(PQ2);          // 弓度也轉到胸口的座標
+    }
+    LM.H.fromArray(g.H); LM.H.x -= BP.hips[0]; LM.H.y -= BP.hips[1]; LM.H.z -= BP.hips[2];                  // 臀：骨盆的座標 → 脊椎 → 胸口
+    LM.H.sub(B.spine.position).applyQuaternion(PQ.copy(B.spine.quaternion).invert()).sub(B.chest.position).applyQuaternion(PQ.copy(B.chest.quaternion).invert());
+    for (i = 0; i < 7; i++) {
+      q = PANEL[i]; n = PN[s][i]; bone = B['mb' + i + k];
+      PE1.subVectors(LM[q[1]], LM[q[0]]); PE2.subVectors(LM[q[2]], LM[q[0]]); PE3.crossVectors(PE1, PE2);
+      l = PE3.length() || 1e-6; r = Math.min(1, l / n.area);
+      PE3.multiplyScalar((1 - q[3] * (1 - r) - air[i] * r) / l);
+      bone.matrix.makeBasis(PE1, PE2, PE3).setPosition(LM[q[0]]).multiply(n.inv);
+      bone.matrixWorldNeedsUpdate = true;
+      if (i < 4) bowBone(B['mc' + i + k], bone, BV[i]);
+      if (i < 3) bowBone(B['md' + i + k], bone, BV[i + 1]);
+    }
+    PE1.subVectors(LM.W, LM.R0); l = PE1.lengthSq() || 1e-6; PE2.subVectors(LM.E, LM.R0); PE2.addScaledVector(PE1, -PE2.dot(PE1) / l).normalize();
+    PE3.crossVectors(PE1, PE2).multiplyScalar(s / Math.sqrt(l)); PE1.multiplyScalar(1 / PN[s].lead);
+    bone = B['mf' + k]; bone.matrix.makeBasis(PE1, PE3, PE2).setPosition(LM.R0).multiply(PN[s].linv); bone.matrixWorldNeedsUpdate = true;
+  }
+
+  /* 上緣的直線：d = 翼根 → 手腕、n = 往手肘那一側、L = 長度、x / D = 手肘落在哪裡、離這條線多遠 */
+  function leadOf(g) {
+    var v = sub(g.W, g.R0), L = len(v), d = mul(v, 1 / L), e = sub(g.E, g.R0), x = e[0] * d[0] + e[2] * d[2], n = sub(e, mul(d, x)), D = len(n);
+    return { L: L, d: d, n: mul(n, 1 / D), x: x, D: D };
+  }
+  /* 手臂往前緣拱的弧度（骨頭上的比例、往前、往上），和雕塑的 hu / fo 一致；膜要長在手臂的軸心上，不是貼著關節之間的直線 */
+  var ARM = [0.04, 0.24];                              // 離手臂多近算是手臂的皮、多遠算是膜（公尺）
+  var BOWH = [[0, 0, 0], [0.2, 0.05, 0.03], [0.42, 0.08, 0.04], [0.66, 0.06, 0.03], [0.88, 0.01, 0.01], [1, 0, 0]], BOWF = [[0, 0, 0], [0.14, 0.06, 0.02], [0.32, 0.11, 0.03], [0.52, 0.12, 0.03], [0.74, 0.08, 0.02], [0.92, 0.02, 0.01], [1, 0, 0]];
+  function armBow(T, x) { for (var i = 0; i < T.length - 2 && x > T[i + 1][0]; i++); var a = T[i], b = T[i + 1], t = c01((x - a[0]) / (b[0] - a[0])); return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+  function armNear(p, a, b, T, s) {                    // 離一節手臂多遠：d = 離直線、o = 軸心在那裡拱出去多少（世界方向）
+    var x = b[0] - a[0], z = b[2] - a[2], l = Math.sqrt(x * x + z * z), t = c01(((p[0] - a[0]) * x + (p[2] - a[2]) * z) / (l * l)), w = armBow(T, t), dx = p[0] - a[0] - x * t, dz = p[2] - a[2] - z * t;
+    return { d: Math.sqrt(dx * dx + dz * dz), o: [-s * Math.abs(z) / l * (z < 0 ? -1 : 1) * w[0], w[1], Math.abs(x) / l * w[0]] };
+  }
   /* ---------- 翼膜：從腕關節放射出去的扇形參數化（u 繞一圈：四根指尖 → 臀部 → 翼根；v 從腕往外） ---------- */
-  var cM0 = SG.lin(0x34221c), cM1 = SG.lin(0x24170f), cVein = SG.lin(0x5a2c22), cEdge = SG.lin(0x6e2c1e);
   function membrane(M, s, g) {
     var k = s < 0 ? 'L' : 'R', f;
-    var Hm1 = lerp3(g.R0, g.H, 0.33), Hm2 = lerp3(g.R0, g.H, 0.7), ribs = [];
-    for (f = 0; f < 4; f++) { ribs.push([g.W, g.Mid[f], 'wf' + (f + 1) + k]); ribs.push([g.Mid[f], g.T[f], 'wt' + (f + 1) + k]); }
-    ribs.push([g.E, g.W, 'we' + k], [g.R0, g.E, 'wg' + k], [g.R0, Hm1, 'chest'], [Hm1, Hm2, 'spine'], [Hm2, g.H, 'hips']);
+    var ribs = [];                                     // 撐著膜的線：四根指骨、前臂、肱骨、身體側邊（算鬆弛下垂與陰影用）
+    for (f = 0; f < 4; f++) ribs.push([g.W, g.Mid[f]], [g.Mid[f], g.T[f]]);
+    ribs.push([g.E, g.W], [g.R0, g.E], [g.R0, g.H]);
     var Bd = [g.T[0], g.T[1], g.T[2], g.T[3], g.H, g.R0];
-    var KN = [0, 0.18, 0.34, 0.49, 0.74, 1], SC = [0.46, 0.42, 0.4, 0.62, -0.08];   // 各段在 u 上的範圍、外緣往腕部內凹的深度
-    var ws = new Float32Array(ribs.length), col = [0, 0, 0];
+    var KN = [0, 14 / 80, 27 / 80, 39 / 80, 59 / 80, 1], SC = [0.46, 0.42, 0.4, 0.62, -0.08];   // 各段在 u 上的範圍、外緣往腕部內凹的深度
+    var LE = leadOf(g), pb = function (i) { return 'mb' + i + k; };
     M.sheet(80, 16, function (u, v, out) {
       var i = 0; while (i < 4 && u > KN[i + 1]) i++;
       var t = (u - KN[i]) / (KN[i + 1] - KN[i]);
       var e = lerp3(Bd[i], Bd[i + 1], t), dw = sub(g.W, e), dl = len(dw);
       e = add(e, mul(dw, SC[i] * Math.sin(PI * t) / dl));
-      var p = lerp3(g.W, e, 0.035 + 0.965 * v);
-      // 骨骼權重：離各根「肋」（指骨、臂骨、身體側邊）的距離三次方反比，取最大的 4 個
+      var p = lerp3(g.W, e, 0.035 + 0.965 * v), six = false;
+      if (i === 4) {                                     // 手臂前後：格線對齊手臂，第 66 欄 = 前臂、第 9 列（從第 66 欄到翼根）= 上臂，折線才不會斜切過三角形
+        e = lerp3(g.H, g.R0, 0.9 * t);
+        var tE = 7 / 21, vE = 9 / 16, Q = t < tE ? lerp3(lerp3(g.W, g.H, 0.035 + 0.965 * vE), g.E, t / tE) : lerp3(g.E, g.R0, (t - tE) / (1 - tE));
+        p = v < vE ? lerp3(g.W, Q, 0.035 + 0.965 * v / vE) : lerp3(Q, e, (v - vE) / (1 - vE));
+        six = t > tE - 1e-6 && v < vE + 1e-6;
+      }
+      // 骨骼：每片膜跟著自己的膜骨，中段再照兩側指骨的弓度推過去（指骨上的點完全跟著指骨與它的弓骨）
+      // 上緣那一片（手臂前面）：自由邊往手臂內凹，越靠手臂推得越少
+      var dLead = 1;
+      if (six) {
+        var lv = sub(p, g.R0), lx = lv[0] * LE.d[0] + lv[2] * LE.d[2], ld = Math.max(0, lv[0] * LE.n[0] + lv[2] * LE.n[2]), lD = Math.max(0.02, LE.D * (lx < LE.x ? lx / LE.x : (LE.L - lx) / (LE.L - LE.x))), lc = LEAD(lx / LE.L) * (1 - c01(ld / lD));
+        p = add(p, mul(LE.n, lc)); dLead = Math.min(1, Math.max(0, ld + lc - LEAD(lx / LE.L)));
+      }
       var dmin = 1e9, dBody = 1e9, r;
       for (r = 0; r < ribs.length; r++) {
         var d = segDist(p, ribs[r][0], ribs[r][1]);
-        ws[r] = 1 / (d * d * d + 3e-4);
         if (d < dmin) dmin = d;
         if (r >= 10 && d < dBody) dBody = d;
       }
-      var top = [], used = {};
-      for (var q = 0; q < 4; q++) {
-        var bi = -1, bw = 0;
-        for (r = 0; r < ribs.length; r++) if (!used[r] && ws[r] > bw) { bw = ws[r]; bi = r; }
-        if (bi < 0) break;
-        used[bi] = 1; top.push([ribs[bi][2], bw]);
+      if (i < 4) {
+        var near = t < 1e-6 ? i : t > 1 - 1e-6 ? i + 1 : -1, la = LAM((0.035 + 0.965 * v) * (1 - SC[i] * Math.sin(PI * t) / dl));
+        if (near >= 0 && near < 4) out.bones = [['wf' + (near + 1) + k, 1 - la], ['wt' + (near + 1) + k, la]];
+        else if (i < 3) out.bones = [[pb(i), 1 - la], ['mc' + i + k, la * (1 - t)], ['md' + i + k, la * t]];
+        else { var j4 = 0.5 * sm(0.3, 1, t); out.bones = [[pb(3), (1 - la * (1 - t)) * (1 - j4)], ['mc3' + k, la * (1 - t)], [pb(4), (1 - la * (1 - t)) * j4]]; }
+        out.bones = out.bones.filter(function (q) { return q[1] > 1e-5; });
+      } else if (six) out.bones = [[t > 1 - 1e-6 ? 'mf' + k : pb(6), 1]];
+      else {
+        // 手臂後面兩片（4、5）與小指那片（3）：共用邊的兩側慢慢混過去，不會在背上折出一塊硬板。
+        // 從臀往手臂畫一條線穿過這一點：q = 落在手臂的哪裡（0 腕、1 肘、2 翼根）、f = 離臀多遠（1 = 在手臂上）。摺線放得很圓：膜貼著骨頭靠下面的 ARM，不靠折線
+        var hit = function (a, b) { var ax = a[0] - g.H[0], az = a[2] - g.H[2], bx = b[0] - a[0], bz = b[2] - a[2], px = p[0] - g.H[0], pz = p[2] - g.H[2], de = px * bz - pz * bx || 1e-9; return [(ax * pz - az * px) / de, (px * px + pz * pz) / Math.max(1e-9, ((ax * bz - az * bx) / de) * (px * px + pz * pz))]; };
+        var h4 = hit(g.W, g.E), h5 = hit(g.E, g.R0), q = h4[0] <= 1 ? Math.max(0, h4[0]) : 1 + Math.min(1, Math.max(0, h5[0])), f5 = c01(h4[0] <= 1 ? h4[1] : h5[1]), dl5 = 0.6 + 0.38 * Math.sqrt(1 - f5);
+        var w5 = sm(1 - dl5, 1 + dl5, q), w3 = 0.5 * (1 - sm(0, 1.3, q));
+        out.bones = [[pb(3), w3], [pb(4), (1 - w3) * (1 - w5)], [pb(5), (1 - w3) * w5]].filter(function (q) { return q[1] > 1e-5; });
       }
-      out.bones = top;
+      // 手臂附近的膜是長在手臂上的皮：移到手臂的軸心、跟著手臂的骨頭轉，離開手臂才慢慢交給膜骨。不這樣做，翅膀一扭膜就會從前臂中間穿過去
+      if (i >= 3) {
+        var nf = armNear(p, g.E, g.W, BOWF, s), nh = armNear(p, g.R0, g.E, BOWH, s), da = Math.min(nf.d, nh.d);
+        var aw = (1 - sm(ARM[0], ARM[1], da)) * (i === 3 ? sm(0.25, 0.8, t) : t > 1 - 1e-6 && six ? 0 : 1), hs = sm(-0.14, 0.14, nf.d - nh.d);
+        p = add(add(p, nf.o, 1 - sm(ARM[0], ARM[1], nf.d)), nh.o, 1 - sm(ARM[0], ARM[1], nh.d));
+        if (aw > 1e-4) out.bones = out.bones.map(function (q) { return [q[0], q[1] * (1 - aw)]; }).concat([['we' + k, aw * (1 - hs)], ['wg' + k, aw * hs]]).filter(function (q) { return q[1] > 1e-5; });
+        if (out.bones.length > 4) { out.bones.sort(function (x, y) { return y[1] - x[1]; }); out.bones.length = 4; var sum = out.bones.reduce(function (x, q) { return x + q[1]; }, 0); out.bones.forEach(function (q) { q[1] /= sum; }); }
+        dmin = Math.min(dmin, da);
+      }
       // 膜在骨頭之間鬆弛下垂（翼面法線的下方）
-      var sag = 0.17 * sm(0, 1.0, dmin);
+      var sag = 0.17 * sm(0, 1.0, dmin) * (six ? sm(0, 0.4, dLead) : 1);
       out.p = [p[0], p[1] - sag, p[2]];
-      // 顏色：暗紅褐的皮膜、較淺的血管、自由邊緣偏紅（透光感）
-      var n = N3(p[0] * 0.9 + s * 3, p[2] * 0.9, 1.7) * 0.5 + 0.5;
-      mix3(cM0, cM1, n, col);
-      var vein = 1 - sm(0.0, 0.1, Math.abs(N3(p[0] * 1.1, p[2] * 1.1, s * 5.3) + 0.35 * N3(p[0] * 3.1, p[2] * 3.1, 9)));
-      mix3(col, cVein, vein * 0.55, col);
-      var edge = Math.max(i < 4 ? sm(0.8, 1, v) : 0, (1 - sm(0, 0.16, segDist(p, g.W, g.R0))) * 0.7);
-      mix3(col, cEdge, edge * 0.7, col);
-      out.color = col;
-      out.mat = edge > 0.45 ? 'membEdge' : 'memb';
+      // 頂點色在翅膀上不是顏色，是給 wingSkin 用的距離（公尺，最多 1）：r = 離後緣、g = 離上緣；b = 1 是手臂前面那片厚肉
+      out.color = [i < 4 ? Math.min(1, 0.965 * (1 - v) * len(sub(g.W, e))) : 1, dLead, six ? 1 : 0];
+      out.mat = i < 4 && v > 0.88 ? 'membEdge' : 'memb';
       out.ao = 0.55 + 0.45 * sm(0, 0.9, dBody);
     });
   }
-  /* 指骨：沿著指骨的細長圓管（單面，法線朝外），每根兩節（中段是指節的隆起） */
+  /* 指骨：沿著指骨的細長圓管（單面，法線朝外），中段與後段各有一個指節的隆起；弧度由 wf、wt 兩根骨頭混出來 */
   function fingerTube(M, s, g, i) {
     var k = s < 0 ? 'L' : 'R', a = g.W, b = g.T[i], L = len(sub(b, a));
     var T = norm(sub(b, a)), Nn = norm(cross([0, 1, 0], T)), Bn = cross(T, Nn);
-    var r0 = [0.092, 0.084, 0.076, 0.07][i], fb = 'wf' + (i + 1) + k, tb = 'wt' + (i + 1) + k;
+    var r0 = [0.108, 0.099, 0.09, 0.083][i], fb = 'wf' + (i + 1) + k, tb = 'wt' + (i + 1) + k;
     M.sheet(8, 16, function (u, v, out) {
       var ang = u * TAU, along = 0.1 + v * (L - 0.1);
-      var rr = r0 * (1 - 0.64 * v) * (1 + 0.22 * Math.exp(-Math.pow((v - 0.5) / 0.045, 2)));
+      var rr = r0 * (1 - 0.64 * v) * (1 + 0.24 * Math.exp(-Math.pow((v - 0.5) / 0.045, 2)) + 0.16 * Math.exp(-Math.pow((v - 0.75) / 0.04, 2)));
       if (v > 0.86) rr = Math.max(0.006, rr * Math.sqrt(Math.max(0, 1 - Math.pow((v - 0.86) / 0.14, 2))));   // 尖端不收成一點（法線才不會是 0）
-      var c = Math.cos(ang) * rr, sn = Math.sin(ang) * rr, wt = sm(0.42, 0.58, v);
+      var c = Math.cos(ang) * rr, sn = Math.sin(ang) * rr, la = LAM(along / L), we = v < 0.1 ? 0.5 - 5 * v : 0;
       out.p = [a[0] + T[0] * along + Nn[0] * c + Bn[0] * sn, a[1] + T[1] * along + Nn[1] * c + Bn[1] * sn, a[2] + T[2] * along + Nn[2] * c + Bn[2] * sn];
-      out.mat = 'finger';
-      out.bones = v < 0.1 ? [[fb, 0.5 + 5 * v], ['we' + k, 0.5 - 5 * v]] : wt <= 0 ? [[fb, 1]] : wt >= 1 ? [[tb, 1]] : [[fb, 1 - wt], [tb, wt]];
+      out.mat = 'finger'; out.color = [1, 1, 0];
+      out.bones = [[fb, (1 - la) * (1 - we)], [tb, la * (1 - we)], ['we' + k, we]].filter(function (q) { return q[1] > 1e-5; });
       out.ao = 0.9;
+    }, { oneSided: true });
+  }
+  /* 上緣的肌腱：靠肩膀是一束肌肉，往手腕收成粗腱，外面包著跟手臂一樣的厚皮 */
+  function leadCord(M, s, g) {
+    var k = s < 0 ? 'L' : 'R', LE = leadOf(g), at = function (x) { return add(add(g.R0, mul(LE.d, LE.L * x)), mul(LE.n, LEAD(x))); };
+    M.sheet(8, 12, function (u, v, out) {
+      var ang = u * TAU, x = 0.03 + 0.95 * v, c = at(x), T = norm(sub(at(Math.min(1, x + 0.02)), at(Math.max(0, x - 0.02)))), Nn = norm(cross([0, 1, 0], T)), Bn = cross(T, Nn);
+      var r = 0.072 + 0.1 * Math.pow(1 - x, 2.4) + 0.03 * Math.pow(x, 5);
+      out.p = add(add(c, mul(Nn, 1.12 * r * Math.cos(ang))), mul(Bn, 0.9 * r * Math.sin(ang)));
+      out.mat = 'cord'; out.color = [1, 1, 0]; out.ao = 0.9;
+      var a = 0.5 * (1 - sm(0, 0.16, v)), b = 0.5 * sm(0.86, 1, v);
+      out.bones = [['mf' + k, 1 - a - b], ['wg' + k, a], ['we' + k, b]].filter(function (q) { return q[1] > 1e-5; });
     }, { oneSided: true });
   }
   /* 所有薄片合併成一個網格（一次繪製） */

@@ -1,4 +1,4 @@
-/* 布朗尼家精 V2。頭與鬍鬚、含脖子的身體、麻布罩衫和燈籠各自獨立。
+/* 布朗尼家精 V3。頭與鬍鬚、含脖子的身體、麻布罩衫和燈籠各自獨立。
  * 以遊戲的行走距離、舉燈和死亡進度取樣。提環、衣襬和鬍鬚的擺動已經烘在動畫裡。 */
 (function () {
   'use strict';
@@ -8,11 +8,11 @@
 
   function build() {
     const glb = SG.assets.models.brownie;
-    if (!glb) throw Error('缺少 assets/models/brownie/Brownie_v2.glb');
+    if (!glb) throw Error('缺少 assets/models/brownie/Brownie_v3.glb');
     def.model = glb.scene;
     def.clips = names.map(name => {
       const clip = T.AnimationClip.findByName(glb.animations, name);
-      if (!clip || !clip.duration) throw Error('Brownie_v2.glb 缺少動作 ' + name);
+      if (!clip || !clip.duration) throw Error('Brownie_v3.glb 缺少動作 ' + name);
       return clip;
     });
     // 行走中張望、受擊時保留原步態。提燈側整條手臂一起動，握點不脫離手掌。

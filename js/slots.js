@@ -509,9 +509,9 @@
     GB = null;
     return g;
   }
-  /* 碎石：兩種形狀（石塊、石片），各用一個 InstancedMesh */
+  /* 碎石：兩種形狀（石塊、石片），各用一個 InstancedMesh。同時有三百顆，低面數版一顆 32 面（原本 80） */
   function rubbleGeo(kind) {
-    var g = new THREE.IcosahedronGeometry(1, 1), P = g.attributes.position, n = P.count, col = new Float32Array(n * 3), aM = new Float32Array(n * 4), aD = new Float32Array(n * 4), i, x, y, z, d, t, mx;
+    var g = SG.SDF.low ? new THREE.OctahedronGeometry(1, 1) : new THREE.IcosahedronGeometry(1, 1), P = g.attributes.position, n = P.count, col = new Float32Array(n * 3), aM = new Float32Array(n * 4), aD = new Float32Array(n * 4), i, x, y, z, d, t, mx;
     for (i = 0; i < n; i++) {
       x = P.getX(i); y = P.getY(i); z = P.getZ(i);
       d = 1 + 0.26 * N3(x * 1.3 + kind * 9, y * 1.3, z * 1.3) + 0.1 * N3(x * 3.1, y * 3.1 + kind * 5, z * 3.1);
@@ -937,7 +937,7 @@ roughnessFactor = mix(mix(roughnessFactor, 0.5, sInk * 0.6), 1.0, sCrk);
   W.init = function () {
     if (group) return;
     var t0 = performance.now(), geo, bn = [], inv = [], k, i;
-    build(); geo = finish();
+    build(); geo = SG.SDF.slim(finish(), 'slots', 'body'); W.tris = geo.index.count / 3; W.verts = geo.attributes.position.count;
     paintStrip();
     pcv = document.createElement('canvas'); pcv.width = Math.round(2048 * PS); pcv.height = Math.round(1024 * PS); pg = pcv.getContext('2d');
     tPanel = new THREE.CanvasTexture(pcv); tPanel.encoding = THREE.sRGBEncoding; tPanel.minFilter = THREE.LinearMipmapLinearFilter; tPanel.anisotropy = 4;

@@ -65,6 +65,7 @@
   };
 
   /* ==================================================================== 幾何（全部寫進同一組緩衝；每個頂點記著它屬於第幾件） */
+  var LOW = SG.SDF.low;                                                      // 低面數版（預設）；?low=0 = 原本的面數。整座台子連鐵鍊不到 7,000 面
   var GB = { pos: [], nor: [], col: [], am: [], ad: [], aw: [], sk: [], idx: [] }, pieces = [], cur = null;
   function piece(name, o) {
     o = o || {};
@@ -148,6 +149,7 @@
    * o = { c, h（半尺寸）, rot, mat, r 圓角, seg 格距, rough 起伏, chip 崩角深度, cuts: { x, y, z } 額外格線（局部座標）, carve(x,y,z,bx,by,bz) → 挖多深,
    *       rune（正面刻符文）, stain(x,y,z) → 鏽水痕, ao(x,y,z,nx,ny,nz), tone } */
   function box(o) {
+    if (LOW) return plainBox(o);
     var h = o.h, r = Math.max(0.002, Math.min(o.r === undefined ? 0.012 : o.r, Math.min(h[0], h[1], h[2]) * 0.6)), mx = Math.max(h[0], h[1], h[2]);
     var seg = o.seg || cl(mx * 0.12, 0.05, 0.13), ro = o.rough === undefined ? 0.003 : o.rough, cd = o.chip === undefined ? (o.mat === 'iron' || o.mat === 'steel' ? 0.0015 : 0.008) : o.chip, sd = cur.seed + (o.sd || 0);
     var cu = o.cuts || {}, X = coords(h[0], seg, r, cu.x), Y = coords(h[1], seg, r, cu.y), Z = coords(h[2], seg, r, cu.z), nx = X.length, ny = Y.length, nz = Z.length;
@@ -178,6 +180,37 @@
     }
     flush(S, o);
   }
+  /* 低面數版的方材：六個面各自平整、稜角是利的，只在長邊上切幾刀（跟 box 用同一套起伏與崩角，所以邊緣還是歪歪扭扭的）。
+   * lcut = 低面數版才加的格線（鏽水痕的上下緣要切在格線上，顏色才不會糊開）、open = 看不到的面不做（'-y' = 底面）、cutOn = 刀槽在哪一面，其他的面不必切 */
+  function plainBox(o) {
+    var h = o.h, r = Math.max(0.002, Math.min(o.r === undefined ? 0.012 : o.r, Math.min(h[0], h[1], h[2]) * 0.6)), metal = o.mat === 'iron' || o.mat === 'steel', sd = cur.seed + (o.sd || 0);
+    var ro = o.rough === undefined ? 0.003 : o.rough, cd = o.chip === undefined ? (metal ? 0.0015 : 0.008) : o.chip, la = h[0] >= h[1] && h[0] >= h[2] ? 0 : h[2] >= h[1] ? 2 : 1, S = shape(), k = o.cuts || {}, l = o.lcut || {};
+    var G = [0, 1, 2].map(function (a) {
+      var c = [-h[a], h[a]].concat(k['xyz'[a]] || [], l['xyz'[a]] || []), n = Math.max(1, Math.round(2 * h[a] / (o.lseg || 1.15))), i;
+      if (!(l['xyz'[a]])) for (i = 1; i < n; i++) c.push(-h[a] + 2 * h[a] * (i + 0.24 * N3(i * 2.7 + sd, a * 3.1, sd)) / n);
+      return c.filter(function (v) { return Math.abs(v) <= h[a]; }).sort(function (p, q) { return p - q; });
+    });
+    function put(g, bn) {                                                      // g = 格線上的位置；凹凸與崩角的算法同 box
+      var q = [0, 1, 2].map(function (a) { return cl(g[a], -(h[a] - r), h[a] - r); }), d = [g[0] - q[0], g[1] - q[1], g[2] - q[2]], m = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) || 1;
+      var b = [d[0] / m, d[1] / m, d[2] / m], x = q[0] + b[0] * r, y = q[1] + b[1] * r, z = q[2] + b[2] * r, e, w;
+      S.U.push((la === 0 ? x : la === 1 ? y : z) + sd * 1.3, (la === 0 ? y + z * 1.37 : la === 1 ? x + z * 1.37 : x + y * 1.37) + sd * 0.37);
+      if (o.carve) { e = o.carve(x, y, z, b[0], b[1], b[2]); if (e) { x -= b[0] * e; y -= b[1] * e; z -= b[2] * e; } }
+      var px = x + sd, py = y + sd * 0.37, pz = z - sd * 0.61;
+      w = ro * (N3(px * 2.1, py * 2.1, pz * 2.1) * 0.7 + N3(px * 7.3 + 5, py * 7.3, pz * 7.3) * 0.3);
+      if (!metal) w += ro * 0.8 * N3(px * 0.6, py * 0.6, pz * 0.6);
+      e = (Math.abs(b[0]) > 0.1) + (Math.abs(b[1]) > 0.1) + (Math.abs(b[2]) > 0.1);
+      if (e > 1) w -= Math.max(0, N3(px * 9.1 + 11, py * 9.1, pz * 9.1) + 0.25) * cd;
+      S.P.push(x + b[0] * w, y + b[1] * w, z + b[2] * w); S.B.push(bn[0], bn[1], bn[2]); S.K.push(o.mat); S.X.push(0);
+    }
+    for (var a = 0; a < 3; a++) for (var s = -1; s <= 1; s += 2) {
+      var side = (s < 0 ? '-' : '+') + 'xyz'[a], line = function (e) { return o.cutOn && o.cutOn !== side && k['xyz'[e]] ? [-h[e], h[e]] : G[e]; }, A = line((a + 1) % 3), B = line((a + 2) % 3), b0 = S.P.length / 3, bn = [0, 0, 0], i, j, g = [0, 0, 0], t;
+      if (o.open && o.open.indexOf(side) >= 0) continue;
+      bn[a] = s; g[a] = s * h[a];
+      for (i = 0; i < A.length; i++) for (j = 0; j < B.length; j++) { g[(a + 1) % 3] = A[i]; g[(a + 2) % 3] = B[j]; put(g, bn); }
+      for (i = 0; i < A.length - 1; i++) for (j = 0; j < B.length - 1; j++) { t = b0 + i * B.length + j; S.I.push(t, t + B.length, t + B.length + 1, t, t + B.length + 1, t + 1); }
+    }
+    flush(S, o);
+  }
   /* 擠出的板子：輪廓 pts（局部 x-y，任一繞向）沿 z 擠出 ±hd（頸枷的兩片） */
   function extrude(o) {
     var pts = o.pts, n = pts.length, hd = o.hd, S = shape(), P = S.P, i, j, s, b0, tri, sd = cur.seed;
@@ -204,7 +237,7 @@
   }
   /* 車削：prof = [[半徑, 軸向位置], …]（從一端繞到另一端），繞 o.axis（'y' 或 'z'）轉一圈；ex(k) = 每一圈的額外標記 */
   function lathe(o) {
-    var prof = o.prof, np = prof.length, n = o.n || 16, ax = o.axis || 'y', S = shape(), P = S.P, k, s, sd = cur.seed, rr = o.rough || 0;
+    var prof = LOW && o.lprof || o.prof, np = prof.length, n = LOW && o.ln || o.n || 16, ax = o.axis || 'y', S = shape(), P = S.P, k, s, sd = cur.seed, rr = o.rough || 0;
     for (k = 0; k < np; k++) {
       var p0 = prof[Math.max(0, k - 1)], p1 = prof[Math.min(np - 1, k + 1)], dr = p1[0] - p0[0], da = p1[1] - p0[1], l = Math.sqrt(dr * dr + da * da) || 1, nr = da / l, na = -dr / l;
       for (s = 0; s <= n; s++) {
@@ -227,18 +260,19 @@
   }
   /* 圓環（鐵環、吊環）：在 x-y 平面上、繞 z 軸，用 rot 轉方向 */
   function torus(o) {
-    var prof = [], i, m = o.m || 8;
+    var prof = [], i, m = LOW ? 4 : o.m || 8;
     for (i = 0; i <= m; i++) { var a = i / m * TAU; prof.push([o.R + o.r * Math.cos(a), o.r * Math.sin(a)]); }
-    lathe({ c: o.c, rot: o.rot, prof: prof, n: o.n || 20, axis: 'z', mat: 'iron' });
+    lathe({ c: o.c, rot: o.rot, prof: prof, n: o.n || 20, ln: Math.max(6, Math.round((o.n || 20) * 0.45)), axis: 'z', mat: 'iron' });
   }
   /* 螺栓頭：六角、微微隆起；ax = 朝外的方向（'x'、'-x'、'y'、'z'、'-z'） */
   function bolt(c, ax, s) {
     s = s || 1;
     var rot = ax === 'z' ? [PI / 2, 0, 0] : ax === '-z' ? [-PI / 2, 0, 0] : ax === 'x' ? [0, 0, -PI / 2] : ax === '-x' ? [0, 0, PI / 2] : ax === '-y' ? [PI, 0, 0] : [0, 0, 0];
-    lathe({ c: c, rot: rot, axis: 'y', n: 6, mat: 'iron', a0: h1(c[0] * 13 + c[1] * 7) * 1.2, prof: [[0, -0.002], [0.017 * s, -0.002], [0.017 * s, 0.008 * s], [0.012 * s, 0.012 * s], [0, 0.013 * s]] });
+    lathe({ c: c, rot: rot, axis: 'y', n: 6, ln: s < 0.7 ? 3 : 6, lprof: [[0.0175 * s, -0.002], [0, 0.014 * s]], mat: 'iron', a0: h1(c[0] * 13 + c[1] * 7) * 1.2, prof: [[0, -0.002], [0.017 * s, -0.002], [0.017 * s, 0.008 * s], [0.012 * s, 0.012 * s], [0, 0.013 * s]] });
   }
   /* 鋼刀：斜刃（左低右高）、刃口磨出一條斜面、上緣平；原點 = 刃口中點、刀面朝 ±z */
   function bladeGeo(c) {
+    if (LOW) return plainBlade(c);
     var S = shape(), P = S.P, NX = 46, rows = [0, 0.012, 0.045, 0.075, 0.25, -1], th = [0.0007, 0.0028, 0.0058, 0.006, 0.006, 0.006], nr = rows.length, i, r, s;
     var nk = [[-0.31, 0.007, 0.022], [0.07, 0.004, 0.016], [0.38, 0.009, 0.028], [-0.04, 0.003, 0.01], [0.22, 0.0025, 0.012]];
     function edge(x) { var y = SL * x / (2 * BW), k; for (k = 0; k < nk.length; k++) { var q = (x - nk[k][0]) / nk[k][2]; if (Math.abs(q) < 1) y += nk[k][1] * (1 - q * q); } return y; }
@@ -267,6 +301,23 @@
     flush(S, { c: c });
   }
 
+  /* 低面數版的刀：只留兩個最大的缺口；刀面、斜面、兩端、上緣各用自己的頂點，刀面才會是平的 */
+  function plainBlade(c) {
+    var S = shape(), P = S.P, xs = [-BW, -0.333, -0.31, -0.287, 0.02, 0.35, 0.38, 0.41, BW], n = xs.length, s, r, i, b;
+    function ye(i) { return SL * xs[i] / (2 * BW) + (i === 2 ? 0.007 : i === 6 ? 0.009 : 0); }
+    function v(x, y, z, bx, by, bz, ex) { P.push(x, y, z); S.B.push(bx, by, bz); S.U.push(x, y); S.K.push('steel'); S.X.push(ex); }
+    function strip(b) { for (var i = 0; i < n - 1; i++) S.I.push(b + i, b + i + 1, b + n + i + 1, b + i, b + n + i + 1, b + n + i); }
+    for (s = -1; s <= 1; s += 2) for (r = 0; r < 2; r++) {                      // r = 0：磨出來的斜面、1：刀面
+      b = P.length / 3;
+      for (i = 0; i < n; i++) v(xs[i], ye(i) + (r ? 0.045 : 0), s * (r ? 0.0058 : 0.0004), 0, r ? 0 : -0.1, s, r ? 0.5 : 1);
+      for (i = 0; i < n; i++) v(xs[i], r ? BH : ye(i) + 0.045, s * 0.006, 0, r ? 0 : -0.1, s, r ? 0 : 0.5);
+      strip(b);
+    }
+    b = P.length / 3; v(-BW, BH, -0.006, 0, 1, 0, 0); v(BW, BH, -0.006, 0, 1, 0, 0); v(BW, BH, 0.006, 0, 1, 0, 0); v(-BW, BH, 0.006, 0, 1, 0, 0); S.I.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    for (s = -1; s <= 1; s += 2) { i = s < 0 ? 0 : n - 1; b = P.length / 3; v(xs[i], ye(i), 0, s, 0, 0, 0); v(xs[i], BH, -0.006, s, 0, 0, 0); v(xs[i], BH, 0.006, s, 0, 0, 0); S.I.push(b, b + 1, b + 2); }
+    flush(S, { c: c });
+  }
+
   /* ==================================================================== 建模 */
   var NHA0 = DH + NH0, E_UP0 = NHA0 - CUT + 2.5;                              // 建模時：頸枷中心的高度、刀口（升起）的高度
   function upStain(ux) {                                                     // 立柱：鐵箍與橫樑底下流下來的鏽水痕
@@ -286,23 +337,24 @@
       var ux = s * UX, cy = (UB + UT) / 2;
       piece(s < 0 ? 'upL' : 'upR', { sum: { m: 'rise', t0: s < 0 ? 0.04 : 0.09, t1: s < 0 ? 0.33 : 0.38, k: 1 }, joints: [[ux, 0.02, 0]] });
       box({ c: [ux, cy, 0], h: [UW, (UT - UB) / 2, UD], mat: 'oak', r: 0.016, chip: 0.013, rough: 0.0035, rune: true, seg: 0.11,
-        cuts: { z: [GZ0, GZ0 + 0.006, GZ1 - 0.006, GZ1] },
+        cuts: { z: [GZ0, GZ0 + 0.006, GZ1 - 0.006, GZ1] }, lcut: { y: [DH + 0.002, STRAPS[0], STRAPS[1] - 0.45, STRAPS[1] - 0.03, STRAPS[2] - 0.45, STRAPS[2] - 0.03, UT - 0.6, UT - 0.2].map(function (v) { return v - cy; }) },
+        cutOn: s < 0 ? '+x' : '-x', open: '-y',
         carve: (function (s) { return function (x, y, z, bx) { return bx * s < -0.7 && z > GZ0 + 0.003 && z < GZ1 - 0.003 && y + cy > DH ? GD : 0; }; })(s),
         stain: upStain(ux),
         ao: (function (s) { return function (x, y, z) { var a = 1; if (Math.abs(x) < UX - UW + 0.004 && z > GZ0 && z < GZ1) a = 0.5; if (y < DH + 0.3) a *= 0.72 + 0.28 * cl((y - DH) / 0.3, 0, 1); if (y > UT - 0.25) a *= 0.86; return a; }; })(s) });
       for (i = 0; i < STRAPS.length; i++) {                                    // 鐵箍：包住正面、外側、背面（內側有刀槽）
         y = STRAPS[i];
-        box({ c: [ux - s * 0.004, y, UD + 0.005], h: [UW + 0.004, 0.034, 0.005], mat: 'iron', r: 0.003, rough: 0.0012 });
-        box({ c: [ux - s * 0.004, y, -UD - 0.005], h: [UW + 0.004, 0.034, 0.005], mat: 'iron', r: 0.003, rough: 0.0012 });
-        box({ c: [ux + s * (UW + 0.005), y, 0], h: [0.005, 0.034, UD + 0.01], mat: 'iron', r: 0.003, rough: 0.0012 });
+        box({ c: [ux - s * 0.004, y, UD + 0.005], h: [UW + 0.004, 0.034, 0.005], open: '-z', mat: 'iron', r: 0.003, rough: 0.0012 });
+        box({ c: [ux - s * 0.004, y, -UD - 0.005], h: [UW + 0.004, 0.034, 0.005], open: '+z', mat: 'iron', r: 0.003, rough: 0.0012 });
+        box({ c: [ux + s * (UW + 0.005), y, 0], h: [0.005, 0.034, UD + 0.01], open: s < 0 ? '+x' : '-x', mat: 'iron', r: 0.003, rough: 0.0012 });
         bolt([ux - 0.06, y, UD + 0.01], 'z'); bolt([ux + 0.06, y, UD + 0.01], 'z');
         bolt([ux + s * (UW + 0.01), y, 0], s > 0 ? 'x' : '-x');
       }
       // 柱頂的角鐵（正面）與柱腳的角鐵
-      box({ c: [ux, UT - 0.2, UD + 0.006], h: [0.042, 0.2, 0.006], mat: 'iron', r: 0.003, rough: 0.0012 });
+      box({ c: [ux, UT - 0.2, UD + 0.006], h: [0.042, 0.2, 0.006], open: '-z', mat: 'iron', r: 0.003, rough: 0.0012 });
       bolt([ux, UT - 0.08, UD + 0.012], 'z'); bolt([ux, UT - 0.3, UD + 0.012], 'z');
-      box({ c: [ux, DH + 0.29, UD + 0.006], h: [0.042, 0.13, 0.006], mat: 'iron', r: 0.003, rough: 0.0012 });
-      box({ c: [ux, DH + 0.166, UD + 0.11], h: [0.042, 0.006, 0.1], mat: 'iron', r: 0.003, rough: 0.0012 });
+      box({ c: [ux, DH + 0.29, UD + 0.006], h: [0.042, 0.13, 0.006], open: '-z', mat: 'iron', r: 0.003, rough: 0.0012 });
+      box({ c: [ux, DH + 0.166, UD + 0.11], h: [0.042, 0.006, 0.1], open: '-y', mat: 'iron', r: 0.003, rough: 0.0012 });
       bolt([ux, DH + 0.34, UD + 0.012], 'z'); bolt([ux, DH + 0.172, UD + 0.15], 'y');
       // 頸枷上片的導軌（刀槽後面一條鐵片）
       box({ c: [s * (UX - UW - 0.004), DH + 1.1, 0.005], h: [0.004, 0.6, 0.022], mat: 'iron', r: 0.002, rough: 0.001 });
@@ -328,7 +380,7 @@
       for (j = 0; j < 3; j++) {
         i = k * 3 + j; z = DZ0 + pw * (i + 0.5); var dy = (h1(i * 5.1) - 0.5) * 0.006, len = DX + 0.02 - h1(i * 2.7) * 0.03;
         box({ c: [(h1(i * 3.3) - 0.5) * 0.02, DH - 0.03 + dy, z], h: [len, 0.03, pw / 2 - 0.0045], rot: [0, 0, (h1(i * 1.9) - 0.5) * 0.004], mat: 'plank', r: 0.006, chip: 0.01, rough: 0.0025, sd: i * 2.13,
-          tone: 0.85 + 0.3 * h1(i * 9.7), ao: function (x, y, z, nx, ny) { return Math.abs(ny) < 0.5 ? 0.42 : 1; } });
+          tone: 0.85 + 0.3 * h1(i * 9.7), open: '-y', ao: function (x, y, z, nx, ny) { return Math.abs(ny) < 0.5 ? 0.42 : 1; } });
         for (x = -1.2; x < 1.3; x += 0.8) { bolt([x, DH + dy + 0.001, z - pw * 0.28], 'y', 0.55); bolt([x, DH + dy + 0.001, z + pw * 0.28], 'y', 0.55); }
       }
     }
@@ -343,12 +395,12 @@
       var tY = DH + 2.1, tZ = -UD - 0.05, bY = DH + 0.17, bZ = -1.42, ddy = tY - bY, ddz = tZ - bZ, L = Math.sqrt(ddy * ddy + ddz * ddz), ang = Math.atan2(ddz, ddy);
       piece(s < 0 ? 'brRL' : 'brRR', { sum: { m: 'slide', t0: s < 0 ? 0.52 : 0.55, t1: s < 0 ? 0.68 : 0.71, k: 0.6, dir: [0, ddy / L, ddz / L], len: 3.6 }, joints: [[s * UX, tY, tZ], [s * UX, bY, bZ]] });
       box({ c: [s * UX, (tY + bY) / 2, (tZ + bZ) / 2], h: [0.07, L / 2 + 0.05, 0.06], rot: [ang, 0, 0], mat: 'oak', r: 0.012, chip: 0.012 });
-      box({ c: [s * UX, tY - 0.02, -UD - 0.006], h: [0.045, 0.14, 0.006], mat: 'iron', r: 0.003, rough: 0.0012 });
+      box({ c: [s * UX, tY - 0.02, -UD - 0.006], h: [0.045, 0.14, 0.006], open: '+z', mat: 'iron', r: 0.003, rough: 0.0012 });
       bolt([s * UX, tY + 0.06, -UD - 0.012], '-z'); bolt([s * UX, tY - 0.1, -UD - 0.012], '-z');
       var sX = s * (UX + UW), sY = DH + 1.5, fX = s * 1.5, fY = DH + 0.02, ddx = sX - fX, ddy2 = sY - fY, L2 = Math.sqrt(ddx * ddx + ddy2 * ddy2), ang2 = Math.atan2(-ddx, ddy2);
       piece(s < 0 ? 'brSL' : 'brSR', { sum: { m: 'slide', t0: s < 0 ? 0.56 : 0.58, t1: s < 0 ? 0.7 : 0.72, k: 0.55, dir: [ddx / L2, ddy2 / L2, 0], len: 2.7 }, joints: [[sX, sY, -0.06], [fX, fY, -0.06]] });
       box({ c: [(sX + fX) / 2, (sY + fY) / 2, -0.06], h: [0.06, L2 / 2 + 0.03, 0.06], rot: [0, 0, ang2], mat: 'oak', r: 0.012, chip: 0.012 });
-      box({ c: [s * (UX + UW + 0.006), sY + 0.02, -0.06], h: [0.006, 0.12, 0.045], mat: 'iron', r: 0.003, rough: 0.0012 });
+      box({ c: [s * (UX + UW + 0.006), sY + 0.02, -0.06], h: [0.006, 0.12, 0.045], open: s < 0 ? '+x' : '-x', mat: 'iron', r: 0.003, rough: 0.0012 });
       bolt([s * (UX + UW + 0.012), sY + 0.09, -0.06], s > 0 ? 'x' : '-x');
     }
     /* ---- 木梯（左前方，三階） ---- */
@@ -364,8 +416,8 @@
     piece('cb', { sum: { m: 'arc', t0: 0.6, t1: 0.82, k: 1 }, joints: [[-UX, UT, 0], [UX, UT, 0]] });
     box({ c: [0, CBY, 0], h: [CBW, CBH, CBD], mat: 'oak', r: 0.016, chip: 0.014, rough: 0.0035, seg: 0.11, stain: function () { return 0; } });
     for (s = -1; s <= 1; s += 2) {
-      box({ c: [s * UX, CBY + CBH + 0.005, 0], h: [0.15, 0.005, CBD + 0.004], mat: 'iron', r: 0.003, rough: 0.0012 });
-      box({ c: [s * UX, CBY + 0.02, CBD + 0.006], h: [0.15, 0.04, 0.006], mat: 'iron', r: 0.003, rough: 0.0012 });
+      box({ c: [s * UX, CBY + CBH + 0.005, 0], h: [0.15, 0.005, CBD + 0.004], open: '-y', mat: 'iron', r: 0.003, rough: 0.0012 });
+      box({ c: [s * UX, CBY + 0.02, CBD + 0.006], h: [0.15, 0.04, 0.006], open: '-z', mat: 'iron', r: 0.003, rough: 0.0012 });
       bolt([s * UX - 0.1, CBY + CBH + 0.01, 0.07], 'y'); bolt([s * UX + 0.1, CBY + CBH + 0.01, -0.07], 'y');
       bolt([s * UX - 0.1, CBY + 0.02, CBD + 0.012], 'z'); bolt([s * UX + 0.1, CBY + 0.02, CBD + 0.012], 'z');
     }
@@ -375,27 +427,28 @@
     piece('paBr', { iron: true, sum: { m: 'mat', t0: 0.76, t1: 0.86, k: 0.3 } });
     box({ c: [0.09, CBY + CBH + 0.006, BZ], h: [0.16, 0.006, 0.055], mat: 'iron', r: 0.003, rough: 0.001 });
     for (s = -1; s <= 1; s += 2) box({ c: [RA, (CBY + CBH + YA + 0.05) / 2, BZ + s * 0.034], h: [0.045, (YA + 0.05 - CBY - CBH) / 2, 0.005], mat: 'iron', r: 0.004, rough: 0.001 });
-    lathe({ c: [RA, YA, BZ], axis: 'z', n: 10, mat: 'iron', prof: [[0, -0.05], [0.014, -0.05], [0.014, 0.05], [0, 0.05]] });
+    lathe({ c: [RA, YA, BZ], axis: 'z', n: 10, ln: 5, mat: 'iron', prof: [[0, -0.05], [0.014, -0.05], [0.014, 0.05], [0, 0.05]] });
     bolt([-0.04, CBY + CBH + 0.012, BZ], 'y'); bolt([0.22, CBY + CBH + 0.012, BZ], 'y');
     var WPROF = function (R) { return [[0, -0.022], [0.035, -0.022], [0.04, -0.013], [R - 0.02, -0.012], [R + 0.012, -0.017], [R + 0.014, -0.008], [R - 0.012, 0], [R + 0.014, 0.008], [R + 0.012, 0.017], [R - 0.02, 0.012], [0.04, 0.013], [0.035, 0.022], [0, 0.022]]; };
+    var WLOW = function (R) { return [[0, -0.02], [R + 0.012, -0.017], [R - 0.012, 0], [R + 0.012, 0.017], [0, 0.02]]; };
     piece('paW', { iron: true, pv: [RA, YA, BZ], sum: { m: 'mat', t0: 0.78, t1: 0.88, k: 0.2 } });
-    lathe({ c: [RA, YA, BZ], axis: 'z', n: 22, mat: 'iron', prof: WPROF(RA) });
+    lathe({ c: [RA, YA, BZ], axis: 'z', n: 22, ln: 12, mat: 'iron', prof: WPROF(RA), lprof: WLOW(RA) });
     piece('pbBr', { iron: true, sum: { m: 'mat', t0: 0.77, t1: 0.87, k: 0.3 } });
     box({ c: [0.9, CBY + CBH + 0.006, BZ], h: [0.13, 0.006, 0.05], mat: 'iron', r: 0.003, rough: 0.001 });
     for (s = -1; s <= 1; s += 2) box({ c: [XB, (CBY + CBH + YB + 0.04) / 2, BZ + s * 0.03], h: [0.035, (YB + 0.04 - CBY - CBH) / 2, 0.005], mat: 'iron', r: 0.004, rough: 0.001 });
-    lathe({ c: [XB, YB, BZ], axis: 'z', n: 10, mat: 'iron', prof: [[0, -0.045], [0.012, -0.045], [0.012, 0.045], [0, 0.045]] });
+    lathe({ c: [XB, YB, BZ], axis: 'z', n: 10, ln: 5, mat: 'iron', prof: [[0, -0.045], [0.012, -0.045], [0.012, 0.045], [0, 0.045]] });
     bolt([0.82, CBY + CBH + 0.012, BZ], 'y');
     piece('pbW', { iron: true, pv: [XB, YB, BZ], sum: { m: 'mat', t0: 0.79, t1: 0.89, k: 0.2 } });
-    lathe({ c: [XB, YB, BZ], axis: 'z', n: 20, mat: 'iron', prof: WPROF(RB) });
+    lathe({ c: [XB, YB, BZ], axis: 'z', n: 20, ln: 10, mat: 'iron', prof: WPROF(RB), lprof: WLOW(RB) });
     /* ---- 頸枷：下片（固定）、上片（鎖的時候滑下來） ---- */
-    var hole = [], hn = 18;
+    var hole = [], hn = LOW ? 9 : 18;
     for (i = 0; i <= hn; i++) { var a = -i / hn * PI; hole.push([LR * Math.cos(a), LR * Math.sin(a)]); }
     var lo = [[-LW, -LH], [LW, -LH], [LW, 0]].concat(hole).concat([[-LW, 0]]);
     piece('lunLo', { sum: { m: 'drop', t0: 0.7, t1: 0.85, k: 0.45, h: 2.2 }, joints: [[0, NHA0 - LH, 0]] });
     extrude({ c: [0, NHA0, LZ], pts: lo, hd: LHD, mat: 'oak' });
     for (s = -1; s <= 1; s += 2) {
-      box({ c: [s * (LW - 0.05), NHA0 - LH / 2, LZ + LHD + 0.004], h: [0.024, LH / 2 + 0.004, 0.004], mat: 'iron', r: 0.002, rough: 0.001 });
-      box({ c: [s * (LW - 0.05), NHA0 - LH / 2, LZ - LHD - 0.004], h: [0.024, LH / 2 + 0.004, 0.004], mat: 'iron', r: 0.002, rough: 0.001 });
+      box({ c: [s * (LW - 0.05), NHA0 - LH / 2, LZ + LHD + 0.004], h: [0.024, LH / 2 + 0.004, 0.004], open: '-z', mat: 'iron', r: 0.002, rough: 0.001 });
+      box({ c: [s * (LW - 0.05), NHA0 - LH / 2, LZ - LHD - 0.004], h: [0.024, LH / 2 + 0.004, 0.004], open: '+z', mat: 'iron', r: 0.002, rough: 0.001 });
       bolt([s * (LW - 0.05), NHA0 - 0.06, LZ + LHD + 0.008], 'z', 0.8); bolt([s * (LW - 0.05), NHA0 - LH + 0.05, LZ + LHD + 0.008], 'z', 0.8);
     }
     var up = [[-LW, LH], [LW, LH], [LW, 0]].concat(hole.map(function (p) { return [p[0], -p[1]]; })).concat([[-LW, 0]]);
@@ -403,7 +456,7 @@
     extrude({ c: [0, NHA0, LZ], pts: up, hd: LHD, mat: 'oak' });
     box({ c: [0, NHA0 + LH + CAPH / 2, 0.004], h: [LW - 0.02, CAPH / 2, 0.054], mat: 'iron', r: 0.004, rough: 0.0012 });
     for (s = -1; s <= 1; s += 2) {
-      box({ c: [s * (LW - 0.05), NHA0 + LH / 2, LZ + LHD + 0.004], h: [0.024, LH / 2 + 0.004, 0.004], mat: 'iron', r: 0.002, rough: 0.001 });
+      box({ c: [s * (LW - 0.05), NHA0 + LH / 2, LZ + LHD + 0.004], h: [0.024, LH / 2 + 0.004, 0.004], open: '-z', mat: 'iron', r: 0.002, rough: 0.001 });
       bolt([s * (LW - 0.05), NHA0 + 0.06, LZ + LHD + 0.008], 'z', 0.8); bolt([s * (LW - 0.05), NHA0 + LH - 0.05, LZ + LHD + 0.008], 'z', 0.8);
       bolt([s * 0.3, NHA0 + LH + CAPH + 0.001, 0.004], 'y', 0.8);
     }
@@ -418,16 +471,17 @@
     /* ---- 鐵環（兩根立柱正面低處） ---- */
     for (s = -1; s <= 1; s += 2) {
       piece(s < 0 ? 'ringL' : 'ringR', { iron: true, sum: { m: 'mat', t0: 0.83 + (s + 1) * 0.01, t1: 0.92 + (s + 1) * 0.01, k: 0.25 } });
-      box({ c: [s * UX, RGY, UD + 0.005], h: [0.036, 0.046, 0.005], mat: 'iron', r: 0.003, rough: 0.001 });
+      box({ c: [s * UX, RGY, UD + 0.005], h: [0.036, 0.046, 0.005], open: '-z', mat: 'iron', r: 0.003, rough: 0.001 });
       bolt([s * UX - 0.022, RGY + 0.03, UD + 0.01], 'z', 0.6); bolt([s * UX + 0.022, RGY - 0.03, UD + 0.01], 'z', 0.6);
       torus({ c: [s * UX, RGY - 0.012, UD + 0.026], R: 0.019, r: 0.0075, m: 6, n: 12, rot: [0, PI / 2, 0] });
       torus({ c: [s * UX, RGY - 0.08, UD + 0.032], R: 0.062, r: 0.012, m: 7, n: 22, rot: [0, s * 0.55, 0] });
     }
     /* ---- 柳條籃 ---- */
     piece('basket', { sum: { m: 'mat', t0: 0.85, t1: 0.96, k: 0.2 } });
-    lathe({ c: [0, DH, BKZ], axis: 'y', n: 30, mat: 'wick', rough: 0.004, ur: 0.29,
+    lathe({ c: [0, DH, BKZ], axis: 'y', n: 30, ln: 16, mat: 'wick', rough: 0.004, ur: 0.29,
+      lprof: [[0.205, 0], [0.25, 0.14], [0.285, 0.265], [0.314, 0.292], [0.287, 0.309], [0.242, 0.14], [0.2, 0.024], [0, 0.024]],
       prof: [[0, 0], [0.19, 0], [0.215, 0.012], [0.25, 0.14], [0.285, 0.265], [0.306, 0.282], [0.316, 0.3], [0.305, 0.32], [0.285, 0.308], [0.278, 0.275], [0.242, 0.14], [0.21, 0.032], [0.19, 0.024], [0, 0.024]],
-      ex: function (k) { return k >= 5 && k <= 9 ? 1 : 0; } });
+      ex: function (k) { return LOW ? k === 3 || k === 4 ? 1 : 0 : k >= 5 && k <= 9 ? 1 : 0; } });
   }
 
   /* 把總緩衝變成 BufferGeometry */
@@ -459,6 +513,11 @@
       else if (u < 2 * L1 + L2) { x = -rb; y = ls - (u - L1 - L2); tx = 0; ty = -1; }
       else { a = PI + (u - 2 * L1 - L2) / rb; x = rb * Math.cos(a); y = -ls + rb * Math.sin(a); tx = -Math.sin(a); ty = Math.cos(a); }
       pts.push([x, y, tx, ty]);
+    }
+    if (LOW) {                                                                 // 低面數版：六邊形的環、三角形的截面（粗一點，看起來才一樣重）。同時出現將近一百節，每一節都要省
+      var q = 0.924, e = 0.383;
+      pts = [[rb, -ls, e, q], [rb, ls, -e, q], [0, ls + rb, -1, 0], [-rb, ls, -e, -q], [-rb, -ls, e, -q], [0, -ls - rb, 1, 0]];
+      NS = 6; NC = 3; rw *= 1.2;
     }
     for (i = 0; i < NS; i++) for (j = 0; j < NC; j++) {
       var p = pts[i], b = j / NC * TAU, nx = p[3], ny = -p[2], cb = Math.cos(b), sb = Math.sin(b);   // (nx, ny) = 中心線往外的法線
@@ -1265,8 +1324,7 @@ void main(){
       M4.makeBasis(XA, YA_, ZA); M4.scale(SCV.set(sc, sc, sc)); M4.setPosition(CP);
       chain.setMatrixAt(i, M4);
     }
-    for (; i < NLINK; i++) chain.setMatrixAt(i, M4.makeScale(0, 0, 0));
-    chain.count = NLINK;
+    chain.count = n;
     chain.instanceMatrix.needsUpdate = true;
     // 鍊節凝聚或燒掉的那一節冒光點
     if (D.phase === 'summon' && S.chainK < 1 && rnd() < 0.5) { chainAt((Math.floor(lim) + 0.5) * PITCH, la, CP, CT); W(CP.x, CP.y, CP.z, V0); matDot(V0, ARC); }

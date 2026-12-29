@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 660925], ['assets/pack_tex.js', 1711558], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 629325], ['assets/pack_sculpt.js', 6703569], ['assets/pack_slim.js', 339548]];
+  var FILES = [['assets/pack_veilmoor.js', 2962336], ['assets/pack_chest.js', 660925], ['assets/pack_tex.js', 1711558], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 3995834], ['assets/pack_portraits.js', 617984], ['assets/pack_sculpt.js', 6709728], ['assets/pack_slim.js', 1031962]];
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
@@ -60,7 +60,7 @@
     { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v2.glb', size: 526600, loaded: 0 },
     { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v3.glb', size: 1136832, loaded: 0 },
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v12.glb', size: 6937764, loaded: 0 },
-    { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v3.glb', size: 3583724, loaded: 0 },
+    { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v4.glb', size: 3069636, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v3.glb', size: 2183632, loaded: 0 },
     { key: 'dryad', name: '樹精', path: 'assets/models/dryad/Treant_v4.glb', size: 3309864, loaded: 0 },
     { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v3.glb', size: 1161416, loaded: 0 },
@@ -68,7 +68,7 @@
     { key: 'snowling', name: '小雪怪', path: 'assets/models/snowling/Snowling_v2.glb', size: 693756, loaded: 0 },
     { key: 'pumpkin', name: '南瓜小怪', path: 'assets/models/pumpkin/Pumpkin_v3.glb', size: 513268, loaded: 0 },
     { key: 'wizard', name: '玩家巫師', path: 'assets/models/wizard/PlayerWizard_v6.glb', size: 2053272, loaded: 0 },
-    { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v2.glb', size: 1621852, loaded: 0 },
+    { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v3.glb', size: 1256184, loaded: 0 },
     { key: 'cockatrice', name: '雞蛇', path: 'assets/models/cockatrice/Cockatrice_v2.glb', size: 1267888, loaded: 0 }
   ];
   var total = 0, got = [];

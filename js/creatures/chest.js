@@ -293,7 +293,17 @@
       si[i * 4] = b; sw[i * 4] = 1;
     }
     // 每個三角形的正、反面排在一起：模型有幾片面疊在同一個位置，誰蓋過誰看的是先後順序，要跟原本一樣
-    for (i = 0; i < c; i += 3) for (k = 0; k < 3; k++) { idx[i * 2 + k] = I.getX(i + k); idx[i * 2 + 3 + k] = n + I.getX(i + 2 - k); }
+    // 低面數版只給大片的箱壁做背面（箱子溶解時看得到內側）：鐵件貼在木板上，裡面又塞滿了肉，它們的背面看不到
+    var low = SG.SDF.low, w = 0, P = pos, v3 = function (q) { return P[I.getX(q) * 3 + k]; };
+    for (i = 0; i < c; i += 3) {
+      for (k = 0; k < 3; k++) idx[w++] = I.getX(i + k);
+      if (low) {
+        var e = [0, 0, 0, 0, 0, 0]; for (k = 0; k < 3; k++) { e[k] = v3(i + 1) - v3(i); e[k + 3] = v3(i + 2) - v3(i); }
+        if (Math.hypot(e[1] * e[5] - e[2] * e[4], e[2] * e[3] - e[0] * e[5], e[0] * e[4] - e[1] * e[3]) < 0.03) continue;
+      }
+      for (k = 0; k < 3; k++) idx[w++] = n + I.getX(i + 2 - k);
+    }
+    if (low) idx = idx.slice(0, w);
     var out = new THREE.BufferGeometry();
     [['position', pos, 3], ['normal', nor, 3], ['color', loc, 3], ['aM', aM, 4], ['aD', aD, 4], ['skinIndex', si, 4], ['skinWeight', sw, 4]].forEach(function (q) { out.setAttribute(q[0], new THREE.BufferAttribute(q[1], q[2])); });
     out.setIndex(new THREE.BufferAttribute(idx, 1));
@@ -425,9 +435,9 @@
     anchors: { mouth: ['body', [0, 0.47, 0.03]], tongue: ['tg4', [0.02, -0.19, 0.01]], lid: ['lid', [0, 0.05, 0.5]] },
 
     build: function () {
-      var A = buildLower(), B = buildUpper();
-      var lower = A.stats.tris, upper = B.stats.tris;
-      A.geometry = merge([A.geometry, B.geometry]);
+      var A = buildLower(), B = buildUpper(), slim = SG.SDF.slim;                        // 低面數版（assets/pack_slim.js；?low=0 = 原本的面數）
+      var GA = slim(A.geometry, 'chest', 'lower'), GB = slim(B.geometry, 'chest', 'upper'), lower = GA.index.count / 3, upper = GB.index.count / 3;
+      A.geometry = merge([GA, GB]);
       A.stats = { verts: A.geometry.attributes.position.count, tris: A.geometry.index.count / 3, lower: lower, upper: upper };
       def.model = A;
       // 寶箱模型：箱身 + 兩個提把、箱蓋 + 鎖扣，各合併成一個幾何（座標改成相對於所掛的骨頭）
@@ -441,7 +451,7 @@
         groups[q[1]].push({ g: o.geometry, off: [q[2][0] - bone[0], q[2][1] - bone[1], q[2][2] - bone[2]] });
         def.wood = o.material;
       });
-      def.box = { body: mergeParts(groups.body), lid: mergeParts(groups.lid) };
+      def.box = { body: slim(mergeParts(groups.body), 'chest', 'box'), lid: slim(mergeParts(groups.lid), 'chest', 'boxlid') };
       A.stats.box = (def.box.body.index.count + def.box.lid.index.count) / 3;
       if (SG.slotmat.on) A.geometry = merge([A.geometry, boxSkin(A, def.box.body, 'body'), boxSkin(A, def.box.lid, 'lid')]);
     },
