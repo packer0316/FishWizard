@@ -17,13 +17,13 @@
  *                    開遊戲時的預設值是 config.js 的 CFG.forceWin（網址 ?win=0 / ?win=1 蓋過它）。
  *     禁生怪物 G.setNoSpawn(on) —— 不再自動出怪、場上清空，只剩場景（量場景本身的繪製次數用）；召喚照樣可以放。
  *     禁生特定怪物 G.setBan(keys) —— 只有這幾種不生，其他照常（量某一種怪物的效能用）；召喚照樣可以放。
- *     召喚 G.summon(key) —— 立刻在場中央放一隻。
+ *     召喚 G.summon(key) —— 立刻在場中央放一隻；場上滿了就先收掉一隻小怪，總數不超過 CFG.field.max。
  *   音效（sfx.js）：施法、命中、擊殺、噴金幣都在這裡呼叫 SG.sfx；怪物平常的動作與腳步由 sfx.js 每幀觀察。 */
 (function () {
   'use strict';
   var SG = window.SG, CFG = SG.CFG, TYPES = SG.TYPES, cam = SG.cam, kit = SG.kit;
   var TAU = Math.PI * 2, rnd = Math.random;
-  var MAXM = 64;
+  var MAXM = 64;                    // 怪物的格子數；場上實際最多幾隻看 CFG.field.max
 
   var G = SG.game = {
     time: 0,
@@ -38,7 +38,8 @@
     forceWin: false,                                            // 開發面板的「出獎模式」（G.init 依 CFG.forceWin 設定）
     noSpawn: false, ban: {}, sweep: false,                      // 開發面板的「禁生怪物」（全部）、「禁生特定怪物」（種類 → true）；sweep = 表演還沒演完，等著清場
     count: TYPES.map(function () { return 0; }),
-    cd: TYPES.map(function (t) { return t.cd0 || 0; }),
+    cd: TYPES.map(function () { return 0; }),
+    left: TYPES.map(function () { return 0; }),                 // 每一種上次離場的時間
     monsters: [], bolts: [],
     heldWin: 0, owed: 0,                                        // 還沒公布的大獎；已經入帳、餘額數字還在往上滾的部分
     stats: { shots: 0, bet: 0, win: 0 }
@@ -220,7 +221,7 @@
   function release(m) {
     if (!m.active) return;
     m.active = false;
-    G.count[m.def.id]--;
+    G.count[m.def.id]--; G.left[m.def.id] = G.time;
     freeInst(m.inst);
     m.inst = null;
     if (G.lockTarget === m) { G.lockTarget = null; G.lockByClick = false; }
@@ -618,6 +619,7 @@
     });
     sweep();
     back.forEach(function (t) { if (staging()) G.cd[t.id] = 0; else fill(t); });
+    if (back.length && !staging()) BANDS.forEach(function (b) { restock(b, true); });
   }
   function staging() { return !!(SG.shows && SG.shows.list.length); }
   function sweep() {
@@ -625,10 +627,10 @@
     G.sweep = out.length > 0 && staging();
     if (!G.sweep) out.forEach(function (m) { release(m); });
   }
-  /* 召喚（開發面板）：立刻放一隻在場中央附近，不用等牠從場外走進來。場上滿了、那一種還沒準備好就回傳 null */
+  /* 召喚（開發面板）：立刻放一隻在場中央附近，不用等牠從場外走進來。騰不出位子、那一種還沒準備好就回傳 null */
   G.summon = function (key) {
     var def = SG.TYPE_BY_KEY[key], C = def && SG.CREATURES[key];
-    if (!def || !C || !C.ready || G.showcase) return null;
+    if (!def || !C || !C.ready || G.showcase || !makeRoom()) return null;
     var m = spawn(def, { u: 0.36 + rnd() * 0.2 });
     if (m && SG.fx) {
       var y = (m.alt || 0) + (C.height || 1.5) * m.size * 0.5, c = SG.fx.uiCol(def, 2.2);
@@ -650,28 +652,56 @@
   };
 
   /* ====================================================================
-   * 出怪節奏
+   * 出怪節奏（數量的規則在 CFG.field）
    * ==================================================================== */
+  var FIELD = CFG.field, BANDS = ['boss', 'elite'];
+  function total(band) {                          // 場上幾隻（沒給 = 全部），倒下、還沒化成灰的也算
+    return TYPES.reduce(function (n, t) { return n + (!band || t.band === band ? G.count[t.id] : 0); }, 0);
+  }
+  function lack(band) { return G.only ? 0 : Math.max(0, FIELD[band] - total(band)); }      // 常駐的還缺幾隻
+  function room(def) { return FIELD.max - total() - (def.band ? 0 : lack('boss') + lack('elite')); }      // 還能放幾隻：小怪不能佔掉常駐的位子
   function want(def) {
     if (barred(def)) return 0;
-    if (G.only) return def.key === G.only ? Math.max(def.target, 3) : 0;
-    return def.target;
+    if (G.only) return def.key === G.only ? Math.max(def.target || 0, 3) : 0;
+    return def.band ? 0 : def.target;             // 常駐的由 restock 補
   }
-  function spawnType(def, warm) {
+  /* 常駐的缺了就補：抽一種還不在場上的，剛離場的那一種先不抽。同組的從兩側相對走，才不會疊在一起一路走到底 */
+  function restock(band, warm) {
+    for (var n = lack(band); n > 0; n--) {
+      var c = TYPES.filter(function (t) { return t.band === band && !barred(t) && !G.count[t.id] && SG.CREATURES[t.key] && SG.CREATURES[t.key].ready; });
+      c.sort(function (a, b) { return G.left[b.id] - G.left[a.id]; });
+      if (c.length > 1 && G.left[c[0].id]) c.shift();
+      if (!c.length) return;
+      var mate = G.monsters.filter(function (m) { return m.active && m.def.band === band; })[0];
+      spawnType(c[Math.floor(rnd() * c.length)], warm, mate && (mate.x1 > mate.x0 ? -1 : 1));
+    }
+  }
+  /* 直接放一隻之前先騰位子：場上滿了就收掉最靠近場邊的小怪。表演中不能抽掉怪物，騰不出來就回傳 false */
+  function makeRoom() {
+    if (total() < FIELD.max) return true;
+    if (staging()) return false;
+    var out = G.monsters.filter(function (m) { return m.active && m.state === 0 && !m.held && !m.def.band && m !== G.lockTarget; })
+      .sort(function (a, b) { return Math.abs(b.u - 0.5) - Math.abs(a.u - 0.5); })[0];
+    if (out) release(out);
+    return !!out;
+  }
+  function spawnType(def, warm, side) {
     var C = SG.CREATURES[def.key];
     if (!C || !C.ready) return;
     var n = def.group ? def.group[0] + Math.floor(rnd() * (def.group[1] - def.group[0] + 1)) : 1;
+    n = Math.min(n, room(def), def.band ? 1 : want(def) - G.count[def.id]);
+    if (n < 1) return;
     var u = warm ? 0.05 + rnd() * 0.85 : 0;
-    var dir = rnd() < 0.5 ? 1 : -1, z0 = SG.lerp(CFG.world.zFar, CFG.world.zNear, 0.05 + rnd() * 0.9), z1 = SG.lerp(CFG.world.zFar, CFG.world.zNear, 0.05 + rnd() * 0.9);
+    var dir = side || (rnd() < 0.5 ? 1 : -1), z0 = SG.lerp(CFG.world.zFar, CFG.world.zNear, 0.05 + rnd() * 0.9), z1 = SG.lerp(CFG.world.zFar, CFG.world.zNear, 0.05 + rnd() * 0.9);
     var altK = rnd();
     // 共同行進的地面隊伍等整隊離場再補，避免中途補一隊疊在一起。
     if (C.spawnGroup) {
-      if (!G.count[def.id]) C.spawnGroup(def, n, warm, dir, z0, z1);
+      if (!G.count[def.id] && n >= def.group[0]) C.spawnGroup(def, n, warm, dir, z0, z1);
       return;
     }
     for (var i = 0; i < n; i++) {
       // 成群：同一條路線，彼此錯開一點
-      var o = n > 1 ? { dir: dir, z0: z0, z1: z1, u: Math.max(0, u - i * 0.035), offZ: (rnd() - 0.5) * 1.6, offY: (rnd() - 0.5) * 0.6, altK: altK, speedK: 1 } : { u: u };
+      var o = n > 1 ? { dir: dir, z0: z0, z1: z1, u: Math.max(0, u - i * 0.035), offZ: (rnd() - 0.5) * 1.6, offY: (rnd() - 0.5) * 0.6, altK: altK, speedK: 1 } : { u: u, dir: dir };
       spawn(def, o);
     }
   }
@@ -684,11 +714,11 @@
 
   G.init = function (showcase) {
     G.only = SG.qs.get('only');
-    TYPES.forEach(function (t) { if (SG.CREATURES[t.key] && SG.CREATURES[t.key].ready) G.prewarm(t.key, Math.min(t.target + 2, 8)); });
+    TYPES.forEach(function (t) { if (SG.CREATURES[t.key] && SG.CREATURES[t.key].ready) G.prewarm(t.key, (t.target || 1) + 2); });
     if (showcase) { G.showcase = showcase; initShowcase(showcase); return; }
     var win = SG.qs.get('win');
     G.setForceWin(win !== null ? win !== '0' : CFG.forceWin);
-    TYPES.forEach(function (t) { if (t.tier < 2 || G.only) fill(t); });      // 場上先放一批，不要空蕩蕩的；大隻的等冷卻，從場外走進來
+    TYPES.forEach(fill);                          // 小怪先放一批在場上，不要空蕩蕩的；常駐的大隻從場外走進來
     var demo = SG.qs.get('demo');
     if (demo) G.demo = { key: demo, t: 1.5 };
   };
@@ -722,6 +752,7 @@
       G.spawnT = (G.spawnT || 0) - dt;
       if (G.spawnT <= 0) {
         G.spawnT = 0.35;
+        BANDS.forEach(function (b) { restock(b); });
         for (i = 0; i < TYPES.length; i++) {
           var t = TYPES[i], w = want(t);
           if (G.count[i] < w && G.cd[i] <= 0) {
@@ -736,7 +767,7 @@
       if (G.demo.t <= 0) {
         var dk = G.demo.key, dm = null;
         G.monsters.forEach(function (m) { if (m.active && m.state === 0 && m.def.key === dk && !dm) dm = m; });
-        if (!dm) dm = spawn(SG.TYPE_BY_KEY[dk], { u: 0.45 });
+        if (!dm && makeRoom()) dm = spawn(SG.TYPE_BY_KEY[dk], { u: 0.45 });
         if (dm && SG.shows) SG.shows.trigger(dm, bet(), parseFloat(SG.qs.get('T')) || 0);
         G.demo = null;
       }

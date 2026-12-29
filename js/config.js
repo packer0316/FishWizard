@@ -49,6 +49,10 @@
       /* 左、中、右三個座位（js/seats.js）：px = 面板中心的畫面 x；x = 主角站的位置，剛好對齊面板；
        * ring = 獎圈中心的畫面 x，兩側往內收，不蓋到旁邊的按鈕 */
       seats: { px: [208, 640, 1072], x: [-2.81, 0, 2.81], ring: [280, 640, 1000] },
+      /* 場上最多 max 隻（倒下、還沒化成灰的也算），有怪物死亡或走出場外才補。
+       * 常駐 boss 隻 BOSS、elite 隻特殊怪物（種類看 TYPES 的 band）：少一隻就從同組裡還沒上場的抽一種走進來。
+       * 其餘的位子給小怪，每種幾隻看 TYPES 的 target，加起來剛好是 max - boss - elite */
+      field: { max: 30, boss: 2, elite: 2 },
       world: { zFar: -15, zNear: 3.0, edgeZ: -21 },   // 怪物活動的縱深範圍、光彈飛過 edgeZ 就消失
       barrier: 0.6,                                   // 屏障在畫面可見寬度之外多遠
       /* 雕塑網格的粗細倍率：各生物檔案裡寫的 cell 是「近看展示」的精度，遊戲鏡頭離得遠，
@@ -70,27 +74,28 @@
      * size   : 整體縮放。模型本身是實際公尺尺寸；小型生物在場上放大，否則在畫面上只有十幾個像素、無法瞄準
      * speed  : 前進速度（公尺／秒）
      * fly    : 飛行高度範圍；null = 走在地上
-     * target : 場上維持幾隻；cd = 出場冷卻（稀有種類）；group = 成群出現的數量範圍
+     * band   : 'boss' / 'elite' = 常駐的那兩組（數量在 CFG.field），每種最多一隻；沒寫 = 小怪
+     * target : 小怪在場上維持幾隻；cd = 補下一隻的冷卻；group = 成群出現的數量範圍
      * tier   : 0 小 1 中 2 大 3 魔王（決定爆開的規模、金幣數、是否顯示大獎橫幅） */
     TYPES: [
-      { key: 'book', name: '咒語飛書', odds: 2, size: 2.3, speed: 1.9, fly: [1.3, 2.6], target: 11, group: [3, 5], tier: 0, ui: '#c9a36a' },
-      { key: 'fairy', name: '林地妖精', odds: 3, size: 2.2, speed: 1.6, fly: [0.9, 2.4], target: 7, group: [1, 3], tier: 0, ui: '#9cffc8' },
-      { key: 'owl', name: '灰林鴞', odds: 5, size: 2.0, speed: 2.1, fly: [2.2, 3.6], target: 5, tier: 0, ui: '#d8c2a0' },
-      { key: 'pumpkin', name: '南瓜小怪', odds: 5, size: 1.25, speed: 1.85, fly: null, target: 3, tier: 0, ui: '#ff983f' },
-      { key: 'brownie', name: '布朗尼家精', odds: 8, size: 1.6, speed: 1.15, fly: null, target: 4, tier: 1, ui: '#e0a060' },
+      { key: 'book', name: '咒語飛書', odds: 2, size: 2.3, speed: 1.9, fly: [1.3, 2.6], target: 6, group: [3, 3], tier: 0, ui: '#c9a36a' },
+      { key: 'fairy', name: '林地妖精', odds: 3, size: 2.2, speed: 1.6, fly: [0.9, 2.4], target: 4, group: [2, 2], tier: 0, ui: '#9cffc8' },
+      { key: 'owl', name: '灰林鴞', odds: 5, size: 2.0, speed: 2.1, fly: [2.2, 3.6], target: 3, tier: 0, ui: '#d8c2a0' },
+      { key: 'pumpkin', name: '南瓜小怪', odds: 5, size: 1.25, speed: 1.85, fly: null, target: 2, tier: 0, ui: '#ff983f' },
+      { key: 'brownie', name: '布朗尼家精', odds: 8, size: 1.6, speed: 1.15, fly: null, target: 2, tier: 1, ui: '#e0a060' },
       { key: 'snowling', name: '小雪怪', odds: 8, size: 1.6, speed: 1.15, fly: null, target: 4, group: [4, 4], tier: 1, ui: '#b9e5f4' },
-      { key: 'gargoyle', name: '石像鬼', odds: 12, size: 1.3, speed: 1.5, fly: [1.7, 3.3], target: 3, tier: 1, ui: '#a9b4c4' },
-      { key: 'wraith', name: '黑袍幽魂', odds: 15, size: 1.25, speed: 0.95, fly: [0.35, 0.8], target: 3, tier: 1, ui: '#7fd8ff', special: true },
-      { key: 'chest', name: '貪婪寶箱', odds: 15, size: 1.7, speed: 0.9, fly: null, target: 1, cd: 9, cd0: 4, tier: 1, ui: '#ffc94a', special: true },
-      { key: 'cockatrice', name: '雞蛇', odds: 20, size: 1.5, speed: 1.0, fly: null, target: 1, cd: 10, cd0: 8, tier: 2, ui: '#c8e06a', special: true },
-      { key: 'treant', name: '古樹人', odds: 25, size: 1.18, speed: 0.62, fly: null, target: 1, cd: 6, tier: 2, ui: '#9bd46a', special: true },
-      { key: 'dryad', name: '樹精', odds: 25, size: 1.18, speed: 0.62, fly: null, target: 1, cd: 6, cd0: 6, tier: 2, ui: '#c0eb69', special: true },
-      { key: 'werewolf', name: '月夜狼人', odds: 30, size: 1.25, speed: 1.0, fly: null, target: 1, cd: 11, cd0: 10, tier: 2, ui: '#b9c6e8', special: true },
-      { key: 'giant', name: '山丘巨人', odds: 40, size: 1.0, speed: 0.55, fly: null, target: 1, cd: 12, cd0: 6, tier: 2, ui: '#e8b48a', special: true },
-      { key: 'miser', name: '鐵鍊守財奴', odds: 60, size: 1.75 * MISER_SCALE, speed: 0.7, fly: null, target: 1, cd: 30, cd0: 15, tier: 2, ui: '#e0a84a', special: true },
-      { key: 'dragon', name: '古龍', odds: 100, size: 1.12, speed: 0.75, fly: null, target: 1, cd: 40, cd0: 25, tier: 3, ui: '#ff7a3a', special: true },
-      { key: 'hydra', name: '九頭蛇', odds: 200, size: 1.28, speed: 0.6, fly: null, target: 1, cd: 75, cd0: 50, tier: 3, ui: '#62e0a4', special: true },
-      { key: 'hippogriff', name: '鷹嘴獸', odds: 150, size: 1.35, speed: 0.95, fly: null, target: 1, cd: 60, cd0: 38, tier: 3, ui: '#c9d6ea', special: true }
+      { key: 'gargoyle', name: '石像鬼', odds: 12, size: 1.3, speed: 1.5, fly: [1.7, 3.3], target: 2, tier: 1, ui: '#a9b4c4' },
+      { key: 'wraith', name: '黑袍幽魂', odds: 15, size: 1.25, speed: 0.95, fly: [0.35, 0.8], target: 2, tier: 1, ui: '#7fd8ff', special: true },
+      { key: 'chest', name: '貪婪寶箱', odds: 15, size: 1.7, speed: 0.9, fly: null, target: 1, cd: 9, tier: 1, ui: '#ffc94a', special: true },
+      { key: 'cockatrice', name: '雞蛇', odds: 20, size: 1.5, speed: 1.0, fly: null, band: 'elite', tier: 2, ui: '#c8e06a', special: true },
+      { key: 'treant', name: '古樹人', odds: 25, size: 1.18, speed: 0.62, fly: null, band: 'elite', tier: 2, ui: '#9bd46a', special: true },
+      { key: 'dryad', name: '樹精', odds: 25, size: 1.18, speed: 0.62, fly: null, band: 'elite', tier: 2, ui: '#c0eb69', special: true },
+      { key: 'werewolf', name: '月夜狼人', odds: 30, size: 1.25, speed: 1.0, fly: null, band: 'elite', tier: 2, ui: '#b9c6e8', special: true },
+      { key: 'giant', name: '山丘巨人', odds: 40, size: 1.0, speed: 0.55, fly: null, band: 'elite', tier: 2, ui: '#e8b48a', special: true },
+      { key: 'miser', name: '鐵鍊守財奴', odds: 60, size: 1.75 * MISER_SCALE, speed: 0.7, fly: null, band: 'boss', tier: 2, ui: '#e0a84a', special: true },
+      { key: 'dragon', name: '古龍', odds: 100, size: 1.12, speed: 0.75, fly: null, band: 'boss', tier: 3, ui: '#ff7a3a', special: true },
+      { key: 'hydra', name: '九頭蛇', odds: 200, size: 1.28, speed: 0.6, fly: null, band: 'boss', tier: 3, ui: '#62e0a4', special: true },
+      { key: 'hippogriff', name: '鷹嘴獸', odds: 150, size: 1.35, speed: 0.95, fly: null, band: 'boss', tier: 3, ui: '#c9d6ea', special: true }
     ],
 
     CREATURES: {}            // key → 外形與動畫（js/creatures/*.js 註冊）
