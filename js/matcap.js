@@ -115,8 +115,16 @@ vec3 mcap(vec3 base, float rough, float metal, float spec, float row, vec3 N, ve
   vec4 s = mix(texture2D(uMcap, q * 0.25), texture2D(uMcap, vec2(q.x + 1.0, q.y) * 0.25), k * k * k);
   if (rough < 0.28) s.a = mix(s.a, 0.25 * s.a + 0.8 * smoothstep(0.13, 0.05, length(vec2(dot(x, N), dot(y, N)) - vec2(0.08, 0.20))), clamp((0.28 - rough) / 0.06, 0.0, 1.0));      // 眼睛那麼滑的：一個小亮點
   vec3 c = s.rgb * (base + spec * s.a / max(dot(s.rgb, vec3(0.3, 0.6, 0.1)), 0.001));
+#ifdef MC_BOX                             // 鐵件的粗糙度逐格不同：鐵、黃金兩格之間要漸變，不能一刀切
+  if (metal > 0.02) c = mix(c, base * mix(texture2D(uMcap, vec2(q.x + 2.0, q.y) * 0.25).rgb, texture2D(uMcap, vec2(q.x + 3.0, q.y) * 0.25).rgb, smoothstep(0.55, 0.28, rough)), metal);
+#else
   if (metal > 0.02) c = mix(c, base * texture2D(uMcap, vec2(q.x + (rough < 0.4 ? 3.0 : 2.0), q.y) * 0.25).rgb, metal);
+#endif
+#ifdef MC_BOX
+  return c * uMc.y + base * vLamp * (1.0 - 0.55 * metal);      // 鐵件不該整片被表演燈照白
+#else
   return c * uMc.y + base * vLamp;
+#endif
 }
 `;
   const LAMP = `
@@ -244,6 +252,11 @@ float nz(vec2 p){ return texture2D(uNoiseT, p).r; }
 float fade(float px, float a, float b){ return 1.0 - smoothstep(a, b, px); }
 #endif
 ${LIGHT}${head}
+#ifdef MC_BOX
+#define METAL metal
+#else
+#define METAL vMc.y
+#endif
 void main() {
   float ash = 1.0;
   if (uDiss.a > 0.0) {
@@ -261,17 +274,22 @@ ${thin}
   float g = clamp((1.0 - t.a) / 0.6, 0.0, 1.0); g = g > 0.01 ? pow(g, 2.2) : 0.0;
   totalEmissiveRadiance = base * (g * uGlowK);
 #endif
+#ifdef MC_BOX                             // 寶箱：木箱那幾塊的透明度是金屬，不是自發光
+  float wood = step(0.5, vMc.w), metal = mix(vMc.y, clamp((t.a - 0.25) / 0.75, 0.0, 1.0), wood);
+  totalEmissiveRadiance *= (1.0 - wood) * (1.0 - vMc.y);
+#endif
 #ifdef MC_EMBER
   float wing = vMc.z * (1.0 - vMc.w);      // 透明度在翼膜上 = 多透光；在眼睛、口腔 = 自發光；其他地方 = 腹甲的縫，噴火時才亮
   spec = 1.0 - 0.6 * wing;
   totalEmissiveRadiance = totalEmissiveRadiance * vMc.w * mix(1.0, uGlow, vMc.z) + vec3(1.0, 0.27, 0.035) * (g * 0.55 * max(0.0, uGlow - 1.1) * (1.0 - vMc.w) * (1.0 - vMc.z)) + vBack * MC_BLOOD * (0.13 * g * wing);
 #endif
-#ifdef MC_BOX
-  row *= 1.0 - step(0.5, vMc.w);           // 木箱不吃角色光
-#endif
 #ifdef MC_NMAP
+#ifdef MC_BOX
+  vec4 nt = texture2D(uNmap, vUv2); rough = nt.a;      // 標準的藍色法線圖，透明度 = 粗糙度（tools/matcap/fine.js）
+#else
   vec3 nt = texture2D(uNmap, vUv2).xyz;
-#ifndef MC_EYE
+#endif
+#if !defined(MC_EYE) && !defined(MC_BOX)
   rough = sqrt(sqrt(rough * rough * rough * rough + nt.z * nt.z));      // 太細、法線圖放不下的起伏 → 反光變霧
 #endif
   {
@@ -292,7 +310,7 @@ ${eye}
 #endif
   base = mix(base, base * uTint.rgb, uTint.a);
   if (uStone > 0.0) base = mix(base, vec3(0.92, 0.96, 0.93) * (dot(base, vec3(0.3, 0.55, 0.15)) * 0.75 + 0.07), uStone);
-  vec3 outgoingLight = mcap(base, mix(rough, 0.88, uStone), vMc.y * (1.0 - uStone), spec, row, normal, V) + totalEmissiveRadiance * (1.0 - uStone);
+  vec3 outgoingLight = mcap(base, mix(rough, 0.88, uStone), METAL * (1.0 - uStone), spec, row, normal, V) + totalEmissiveRadiance * (1.0 - uStone);
   float side = 1.0 - clamp(dot(normal, V), 0.0, 1.0);
   float rim = 0.6 * min(pow(side, uRim.w), 0.30);
 #ifdef MC_EMBER

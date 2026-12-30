@@ -4,6 +4,7 @@
  *
  * 一律讀原始檔，重跑幾次都不會越縮越糊。改過怪物外形或花紋（tools/matcap、tools/cut_maps.js 會把原尺寸的圖寫進 assets）之後：
  * 先把新的 assets/pack_matcap.js 或怪物 GLB 複製到 tools/original_assets 的同一個位置，再跑這支，最後把印出來的檔案大小填回 js/preload.js。
+ * 寶箱不縮（要高質感，由 tools/matcap/fine.js 直接做成要用的大小），兩邊放同一份。
  * 守財奴不在這裡：牠的圖（含手部材質與法線圖）由 tools/props/miser_hand.js 直接做成要用的大小。
  * 場景的圖不在這裡，大小由 tools/lit_worlds/worlds.js 的 pages 決定。 */
 'use strict';
@@ -46,7 +47,7 @@ async function pack(file, re, each) {
 }
 (async () => {
   await Promise.all([
-    pack('pack_matcap.js', /"(tex_mc_\w+)":"data:image\/webp;base64,([^"]+)"/g, async (k, b) => { const m = await sharp(b).metadata(); return m.width > 256 && fit(k, b, even(m.width), even(m.height), /_nor$/.test(k) ? NORMAL : COLOR); }),
+    pack('pack_matcap.js', /"(tex_mc_\w+)":"data:image\/webp;base64,([^"]+)"/g, async (k, b) => { const m = await sharp(b).metadata(); return m.width > 256 && !/_chest_/.test(k) && fit(k, b, even(m.width), even(m.height), /_nor$/.test(k) ? NORMAL : COLOR); }),
     pack('pack_veilmoor.js', /A\["det_veilmoor_(\w+)"\]="data:image\/\w+;base64,([^"]+)"/g, (k, b) => SKY[k] && fit('墓園 ' + k, b, ...SKY[k])),
     ...MODELS.map(model)]);
   console.log(log.join('\n') + '\n\n檔案大小（填回 js/preload.js）：');

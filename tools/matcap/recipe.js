@@ -8,13 +8,14 @@
  *   set     烤之前先設定的參數；set2 = 噴火時的樣子（古龍的甲縫）；charge = 聚雷時的樣子（鷹嘴獸，哪裡有電光收進法線圖的藍色）
  *   thin    翼膜多透光（著色器運算式），跟自發光共用透明度那一格
  *   cutout  羽毛的缺口收進透明度
- *   glow    自發光收進顏色圖的透明度（1 = 不發光、0.4 = 最亮） */
+ *   glow    自發光收進顏色圖的透明度（1 = 不發光、0.4 = 最亮）
+ *   fine    精細烘焙（fine.js，只有寶箱）：木箱的原圖放在 tools/matcap/source；分組由 fine.js 決定：0 木箱、1 看不到的、2 肉、3 牙齒、4 次要的、5 眼睛、6 木箱背後。ss = 每一格取樣幾 × 幾次 */
 'use strict';
 module.exports = {
   book: { size: 256, relief: 0.9, rules: 'a.K[v]>.5?1:0', scale: [1, 0.12] },
   fairy: { size: 256, relief: 0.8, rules: "a.K[v]>.5?1:/head/.test(bone(v))?2:0", scale: [1, 0.12, 1.3], glow: true },
   owl: { size: 512, relief: 0.8, rules: "/head/.test(bone(v))?1:0", scale: [1, 1.7], glow: true },
-  chest: { size: 512, relief: 0.9, rules: 'a.D[v*4+3]>2.5?1:a.D[v*4+3]>1.5?0:2', scale: [1, 0.15, 1.15], glow: true },
+  chest: { size: 1024, normal: 1024, ss: 2, rules: '__mc.grp[t]', scale: [1.05, 0.08, 1, 1.45, 0.22, 4, 0.6], fine: { diff: 'treasure_chest_diff.webp', nor: 'treasure_chest_nor_gl.webp', arm: 'treasure_chest_arm.webp' } },
   giant: { size: 1024, normal: 512, rules: "a.K[v]>.5?1:/head|jaw/.test(bone(v))?2:0", scale: [1, 0.8, 1.6], glow: true },
   dragon: { size: 1024, normal: 512, rules: "a.K[v]<.5?0:/head|jaw/.test(bone(v))?2:1", scale: [1, 1, 1.9], flat: 0, glow: true, set: 'u.uGlow.value=1', set2: 'u.uGlow.value=2.1', spec: 'vK < 0.5 ? 0.0 : 1.0', thin: 'vK < 0.5 ? gThin : 0.0' },
   hydra: { size: 1024, normal: 512, rules: "a.S[v*4+3]>.5&&a.S[v*4+3]<2.5?1:0", scale: [1, 2], glow: true, copies: 'head' },

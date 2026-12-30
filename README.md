@@ -197,7 +197,7 @@ assets/worlds/Street_v2.glb  街道的場景模型
 assets/worlds/CloudTerrace_v1.glb  鷹嘴獸大獎「雲巔鬥法」的石臺（地面與石頭，光影同樣烘好）
 assets/pack_veilmoor.js  墓園天空、月面、遠山與風場貼圖
 assets/pack_library.js   皇家魔法圖書館的四幅手稿合併貼圖
-assets/pack_matcap.js    角色光球圖（js/matcap.js）用的貼圖：八隻雕塑怪的顏色圖、五隻大怪的法線圖（tools/matcap 產生，不要手改）
+assets/pack_matcap.js    角色光球圖（js/matcap.js）用的貼圖：八隻雕塑怪的顏色圖、五隻大怪與寶箱的法線圖（tools/matcap 產生，不要手改）
 assets/pack_props.js     大獎道具的花紋貼圖（js/propcap.js）與守財奴的法線圖（tools/props 產生，不要手改）
 assets/models/miser/Miser_v14.glb  鐵鍊守財奴 V14 模型、骨架、動畫與 PBR 貼圖
 assets/models/wraith/Wraith_v5.glb  黑袍幽魂 V5 模型、骨架、動畫與 PBR 貼圖
@@ -267,7 +267,8 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，19 個 GLB
 
 **角色光影查光球圖（matcap）**：18 種怪物與主角都不逐像素計算燈光（[js/matcap.js](js/matcap.js)）。網址加 `?matcap=0` 是原本的畫法，對照用。
 - 光球圖：遊戲自己對著一顆球拍下現在場景的光，256 × 256 一張、全部角色共用；換場景、換燈光、鏡頭轉向才重拍，新場景不用另外做圖。橫的四格是霧面、亮面、鐵、黃金，直的四格是角色光的強弱。
-- 法線圖只有古龍、九頭蛇、鷹嘴獸、守財奴、山丘巨人有。
+- 法線圖只有古龍、九頭蛇、鷹嘴獸、守財奴、山丘巨人、貪婪寶箱有。
+- **貪婪寶箱是精細烘焙**（[tools/matcap/fine.js](tools/matcap/fine.js)）：木箱從 Poly Haven 的 2K 原圖取樣（`tools/matcap/source`，不能刪），舌頭、牙齦、牙齒、皮膚、眼睛回到雕塑的原始曲面逐格重算，再加上舌乳頭、血管、牙縫、疣粒這些細紋。顏色圖的透明度在木箱上是金屬、在肉上是自發光；法線圖是標準的藍色法線圖，透明度是粗糙度。兩張 1024，不縮圖。只重烘牠：`node tools/matcap chest`，約 35 秒，頭像也要重拍。整隻仍然只畫一次。
 - 雕塑做的八隻（書、妖精、灰林鴞、寶箱、巨人、古龍、九頭蛇、鷹嘴獸）花紋原本是即時算的，由 `node tools/matcap` 畫成貼圖。**改了牠們的外形、花紋、顏色要重跑**（全部約 20 秒，可以只寫名字：`node tools/matcap dragon,hydra`）。外形對不上時會自動退回原本的畫法並在主控台提醒；只改花紋、顏色不會提醒。`?perf=0`、`?merge=0`、`?low=0`、`?lod=1` 的模型不同，雕塑怪也會退回原本的畫法。工具要 python 與 `pip install xatlas numpy`，python 的位置可用環境變數 `MATCAP_PY` 指定。
 - 火光、法術光、命中光，以及提燈、綠心、主角的暖火光改成在頂點上算；身上不接影子，地上的影子照舊。地面查影子圖時不留安全距離，腳底的影子才會接著腳；防條紋的那段距離放在建築的投影上（`js/lit.js` 的 `back`）。
 
@@ -355,7 +356,7 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，19 個 GLB
   讀檔時用形體的指紋比對，改了形體忘了重烤也不會顯示舊外形，那幾塊會退回現場雕，只是載入變慢，主控台會提醒。`?bake=0` 可以全部現場雕，用來對照。
 - **怪物頭像預先拍好**（在 [js/portraits.js](js/portraits.js)）：18 張存在 `assets/pack_portraits.js`（約 0.7 MB）。再次開啟約快 0.4 秒；第一次開啟幾乎沒差（貼圖上傳顯示卡的工作移到後面的「準備各個場景」）。
   取景、模型檔或雕塑外形改過的，那幾隻會退回載入時現場拍，主控台會提醒；只改材質、貼圖內容（檔案大小沒變）或姿勢時遊戲看不出來，要自己重拍。`?portraits=live` 可以全部現場拍，用來對照。
-- **怪物貼圖縮成 75%**：`node tools/shrink_textures.js` 從 `tools/original_assets` 讀原圖，把怪物貼圖與墓園天空的圖縮小後寫進 `assets`。重跑過 `tools/matcap` 或 `tools/cut_maps.js` 之後，先把新的檔案複製到 `tools/original_assets` 的同一個位置，再跑這支，不然會變回原尺寸、多吃約 20 MB。手機模式的顯示卡貼圖總量（含陰影圖與畫面緩衝）439 → 296 MB，iPhone 確定能玩的舊版是 433 MB。
+- **怪物貼圖縮成 75%**：`node tools/shrink_textures.js` 從 `tools/original_assets` 讀原圖，把怪物貼圖與墓園天空的圖縮小後寫進 `assets`。重跑過 `tools/matcap` 或 `tools/cut_maps.js` 之後，先把新的檔案複製到 `tools/original_assets` 的同一個位置，再跑這支，不然會變回原尺寸、多吃約 20 MB。寶箱不縮。手機模式的顯示卡貼圖總量（含陰影圖與畫面緩衝）439 → 296 MB（寶箱精細烘焙後 308 MB），iPhone 確定能玩的舊版是 433 MB。
 - **每隻怪物只有一張貼圖**：十隻 GLB 怪物與貪婪寶箱的木箱，由 `node tools/cut_maps.js` 把顏色圖拼成一張，凹凸畫進顏色，粗糙與金屬改成每種材質一個值，材質只留看起來真的不同的（共 68 → 31 種、貼圖 69 → 11 張、約 33 → 17 MB）。配方在 [cut_maps.json](tools/cut_maps.json)；重做時會自動先跑減面工具。
 - **怪物材質合併**（[js/slotmat.js](js/slotmat.js)）：一隻怪物身上的好幾種材質用同一支著色器一次畫完，每隻只要 2 次繪製（畫面、影子）。貼圖維持原尺寸，不放大。`?merge=0` 可以關掉對照。省到的主要是程式送資料的時間，顯示卡的時間跟不合併差不多。
 - **場景的光影全部烘在貼圖裡**（[js/lit.js](js/lit.js)、[tools/lit_worlds](tools/lit_worlds/index.js)）：每個像素只查一張圖就是最後的顏色，不算任何燈光。做法、代價與重做的方法見下方「場景的光影烘焙」。
