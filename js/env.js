@@ -31,6 +31,11 @@
     var rep = 1 / 2.6;                        // 每 2.6 公尺重複一次
     var W = 64, D = 60;
     env.floorMap = { rep: rep, ox: W / 2, oz: D / 2 - 12 };   // 世界座標 → 地板貼圖 UV：u = (x + ox) * rep，v = (oz - z) * rep
+    if (SG.lit.on) {                          // 場景烘好之後，這張圖只剩魔法陣拿來染石板的顏色，用一半大就夠，省 4 MB
+      var half = document.createElement('canvas'), im = T.tex_floor_col.image;
+      half.width = im.width >> 1; half.height = im.height >> 1; half.getContext('2d').drawImage(im, 0, 0, half.width, half.height);
+      T.tex_floor_col.image = half;
+    }
     env.floorTex = texRepeat(T.tex_floor_col, W * rep, D * rep);   // 魔法陣也要知道石板的顏色
     if (SG.lit.on) return;                    // 地板跟著場景一起烘好了（lit.js）
     var geo = new THREE.PlaneGeometry(W, D, 1, 1);

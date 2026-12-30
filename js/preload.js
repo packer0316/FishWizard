@@ -8,9 +8,9 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_veilmoor.js', 2538816], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 741646], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187425], ['assets/pack_portraits.js', 654352], ['assets/pack_sculpt.js', 7232437], ['assets/pack_slim.js', 1042122]];
+  var FILES = [['assets/pack_veilmoor.js', 1285680], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 741646], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187427], ['assets/pack_portraits.js', 644736], ['assets/pack_sculpt.js', 7232437], ['assets/pack_slim.js', 1042122]];
   FILES.push(['assets/pack_library.js', 139373]);
-  if (!/[?&]matcap=0/.test(location.search)) FILES.push(['assets/pack_matcap.js', 2832271]);      // 角色改查光球圖（js/matcap.js）
+  if (!/[?&]matcap=0/.test(location.search)) FILES.push(['assets/pack_matcap.js', 2061971]);      // 角色改查光球圖（js/matcap.js）
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
@@ -56,29 +56,30 @@
 
   /* ---------- 下載資源包 ---------- */
   var models = [
-    { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v4.glb', size: 1963788, loaded: 0 },
-    { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v3.glb', size: 1675904, loaded: 0 },
-    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v4.glb', size: 2104564, loaded: 0 },
-    { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v3.glb', size: 1378540, loaded: 0 },
-    { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v4.glb', size: 2335424, loaded: 0 },
-    { key: 'library', name: '皇家魔法圖書館', path: 'assets/worlds/RoyalLibrary_v3.glb', size: 987228, loaded: 0 },
-    { key: 'duel', name: '雲巔石臺', path: 'assets/worlds/CloudTerrace_v1.glb', size: 2608232, loaded: 0 },
-    { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v13.glb', size: 6118480, loaded: 0 },
-    { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v5.glb', size: 2859056, loaded: 0 },
-    { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v5.glb', size: 1489176, loaded: 0 },
-    { key: 'dryad', name: '樹精', path: 'assets/models/dryad/Treant_v6.glb', size: 2839340, loaded: 0 },
-    { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v4.glb', size: 917768, loaded: 0 },
-    { key: 'werewolf', name: '月夜狼人', path: 'assets/models/werewolf/Werewolf_v4.glb', size: 900756, loaded: 0 },
-    { key: 'snowling', name: '小雪怪', path: 'assets/models/snowling/Snowling_v4.glb', size: 531300, loaded: 0 },
-    { key: 'pumpkin', name: '南瓜小怪', path: 'assets/models/pumpkin/Pumpkin_v4.glb', size: 403184, loaded: 0 },
+    { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v4.glb', size: 856488, loaded: 0 },
+    { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v3.glb', size: 860548, loaded: 0 },
+    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v4.glb', size: 1263800, loaded: 0 },
+    { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v3.glb', size: 667972, loaded: 0 },
+    { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v4.glb', size: 1270764, loaded: 0 },
+    { key: 'library', name: '皇家魔法圖書館', path: 'assets/worlds/RoyalLibrary_v3.glb', size: 538708, loaded: 0 },
+    { key: 'street', name: '街道', path: 'assets/worlds/Street_v2.glb', size: 497516, loaded: 0 },
+    { key: 'duel', name: '雲巔石臺', path: 'assets/worlds/CloudTerrace_v1.glb', size: 1200196, loaded: 0 },
+    { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v13.glb', size: 6003596, loaded: 0 },
+    { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v5.glb', size: 2847008, loaded: 0 },
+    { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v5.glb', size: 1441076, loaded: 0 },
+    { key: 'dryad', name: '樹精', path: 'assets/models/dryad/Treant_v6.glb', size: 2808480, loaded: 0 },
+    { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v4.glb', size: 879232, loaded: 0 },
+    { key: 'werewolf', name: '月夜狼人', path: 'assets/models/werewolf/Werewolf_v4.glb', size: 874916, loaded: 0 },
+    { key: 'snowling', name: '小雪怪', path: 'assets/models/snowling/Snowling_v4.glb', size: 505236, loaded: 0 },
+    { key: 'pumpkin', name: '南瓜小怪', path: 'assets/models/pumpkin/Pumpkin_v4.glb', size: 391192, loaded: 0 },
     { key: 'wizard', name: '玩家巫師', path: 'assets/models/wizard/PlayerWizard_v6.glb', size: 2053272, loaded: 0 },
-    { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v5.glb', size: 600104, loaded: 0 },
-    { key: 'cockatrice', name: '雞蛇', path: 'assets/models/cockatrice/Cockatrice_v4.glb', size: 908840, loaded: 0 }
+    { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v5.glb', size: 516880, loaded: 0 },
+    { key: 'cockatrice', name: '雞蛇', path: 'assets/models/cockatrice/Cockatrice_v4.glb', size: 867676, loaded: 0 }
   ];
   // ?lit=0：光影還沒烘進貼圖的原始場景（烘焙工具與對照用，見 js/lit.js），只有本機的 tools/serve.js 找得到
   if (/[?&]lit=0(?:&|$)/.test(location.search)) {
-    ['Moonkeep_v3', 'Square_v2', 'Shrine_v3', 'AstrolabeHall_v2', 'Veilmoor_v3', 'RoyalLibrary_v2'].forEach(function (name, i) { models[i].path = 'tools/lit_worlds/source/' + name + '.glb'; });
-    models.splice(6, 1);                                // 雲巔石臺的原始版是程式做出來的，沒有模型檔
+    ['Moonkeep_v3', 'Square_v2', 'Shrine_v3', 'AstrolabeHall_v2', 'Veilmoor_v3', 'RoyalLibrary_v2', 'Street_v1'].forEach(function (name, i) { models[i].path = 'tools/lit_worlds/source/' + name + '.glb'; });
+    models.splice(7, 1);                                // 雲巔石臺的原始版是程式做出來的，沒有模型檔
     [['pack_stone', 970122], ['pack_covers', 90080], ['pack_meadow', 423678], ['pack_duel', 558885]].forEach(function (f) { FILES.push(['tools/lit_worlds/source/' + f[0] + '.js', f[1]]); });
   }
   var total = 0, got = [];

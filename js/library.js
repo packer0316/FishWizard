@@ -387,7 +387,7 @@
         for(int i=-12;i<=12;i++){
           float k=float(i),w=exp(-k*k*.0165);
           vec3 c=texture2D(tSrc,xy+uStep*k).rgb;
-          sum+=c*min(1.,9./max(max(c.r,c.g),.01))*w;all+=w;
+          sum+=c*min(1.,13./max(max(c.r,c.g),.01))*w;all+=w;
         }
         gl_FragColor=vec4(sum/all,1.);
       }`,{tSrc:{value:null},uStep:{value:new T.Vector2()}});
@@ -400,7 +400,7 @@
     const seen=scene.children.map(o=>[o,o.visible]), auto=R.shadowMap.autoUpdate;
     library.light(e,scene);
     scene.children.forEach(o=>{o.visible=!!o.isLight||o===root;});
-    pave.visible=terrace.visible=vista.visible=false;skylight.visible=true;lampBake.value=2.6;
+    pave.visible=terrace.visible=vista.visible=false;skylight.visible=true;lampBake.value=4.6;
     R.shadowMap.autoUpdate=false;
 
     const cam=new T.PerspectiveCamera(60,2.4,.1,200), flip=new T.Matrix4().makeScale(1,-1,1);
@@ -410,8 +410,9 @@
     cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
     const room=target(960,400,true), near=target(960,400), far=target(960,400), swap=target(960,400);
     R.setRenderTarget(room);R.render(scene,cam);
-    blur(room,swap,0,.0052);blur(swap,near,.0008,0);
-    blur(room,swap,0,.0135);blur(swap,far,.0015,0);
+    // 取樣間隔大於一個像素會留下一階一階的橫紋，所以先用細間隔墊底再拉長；左右也要散開，燈的倒影才不會變成一條一條的光柱
+    blur(room,near,0,.0016);blur(near,swap,0,.0052);blur(swap,near,.0011,0);
+    blur(room,far,0,.0016);blur(far,swap,0,.0045);blur(swap,far,0,.0135);blur(far,swap,.0015,0);blur(swap,far,.0030,0);
 
     skylight.visible=false;lampBake.value=0;
     const plan=new T.OrthographicCamera(-24,24,16,-16,.02,2.4);

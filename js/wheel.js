@@ -452,7 +452,7 @@
   }
 
   /* ==================================================================== 貼圖：鎏金的刻字 */
-  var INK = 2048;
+  var INK = 1024;
   var FNUM = "'Cinzel','Trajan Pro','Palatino Linotype','Book Antiqua','Times New Roman',serif";
   var FZH = "'Noto Serif TC','Source Han Serif TC','PMingLiU','Microsoft JhengHei',serif";
   /* 刻痕裡填的東西：金幣 = 金箔、乘倍 = 紫晶、再轉一次 = 翠玉、符文與記號 = 藍鋼。LITE = 受光那一側的亮邊 */

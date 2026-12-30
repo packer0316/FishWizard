@@ -10,7 +10,7 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十七個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb`、`assets/models/cockatrice/Cockatrice_v4.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十九個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/worlds/Street_v2.glb`、`assets/worlds/CloudTerrace_v1.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb`、`assets/models/cockatrice/Cockatrice_v4.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
@@ -104,7 +104,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。遊戲畫面上不顯示積分。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
-- **上傳包**需保留 `assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb` 和 `assets/models/cockatrice/Cockatrice_v4.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/worlds/Street_v2.glb`、`assets/worlds/CloudTerrace_v1.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb` 和 `assets/models/cockatrice/Cockatrice_v4.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。
 - **更新平台上的版本**：點兩下「上傳平台.bat」。選版本（目前的資料夾或 main）→ 打包試開 → 確認 → 輸入平台密碼 → 上傳並核對線上版本。平台不用審核，傳完立刻上線。
   密碼不會寫進專案；選擇記住的話由 Windows 加密存在 `%LOCALAPPDATA%\ChineseFish`，執行 `上傳平台.bat --forget` 清除。平台一個帳號只能登入一處，上傳後瀏覽器要重新登入。
@@ -187,12 +187,13 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
 index.html          頁面與 HUD
 開啟遊戲.cmd        在 Windows 啟動 tools/serve.js 並開啟本機遊戲
 css/                HUD 樣式
-assets/worlds/Moonkeep_v4.glb  暗夜古堡（這六個場景的光影都烘在貼圖裡，由 tools/lit_worlds 產生）
+assets/worlds/Moonkeep_v4.glb  暗夜古堡（這七個場景的光影都烘在貼圖裡，由 tools/lit_worlds 產生）
 assets/worlds/Square_v3.glb  老城廣場的場景模型
 assets/worlds/Shrine_v4.glb  月桂祭壇的場景模型
 assets/worlds/AstrolabeHall_v3.glb  星盤宴會廳的場景模型
 assets/worlds/Veilmoor_v4.glb  紫霧墓園的場景模型
 assets/worlds/RoyalLibrary_v3.glb  皇家魔法圖書館與懸浮魔法書
+assets/worlds/Street_v2.glb  街道的場景模型
 assets/worlds/CloudTerrace_v1.glb  鷹嘴獸大獎「雲巔鬥法」的石臺（地面與石頭，光影同樣烘好）
 assets/pack_veilmoor.js  墓園天空、月面、遠山與風場貼圖
 assets/pack_library.js   皇家魔法圖書館的四幅手稿合併貼圖
@@ -344,6 +345,7 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，19 個 GLB
   讀檔時用形體的指紋比對，改了形體忘了重烤也不會顯示舊外形，那幾塊會退回現場雕，只是載入變慢，主控台會提醒。`?bake=0` 可以全部現場雕，用來對照。
 - **怪物頭像預先拍好**（在 [js/portraits.js](js/portraits.js)）：18 張存在 `assets/pack_portraits.js`（約 0.7 MB）。再次開啟約快 0.4 秒；第一次開啟幾乎沒差（貼圖上傳顯示卡的工作移到後面的「準備各個場景」）。
   取景、模型檔或雕塑外形改過的，那幾隻會退回載入時現場拍，主控台會提醒；只改材質、貼圖內容（檔案大小沒變）或姿勢時遊戲看不出來，要自己重拍。`?portraits=live` 可以全部現場拍，用來對照。
+- **怪物貼圖縮成 75%**：`node tools/shrink_textures.js` 從 `tools/original_assets` 讀原圖，把怪物貼圖與墓園天空的圖縮小後寫進 `assets`。重跑過 `tools/matcap` 或 `tools/cut_maps.js` 之後，先把新的檔案複製到 `tools/original_assets` 的同一個位置，再跑這支，不然會變回原尺寸、多吃約 20 MB。手機模式的顯示卡貼圖總量（含陰影圖與畫面緩衝）439 → 296 MB，iPhone 確定能玩的舊版是 433 MB。
 - **每隻怪物只有一張貼圖**：十隻 GLB 怪物與貪婪寶箱的木箱，由 `node tools/cut_maps.js` 把顏色圖拼成一張，凹凸畫進顏色，粗糙與金屬改成每種材質一個值，材質只留看起來真的不同的（共 68 → 31 種、貼圖 69 → 11 張、約 33 → 17 MB）。配方在 [cut_maps.json](tools/cut_maps.json)；重做時會自動先跑減面工具。
 - **怪物材質合併**（[js/slotmat.js](js/slotmat.js)）：一隻怪物身上的好幾種材質用同一支著色器一次畫完，每隻只要 2 次繪製（畫面、影子）。貼圖維持原尺寸，不放大。`?merge=0` 可以關掉對照。省到的主要是程式送資料的時間，顯示卡的時間跟不合併差不多。
 - **場景的光影全部烘在貼圖裡**（[js/lit.js](js/lit.js)、[tools/lit_worlds](tools/lit_worlds/index.js)）：每個像素只查一張圖就是最後的顏色，不算任何燈光。做法、代價與重做的方法見下方「場景的光影烘焙」。
@@ -359,7 +361,7 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，19 個 GLB
 - **著色器同時編譯**：`perf.programs` 先空跑一幀，把全部著色器交給瀏覽器同時編譯再等結果。這需要改 three.js，所以 `lib/three.min.js` 有兩處修改（寫在檔頭），換版本時要重新套用。
 - **骨架資料先送完再畫**：這一幀所有骨架排進同一張貼圖，開始畫之前一次送完（原本每幀要改四、五十張），三張輪流用，避免手機為了改一張還在用的貼圖而停下來等。
 - **手機照著色器排序**：電腦把怪物由近到遠畫，省下被擋住的光照計算；手機的顯示卡自己會處理遮擋，改成同一支著色器的排在一起，少換著色器、少重送燈光參數。
-- **分批預畫**：`perf.warm` 把六個場景、所有怪物與表演道具分批畫過一次，遊戲中不會再臨時編譯。
+- **分批預畫**：`perf.warm` 把七個場景、所有怪物與表演道具分批畫過一次，遊戲中不會再臨時編譯。
 
 ## 版權與素材來源
 
@@ -438,13 +440,16 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，19 個 GLB
 重拍怪物頭像（換了怪物模型、材質、姿勢，或改了 `portraits.js` 的 `VIEW` 之後；外形也改了就先重烤網格）：`node tools/bake_portraits.js`；上傳平台前用 `node tools/bake_portraits.js --check` 確認沒有過期。
 重拍說明頁的開獎畫面（表演改了之後）：`node tools/help_shots.js [種類 ...]`（秒數與裁切框在檔案開頭的 `SHOTS`）。
 
-## 五地輪替
+## 七地輪替
 
-以「開啟遊戲.cmd」啟動。預設從皇家魔法圖書館開始（js/worlds.js 的 `HOME`），每 180 秒遊戲時間輪換至古堡、老城廣場、月桂祭壇、星盤宴會廳、紫霧墓園，再回圖書館。遇到演出、強制鏡頭或全場石化，等鏡頭交還後才轉場；轉場剛開始就遇到的話，先倒著收回去，演完再重來。暫停不計時。可在網址加上以下參數檢視環境。
+以「開啟遊戲.cmd」啟動。預設從皇家魔法圖書館開始（js/worlds.js 的 `HOME`），每 180 秒遊戲時間輪換至街道、古堡、老城廣場、月桂祭壇、星盤宴會廳、紫霧墓園，再回圖書館。遇到演出、強制鏡頭或全場石化，等鏡頭交還後才轉場；轉場剛開始就遇到的話，先倒著收回去，演完再重來。暫停不計時。可在網址加上以下參數檢視環境。
 
-- ?world=square、?world=shrine、?world=hall、?world=veilmoor 或 ?world=library 從指定場景開場。
+- ?world=square、?world=shrine、?world=hall、?world=veilmoor、?world=library 或 ?world=street 從指定場景開場。
 - ?world=castle&cycle=0 固定場景，適合對照。
 - ?world=square&cycle=12 每 12 秒切換，僅用於快速檢查。
+- 也可以在遊戲裡點「開發」→「切換場景」直接換。
+
+街道的街屋、石拱廊橋、人行道、遠景與露台由 `node tools/street/build.js` 產生到 `tools/lit_worlds/source/Street_v1.glb`。貼圖放在 [tools/street](tools/street)，露台沿用圖書館的原始模型，石板反光、路燈、低霧與雲層由 [js/street.js](js/street.js) 處理。所有鏡頭都看不到的面在建置時刪掉（[slim.js](tools/street/slim.js)，依平常視角與 tools/library/cams.json 的開獎運鏡判斷），原始模型 4,635 → 2,180 面；加 `--full` 全部留著供檢查形狀，加 `--list` 列出每個物件剩幾面。**新增或改了開獎運鏡，要先跑 `node tools/library/record.js`，再重建**，否則新鏡位可能看到破洞。`Footway` 的 UV 採沿街和距離路緣的公尺座標，頂點色區分路緣、拼石邊帶和步道。街道兩邊的路緣固定在 x = ±8.50，街口在 z = -19.30。移動路緣或街燈時，也要調整 `js/street.js` 中的地面陰影、反光與燈暈位置。`Horizon` 保留天空的原始貼圖和頂點顏色，雲層在遊戲裡隨時間流動。製作中用 `?lit=0&world=street&cycle=0` 看；定版時執行 `node tools/lit_worlds street`，把 `Street_v2.glb` 的實際大小填回 `js/preload.js`。
 
 轉場有兩種，預設是黑洞；怎麼選見上面「開發人員面板」的「轉場效果」。要再加一種，照 [js/warp.js](js/warp.js) 開頭的說明呼叫 `warp.add`。兩種播放時 HUD、施法、結算都照常。
 
@@ -479,18 +484,18 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，19 個 GLB
 
 ## 場景的光影烘焙
 
-六份場景模型與雲巔石臺在 assets/worlds，光影、材質、反光都已經烘進貼圖，執行時每個像素只查一張圖（[js/lit.js](js/lit.js)）。
+七份場景模型與雲巔石臺在 assets/worlds，光影、材質、反光都已經烘進貼圖，執行時每個像素只查一張圖（[js/lit.js](js/lit.js)）。
 
 - **製作過程不用烘**：本機網址加 `?lit=0` 就是即時算光照的場景，改完重新整理就看得到（平常開的遊戲還是上次烘好的樣子）。定版、要 commit push 或上傳之前才烘一次。
-- **改了場景的模型、材質、燈光、平常的鏡位，定版時都要重做**：`node tools/lit_worlds`（六個場景加雲巔石臺約兩分鐘），或 `node tools/lit_worlds castle library` 只做其中幾個（雲巔石臺是 `duel`）。做完把新的檔案大小填回 js/preload.js。
-- **新增或改了開獎運鏡**：先跑 `node tools/library/record.js` 重錄鏡位，重建圖書館（`node tools/library/build.js tools/lit_worlds/source/RoyalLibrary_v2.glb`），再跑 `node tools/lit_worlds` 全部重烘，不然新鏡位會看到破洞或糊掉的面。其他五個場景如果看到破洞，把鏡位加進 tools/slim_worlds/data.json 的 `cams`，用 `node tools/slim_worlds` 重建。
+- **改了場景的模型、材質、燈光、平常的鏡位，定版時都要重做**：`node tools/lit_worlds`（七個場景加雲巔石臺，兩分多鐘），或 `node tools/lit_worlds castle library` 只做其中幾個（雲巔石臺是 `duel`）。做完把新的檔案大小填回 js/preload.js。
+- **新增或改了開獎運鏡**：先跑 `node tools/library/record.js` 重錄鏡位，重建圖書館（`node tools/library/build.js tools/lit_worlds/source/RoyalLibrary_v2.glb`）與街道（`node tools/street/build.js`），再跑 `node tools/lit_worlds` 全部重烘，不然新鏡位會看到破洞或糊掉的面。其他五個場景如果看到破洞，把鏡位加進 tools/slim_worlds/data.json 的 `cams`，用 `node tools/slim_worlds` 重建。
 - **每種改動的完整步驟、收尾清單、檢查方法與常見問題**寫在 [.claude/skills/scene-bake/SKILL.md](.claude/skills/scene-bake/SKILL.md)，Claude Code 動到場景時會自動載入。
-- 原始模型（光影還沒烘的）在 [tools/lit_worlds/source](tools/lit_worlds/source)。`node tools/slim_worlds`、`node tools/library/build.js` 都輸出到這裡，再由 `node tools/lit_worlds` 烘成遊戲用的檔案。同一個資料夾的 pack_stone.js（城牆、屋瓦）、pack_covers.js（浮書書皮）、pack_meadow.js（墓園地表遮罩）、pack_duel.js（雲巔石臺的石頭雕塑，由 `node tools/lit_worlds/stones.js` 產生）也只有烘焙與 `?lit=0` 會用。這個資料夾不會上傳，玩家不會下載，但**不能刪**，刪了就沒辦法重烘。
+- 原始模型（光影還沒烘的）在 [tools/lit_worlds/source](tools/lit_worlds/source)。`node tools/slim_worlds`、`node tools/library/build.js`、`node tools/street/build.js` 都輸出到這裡，再由 `node tools/lit_worlds` 烘成遊戲用的檔案。同一個資料夾的 pack_stone.js（城牆、屋瓦）、pack_covers.js（浮書書皮）、pack_meadow.js（墓園地表遮罩）、pack_duel.js（雲巔石臺的石頭雕塑，由 `node tools/lit_worlds/stones.js` 產生）也只有烘焙與 `?lit=0` 會用。這個資料夾不會上傳，玩家不會下載，但**不能刪**，刪了就沒辦法重烘。
 - 本機開 `?lit=0` 可以看即時算光照的原始場景，用來對照或調燈光。js/env.js、worlds.js、castle.js、hall.js、shrine.js、veilmoor.js、library.js 裡場景的材質與燈光設定，以及 duel.js 的石頭與地面，都是在這個模式下才有作用；怪物與主角的光照照舊讀那些設定。
-- 做法：每個場景兩張圖，建築 2048×2048、地面 2048×1536。平常視角看得到的面照那個視角攤平，一個畫面像素對一格貼圖；運鏡才看得到的面密度較低。工具用遊戲原本的材質與燈光把每一面畫進圖裡，所以平常視角的顏色跟即時算的一樣。
+- 做法：每個場景兩張圖，建築 1536×1536、地面 1536×1024（廣場、祭壇的地面是 1536×1536，地上的金色細線才不會在貼地的運鏡變成鋸齒；雲巔石臺是 1536×1024 與 1536×1152）。2026-12-30 為了手機的顯示卡記憶體從 2048 縮小，每個場景 28 → 15 MB。平常視角看得到的面照那個視角攤平，一個畫面像素對 0.8～0.9 格貼圖；運鏡才看得到的面密度較低。工具用遊戲原本的材質與燈光把每一面畫進圖裡，所以平常視角的顏色跟即時算的一樣。
 - 還會即時變的只有四樣：怪物與主角落在地面的影子、隨距離變濃的霧、開獎的表演燈（亮著時才算）、隨風擺動與飄浮的東西。
 - 代價：反光固定是平常視角看到的樣子，運鏡時不會跟著變；墓園的雲影不再飄過地面；運鏡靠近牆面、地面時比原本糊一點。
-- 效果（Intel 內顯、手機模式 1600×900、沒有怪物，只算畫場景的時間）：古堡 2.8 → 0.7 毫秒、廣場 1.8 → 0.6、祭壇 2.1 → 0.9、宴會廳 1.5 → 0.7、墓園 2.6 → 0.9、圖書館 2.8 → 0.7。
+- 效果（Intel 內顯、手機模式 1600×900、沒有怪物，只算畫場景的時間）：古堡 2.8 → 0.7 毫秒、廣場 1.8 → 0.6、祭壇 2.1 → 0.9、宴會廳 1.5 → 0.7、墓園 2.6 → 0.9、圖書館 2.8 → 0.7、街道 1.8 → 0.7。
 - **雲巔石臺**（鷹嘴獸大獎，[js/duel.js](js/duel.js)、[tools/lit_worlds/duel.js](tools/lit_worlds/duel.js)）只烘地面與石頭，天空雲海、手、卷軸、鷹嘴獸照舊即時算。對決時玩家站著不動、只轉頭，所以改成以眼睛的位置為準。暴風、閃電、符文、炭火、施法光、火盆閃爍與怪物影子在執行時疊上去。畫場景 2.7～3.2 → 1.1～1.7 毫秒，整幀 3.0～3.5 → 1.4～2.0 毫秒。代價是場外鏡頭（開場飛越、結尾鞠躬）的地面近看較糊。
 
 用 `?world=library&cycle=0` 固定在皇家魔法圖書館。Tripo 魔法書和書座已拆成獨立節點。用 `node tools/library/build.js tools/lit_worlds/source/RoyalLibrary_v2.glb` 重建原始模型，再跑 `node tools/lit_worlds library` 烘成遊戲版：任何鏡頭都看不到的面會刪掉，魔法書與書座依畫面像素誤差減面（slim.js）。加上 `--full` 可保留全部的面，供編輯時檢查。鏡位錄在 tools/library/cams.json；**新增或改了開獎運鏡，要先跑 `node tools/library/record.js` 重錄、再重建**，否則新鏡位可能看到破洞。遊戲版模型有 4,346 個三角面，三張可動紙頁 192 面，加上燈暈與浮塵共 4,622 面。紙頁由 `js/library.js` 的 `loosePages` 在遊戲內建立，與書脊一起浮動。左右兩頁各自捲曲，中間頁來回翻動。四幅插畫共用一張 512 × 640 的 WebP，三頁合併繪製一次。建置時會檢查合計不超過 5,500 面。線板、嵌線、石階的凸唇都是著色器畫在同一片面上的飾條（bands.js 是顏色與寬度的表，寫在模型的材質裡；後牆立柱另外用 room.js 的 post、library.js 的 cover），因為後牆那個距離 3 公分才 1 個像素，做成模型會斷成一段一段的亮點。一格書櫃只有一片面，書排、層板的厚度與遮擋由 library.js 的 stacks 沿視線算。欄杆柱是一片面，兩側法線往外撇，看起來是圓的。浮書一本六片面，紙口與銅箍也是畫的。四本浮書共用一次繪製（library.js 的 `folios`）：皮革紋路借怪物用的實拍皮革 `det_leather`，燙金花紋、壓痕與黃銅包角是 640 × 426 的 `tex_covers`，每本一款（太陽、藤葉、羅盤星、新月），由 `node tools/library/covers.js [預覽.png]` 畫好寫進 tools/lit_worlds/source/pack_covers.js，重畫後要跑 `node tools/lit_worlds library`。兩盞吊燈自成一批（lamps.js、library.js 的 lantern）：古銅殼、拋光黃銅飾圈、乳白玻璃燈泡，法線是平滑的；燈的光暈移到燈的前面，不然面片會切過燈身，留下一條硬邊。

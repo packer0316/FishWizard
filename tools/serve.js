@@ -15,8 +15,8 @@ const MIME = {
   '.jpg': 'image/jpeg', '.png': 'image/png', '.mp3': 'audio/mpeg'
 };
 const GAME_FILES = [
-  /^\/assets\/worlds\/(?:Moonkeep_v4|Square_v3|Shrine_v4|AstrolabeHall_v3|Veilmoor_v4|RoyalLibrary_v3|CloudTerrace_v1)\.glb$/,
-  /^\/tools\/lit_worlds\/source\/\w+\.(?:glb|js)$/,      // ?lit=0 才會要的原始場景與它的貼圖
+  /^\/assets\/worlds\/(?:Moonkeep_v4|Square_v3|Shrine_v4|AstrolabeHall_v3|Veilmoor_v4|RoyalLibrary_v3|Street_v2|CloudTerrace_v1)\.glb$/,
+  /^\/tools\/lit_worlds\/source\/\w+\.(?:glb|js)$/,      // 本機開發預覽與 ?lit=0 使用的原始場景及貼圖
   /^\/(?:index\.html|cover\.jpg|css\/[\w-]+\.css)$/,
   /^\/(?:js\/(?:creatures\/)?|lib\/)[\w-]+(?:\.min)?\.js$/,
   /^\/assets\/(?:pack_\w+\.js|audio\/bgm\.mp3|help\/\w+\.jpg)$/,

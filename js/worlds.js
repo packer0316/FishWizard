@@ -1,7 +1,7 @@
-/* 古堡 → 老城廣場 → 月桂祭壇 → 星盤宴會廳 → 紫霧墓園 → 皇家魔法圖書館。獨立環境群組共用原有的對戰場地、角色和鏡頭。 */
+/* 古堡 → 老城廣場 → 月桂祭壇 → 星盤宴會廳 → 紫霧墓園 → 皇家魔法圖書館 → 街道。共用原有的對戰場地、角色和鏡頭。 */
 (function () {
   'use strict';
-  const SG = window.SG, T = THREE, keys = ['castle', 'square', 'shrine', 'hall', 'veilmoor', 'library'];
+  const SG = window.SG, T = THREE, keys = ['castle', 'square', 'shrine', 'hall', 'veilmoor', 'library', 'street'];
   const HOME = 'library';                                  // 沒有用 ?world= 指定時，從這個場景開場
   const cycle = SG.qs.has('cycle') ? Number(SG.qs.get('cycle')) : 180;
   const period = cycle === 0 ? Infinity : (Number.isFinite(cycle) && cycle >= 6 ? cycle : 180);
@@ -285,6 +285,7 @@
     if (worlds.current==='hall') SG.hall.light(e,scene,originals.map);
     else if (worlds.current==='veilmoor') SG.veilmoor.light(e,scene,originals.map);
     else if (worlds.current==='library') SG.library.light(e,scene,originals.map);
+    else if (worlds.current==='street') SG.street.light(e,scene,originals.map);
     else outdoorLight(e,i===0,i===2);
     e.flames.n=0;e.flames.geo.instanceCount=0;
   };
@@ -311,6 +312,7 @@
     if (worlds.current==='hall') return SG.hall.fire(t);
     if (worlds.current==='veilmoor') return SG.veilmoor.update(t);
     if (worlds.current==='library') return SG.library.update(t);
+    if (worlds.current==='street') return SG.street.update(t);
     if(index!==2)return;
     for (const side of [-1,1]) {
       SG.env.flame(side*18.5,6.60,-19,1.11,1.06,side*1.33,.76);
@@ -334,7 +336,7 @@
       map:s.environment,bg:s.background.clone(),
       fog:s.fog.color.clone(),density:s.fog.density};
     daylight=makeSkyLight(renderer);
-    roots=[court,makeWorld('square',stone),makeWorld('shrine',stone),SG.hall.build(scene),SG.veilmoor.build(scene),SG.library.build(scene)];
+    roots=[court,makeWorld('square',stone),makeWorld('shrine',stone),SG.hall.build(scene),SG.veilmoor.build(scene),SG.library.build(scene),SG.street.build(scene)];
     const from=SG.qs.get('world');
     select(keys.indexOf(keys.includes(from)?from:HOME));
   };

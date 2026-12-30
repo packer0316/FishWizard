@@ -58,7 +58,10 @@ function layout(meshes,home,cams,cfg){
     return out;}
   /* 2. 每一面在哪些鏡頭看得到 */
   const [flat,hs]=seen(tris,HOMES,900,{near:.5}),CLOSE=free?HOMES:G.HOME;cams=cams.concat(CLOSE);flat.forEach((t,i)=>{t.home=hs.max[i];t.show=0;t.sum=0;t.cnt=0;t.best=0;t.eye=null;});
-  seen(tris,cams,270,{near:.2,each:(flat,c,id,z,W,Hh,cnt)=>{const f=450/Math.tan(c.fov*Math.PI/360);for(let i=0;i<cnt.length;i++){if(cnt[i]<2)continue;const t=flat[i],d=Math.max(1.2,Math.min(...t.c.map(v=>len(sub(v.p,c.p))),len(sub(t.mid,c.p)))),s=f/d;t.sum+=s;t.cnt++;if(s>t.show)t.show=s;if(cnt[i]>t.best){t.best=cnt[i];t.eye=c;}}}});
+  const film=cams.map(c=>cfg.wide?Object.assign({},c,{real:c.fov,fov:c.fov+cfg.wide}):c),deck=new Set(),far=(flat,c,id,z,W,Hh,cnt)=>{const f=450/Math.tan((c.real||c.fov)*Math.PI/360);for(let i=0;i<cnt.length;i++){if(cnt[i]<2)continue;const t=flat[i],d=Math.max(1.2,Math.min(...t.c.map(v=>len(sub(v.p,c.p))),len(sub(t.mid,c.p)))),s=f/d;t.sum+=s;t.cnt++;if(s>t.show)t.show=s;if(cnt[i]>t.best){t.best=cnt[i];t.eye=c;}}};
+  seen(tris,film,270,{near:.2,each:(flat,c,id,z,W,Hh,cnt)=>{if(!free&&!deck.has(c))for(let i=0;i<cnt.length;i++)if(cnt[i]&&flat[i].tail){deck.add(c);break;}far(flat,c,id,z,W,Hh,cnt);}});
+  /* 表演時露台常常會藏起來（各場景的 update），所以拍得到露台的鏡位要再看一次「沒有露台」的樣子，它後面、底下的地面才不會缺角 */
+  if(deck.size)seen(tris.filter(t=>!t.tail),[...deck],270,{near:.2,each:far});
   seen(tris,CLOSE,900,{near:.5,each:(flat,c,id,z,W,Hh,cnt)=>{for(let i=0;i<cnt.length;i++)if(cnt[i])flat[i].close=true;}});   // 平常視角（含晃動、推拉）看得到的
   flat.forEach(t=>{const m=meshes[t.m];t.close=t.close||t.home>0;t.close=m.kind==='mover'||(m.seg?!!t.near&&(!t.cutup||t.close):t.close);t.need=t.cnt?.5*(t.show+t.sum/t.cnt):0;                      // 運鏡時每公尺幾個像素
     t.recv=!!m.recv&&m.recv(t.mid,t.n);const see=t.H||H,l=t.c.map(c=>see(c.p)),inside=free?!!t.H&&l.every(v=>v[2]>.5&&Math.abs(v[0])<see.f*1.6&&Math.abs(v[1])<see.f*1.6):l.every(v=>v[2]>.5&&Math.abs(v[0])<EX*1.002&&Math.abs(v[1])<EY*1.002);
@@ -81,7 +84,7 @@ function layout(meshes,home,cams,cfg){
     else if(g==='ground'){list.forEach(t=>{t.eye=home;});ground(list);}
     else{
       const DMAX=cfg.cap||150;
-      list.forEach(t=>{t.sort=t.area;let D=Math.min(DMAX,t.need*show);if(t.home>0||meshes[t.m].kind==='mover'){const d=len(sub(t.mid,home.p));D=Math.max(D,Math.min(DMAX*(meshes[t.m].anchor?2:1),H.f/d*(meshes[t.m].anchor?1.7:1)));}t.D=t.cnt||t.home>0||meshes[t.m].kind==='mover'?Math.max(.2,D):Math.max(t.leaf?6:0,3/Math.sqrt(t.area*2+.01));if(!t.eye||t.home>0||meshes[t.m].kind==='mover')t.eye=home;const see=meshes[t.m].two&&!meshes[t.m].anchor?Math.sign(dot(t.n,sub(t.eye.p,t.mid)))||1:1;t.v=t.n.map(x=>x*see);});
+      list.forEach(t=>{t.sort=t.area;let D=Math.min(DMAX,t.need*show);if(t.home>0||meshes[t.m].kind==='mover'){const d=len(sub(t.mid,home.p));D=Math.max(D,Math.min(DMAX*(meshes[t.m].anchor?2:1),H.f/d*(meshes[t.m].anchor?1.7:1)));}t.D=t.cnt||t.home>0||meshes[t.m].kind==='mover'?Math.max(.2,D):Math.max(t.leaf?6:0,3/Math.sqrt(t.area*2+.01));if(!t.eye||t.home>0||meshes[t.m].kind==='mover'||(cfg.fixed||[]).includes(meshes[t.m].name))t.eye=home;const see=meshes[t.m].two&&!meshes[t.m].anchor?Math.sign(dot(t.n,sub(t.eye.p,t.mid)))||1:1;t.v=t.n.map(x=>x*see);});
       grow(list,(s,ch)=>{ch.n=s.v;ch.D=s.D;ch.eye=s.eye;const n=s.v,up=Math.abs(n[1])>.92?[0,0,n[1]>0?-1:1]:[0,1,0],V=unit(sub(up,n.map(x=>x*dot(n,up)))),U=cross(V,n);return p=>[dot(p,U)*s.D,dot(p,V)*s.D,1];},
         (ch,t,n)=>dot(ch.n,n.v)>.80&&n.D<ch.D*1.8&&n.D>ch.D*.45);
       }

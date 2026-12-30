@@ -7,7 +7,7 @@
 'use strict';
 const fs=require('fs'), path=require('path');
 const {startServer}=require('../serve'), {openGame}=require('../game_page');
-const ROUNDS=16, OUT={lib:process.argv[2]||path.join(__dirname,'cams.json'),duel:process.argv[3]||path.join(__dirname,'..','lit_worlds','duel_cams.json')};
+const ROUNDS=24, PAGES=3, OUT={lib:process.argv[2]||path.join(__dirname,'cams.json'),duel:process.argv[3]||path.join(__dirname,'..','lit_worlds','duel_cams.json')};
 const SETUP=`(function(){
   SG.paused=true;SG.worlds.period=1e9;SG.game.setNoSpawn(true);
   for(var i=0;i<40;i++)SG.step(1/30);
@@ -35,14 +35,16 @@ const aim=([,,,x,y,z,w])=>[-2*(x*z+w*y),-2*(y*z-w*x),-(1-2*(x*x+y*y))];
 (async()=>{
   const site=await startServer();
   try{
-    const all=await openGame(site.url+'index.html?world=library&level=0&dev=0','',async run=>{
+    // 分成幾個頁面同時演。有的開獎偶爾才用低角度開場（古龍、守財奴、鷹嘴獸），場次太少會漏掉
+    const pages=await Promise.all(Array.from({length:PAGES},(_,at)=>openGame(site.url+'index.html?world=library&level=0&dev=0','',async run=>{
       const keys=JSON.parse(await run(SETUP)),shots={lib:[],duel:[]};
       if(!keys.length)throw Error('讀不到開獎清單（SG.shows.SHOWS）');
-      for(const key of keys)for(let n=0;n<ROUNDS;n++){const got=JSON.parse(await run(`__film('${key}',${n})`));for(const w in shots)shots[w].push(...got[w]);}
+      for(const key of keys)for(let n=at;n<ROUNDS;n+=PAGES){const got=JSON.parse(await run(`__film('${key}',${n})`));for(const w in shots)shots[w].push(...got[w]);}
       const bad=JSON.parse(await run('JSON.stringify(SG.errors)'));
       if(bad.length)throw Error(bad.join('\n'));
       return shots;
-    });
+    })));
+    const all={lib:[].concat(...pages.map(p=>p.lib)),duel:[].concat(...pages.map(p=>p.duel))};
     // 位置半公尺、方向四度、視角五度以內算同一個
     for(const w in all){
       const kept=[];

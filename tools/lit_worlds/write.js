@@ -40,7 +40,7 @@ module.exports=async function(key,cfg,plan,meshes,data,got,note){
     note((p?'地面':'建築')+' 亮度 '+[.05,.25,.5,.75,.95,.99,.999,1].map(q=>at(q).toFixed(3)).join('/')+' 上限 '+R.toFixed(2)+(f.lost?'，沒畫到的塊 '+f.lost:''));
     const px=Buffer.alloc(n*4);let seed=1;for(let i=0;i<n;i++){for(let c=0;c<3;c++){const v=Math.cbrt(Math.min(1,f.rgb[i*3+c]/R))*255;px[i*4+c]=Math.min(255,Math.max(0,Math.round(v)));}px[i*4+3]=f.own[i]<0?255:Math.max(8,Math.round((p?.5+.5*f.a[i]:f.a[i])*255));}
     if(p){const A=u16(got.albedo1),C=u16(got.color1);let s=0,t=0;for(let i=0;i<n;i+=5)if(f.have[i]&&f.own[i]>=0){s+=lum([HALF[A[i*4]],HALF[A[i*4+1]],HALF[A[i*4+2]]],0);t+=lum([HALF[C[i*4]],HALF[C[i*4+1]],HALF[C[i*4+2]]],0);}albedo=s/t;}
-    imgs.push(await sharp(px,{raw:{width:page.w,height:page.h,channels:4}}).webp({quality:cfg.quality||88,alphaQuality:90,smartSubsample:true,effort:5}).toBuffer());
+    imgs.push(await sharp(px,{raw:{width:page.w,height:page.h,channels:4}}).webp({quality:cfg.quality||82,alphaQuality:70,smartSubsample:true,effort:5}).toBuffer());
     if(process.env.LIT_RAW)await sharp(px,{raw:{width:page.w,height:page.h,channels:4}}).removeAlpha().flip().png({compressionLevel:3}).toFile(path.join(process.env.LIT_RAW,key+'_page'+p+'.png'));}
   /* 網格 */
   const io=new NodeIO().registerExtensions(ALL_EXTENSIONS),src=cfg.source?await io.read(path.join(SOURCE,cfg.source)):new Document(),root=src.getRoot(),keep=cfg.keep||[];

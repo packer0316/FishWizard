@@ -1,4 +1,4 @@
-/* 雲巔石臺（鷹嘴獸的大獎「雲巔鬥法」，js/duel.js）的烘焙設定。跟六個場景不同的地方：
+/* 雲巔石臺（鷹嘴獸的大獎「雲巔鬥法」，js/duel.js）的烘焙設定。跟其他場景不同的地方：
  *   - 平常視角不是固定的畫面，而是玩家站著不動、只轉頭。所以沒有畫面邊界可以切，每一塊石頭各自從眼睛的方向攤平，地面照離眼睛多遠分配密度
  *   - 石臺是程式做出來的，沒有原始 GLB；石頭的雕塑存在 source/pack_duel.js（tools/lit_worlds/stones.js 產生）
  *   - 多一張符文圖（從正上方看，涵蓋中央 11.6 公尺見方），岩石圖的透明度存刻文與炭火
@@ -21,7 +21,7 @@ function chunks(m){
   return t=>of.get(find(I[t*3]));
 }
 module.exports={
-  world:'castle',out:'CloudTerrace_v1.glb',pages:[[2048,1024],[2048,1536]],good:[1,.98],show:[1,.8,.65,.5,.4,.32,.26,.21,.17],recv:()=>false,setup:SETUP,span:SPAN,glow:1024,
+  world:'castle',out:'CloudTerrace_v1.glb',pages:[[1536,1024],[1536,1152]],good:[1,.98],show:[1,.8,.65,.5,.4,.32,.26,.21,.17],recv:()=>false,setup:SETUP,span:SPAN,glow:1024,
   cams:()=>require('./duel_cams.json').map(([x,y,z,a,b,c,d,fov])=>({p:[x,y,z],q:[a,b,c,d],fov})),
   free:{chunks,near:2.4,homes:[-.62,0,.62].flatMap(y=>[view(y,-.05,62),view(y,.45,62)])}
 };
