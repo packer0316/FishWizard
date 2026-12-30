@@ -15,6 +15,7 @@
  *   兩片紙  真的網格：每一列從紙還貼著的地方開始，沿著紙走、一邊轉向一邊累加，所以怎麼捲都不會被拉長；光從紙的背後透過來
  *   光幕    縫裡的光畫成一張小圖，從光源的位置往外拖開（體積光），紙會擋住它
  *   紙片、紙鳥、火星、符文  位置都是時間的函數，沒有逐幀累積，所以倒著播也對
+ *   解析度  演出中間整個畫面用 LOW 畫、最後一道放大（warp.sharp、LAST_FS），開頭與結尾是全解析度；描線要的亮度先存成一張單色圖（TONE_FS）
  * 平常完全不執行，緩衝在演完時釋放。 */
 (function () {
   'use strict';
@@ -22,6 +23,7 @@
   const HITS = [0.14, 0.34, 0.54];                   // 裂開的三下
   const SNAP = 0.86, SWAP = 0.88, RIP = 1.24, DUR = 3.2;      // 存下舊畫面、換場景、撕開、結束
   const CX = 0.5, CY = 0.58;                         // 裂縫的中心在畫面上的位置（左下角是原點）
+  const LOW = 0.64;                                  // 演出中間用多少解析度畫（寬高的比例）
   const PAGE = 1;                                    // 舊場景變成插畫的程度。0 = 不變，直接把原本的畫面撕開
   const Y0 = -0.85, Y1 = 0.65;                       // tEdge 涵蓋的高度（以裂縫中心為 0、畫面高為 1）
   const f1 = x => x.toFixed(4);
@@ -32,6 +34,7 @@
   const COMMON = `
 const float TAU = 6.2831853, EYE = 1.55;
 uniform sampler2D tNoise, tEdge;
+uniform vec4 uView;                // 場景只畫在緩衝的左下角這麼大一塊（warp.js）
 uniform vec2 uC;
 uniform float uAspect, uPx, uT, uB, uGlow, uAmb, uOpen, uLen, uLeak, uSeed;
 uniform vec3 uTint;
@@ -96,11 +99,12 @@ void main(){
   /* ---------- 舊場景：裂縫、漏出來的光、變成插畫 ---------- */
   const OLD_FS = `
 varying vec2 vUv;
-uniform sampler2D tScene, tCrack;
+uniform sampler2D tScene, tCrack, tTone;
 uniform float uFront, uDark, uBake;
 ${COMMON}
-vec3 scn(vec2 p){ return min(textureLod(tScene, uC + p / vec2(uAspect, 1.0), 0.0).rgb, vec3(24.0)); }
-float ton(vec2 p){ return log2(dot(scn(p), vec3(0.30, 0.55, 0.15)) + 0.006); }
+vec3 scn(vec2 p){ return min(textureLod(tScene, clamp((uC + p / vec2(uAspect, 1.0)) * uView.xy, vec2(0.0), uView.zw), 0.0).rgb, vec3(24.0)); }
+/* 亮度的對數，TONE_FS 先算好存成一張單色的圖：描線時每個像素要查 12 次，查單色的圖便宜很多 */
+float ton(vec2 p){ return textureLod(tTone, clamp((uC + p / vec2(uAspect, 1.0)) * uView.xy, vec2(0.0), uView.zw), 0.0).r; }
 /* 一組平行的排線：粗細不一、會斷開 */
 float hatch(vec2 p, vec2 d, float w){
   float u = dot(p, d) * 118.0 + (nz(p * 1.9).r - 0.5) * 6.0, cut = nz(p * 5.0 + d * 0.3).g;
@@ -158,6 +162,10 @@ void main(){
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+  const TONE_FS = `
+uniform sampler2D tScene;
+void main(){ gl_FragColor = vec4(log2(dot(min(texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).rgb, vec3(24.0)), vec3(0.30, 0.55, 0.15)) + 0.006), 0.0, 0.0, 1.0); }`;
+
   /* ---------- 新場景：縫裡的光散掉之後看得到；剛撕開時偏亮，眼睛適應了才恢復正常 ---------- */
   const NEW_FS = `
 varying vec2 vUv;
@@ -166,7 +174,7 @@ uniform float uZoom, uBright, uCore;
 ${COMMON}
 void main(){
   vec2 as = vec2(uAspect, 1.0), p = (vUv - uC) * as;
-  vec3 col = textureLod(tScene, uC + p / uZoom / as, 0.0).rgb;
+  vec3 col = textureLod(tScene, clamp((uC + p / uZoom / as) * uView.xy, vec2(0.0), uView.zw), 0.0).rgb;
   if (uBright > 0.0){
     float r = length(p * vec2(1.0, 0.62)), g = uBright * exp(-r * 2.6) * (0.55 + 0.9 * nz(p * 0.7 - vec2(0.0, uT * 0.25)).r);
     col = col * (1.0 + 0.9 * g) + uTint * g * 0.05;
@@ -445,9 +453,17 @@ void main(){
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+  /* 最後一道：上面全部畫在 out 的左下角一塊（像素少、畫得快），這裡放大到整個畫面 */
+  const LAST_FS = `
+varying vec2 vUv;
+uniform sampler2D tOut;
+uniform vec4 uPart;
+FINISH
+void main(){ gl_FragColor = vec4(finish(textureLod(tOut, min(vUv * uPart.xy, uPart.zw), 0.0).rgb), 1.0); }`;
+
   /* ==================== 每次重新長一條裂縫 ==================== */
   const EDGE_N = 512, SEG_MAX = 420, BITS = 48, BIRDS = 13, SPARKS = 380, RUNES = 30;
-  let U = null, M = null, stage = null, mesh = null, rts = null, baked = false, line = null;
+  let U = null, M = null, stage = null, mesh = null, rts = null, baked = false, line = null, grown = -1;
   const edge = new Float32Array(EDGE_N);
   const rnd = (a, b) => a + (b - a) * Math.random(), flip = () => Math.random() < 0.5 ? -1 : 1;
   const edgeAt = y => { const k = SG.clamp((y - Y0) / (Y1 - Y0) * (EDGE_N - 1), 0, EDGE_N - 1.001), i = Math.floor(k); return SG.lerp(edge[i], edge[i + 1], k - i); };
@@ -499,6 +515,7 @@ void main(){
     line.attributes.seg.needsUpdate = line.attributes.par.needsUpdate = true;
     U.uSlant.value = slant; U.uSeed.value = Math.random();
     scatter();
+    grown = -1;
   }
   /* 紙片、紙鳥、火星、符文的出發點都在裂縫上 */
   function scatter() {
@@ -622,13 +639,15 @@ void main(){
     const et = new T.DataTexture(new Uint16Array(EDGE_N), EDGE_N, 1, T.RedFormat, T.HalfFloatType);
     et.minFilter = et.magFilter = T.LinearFilter; et.wrapS = et.wrapT = T.ClampToEdgeWrapping;
     U = warp.uniforms({ tNoise: SG.assets.tex.noise, tEdge: et, tScene: null, tCrack: null, tPage: null, tBack: backTex(), tRune: warp.runes(), tMask: null, tRays: null,
-      uC: new V2(CX, CY), uTint: new V3(1, 1, 1), uSrc: new V4(), uBolt: new V4(), uTips: new V4() });
+      uView: new V4(1, 1, 1, 1), uPart: new V4(1, 1, 1, 1), tOut: null, tTone: null, uC: new V2(CX, CY), uTint: new V3(1, 1, 1), uSrc: new V4(), uBolt: new V4(), uTips: new V4() });
     ('uAspect uPx uT uB uGlow uAmb uGrow uOpen uLen uFront uDark uLeak uSeed uBake uZoom uBright uCore uSlant uTurn uLift uBurn uMask uRay uStep uFlash uFlare uOld').split(' ').forEach(k => { U[k] = { value: 0 }; });
     const make = (o, own) => new T.ShaderMaterial(Object.assign({ depthTest: false, depthWrite: false, uniforms: Object.assign({}, U, own) }, o));
     const over = { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, side: T.DoubleSide };      // 預乘透明度；不標成透明材質，正反面才會一次照順序畫完
     const add = { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, side: T.DoubleSide };
     M = { edge: et,
       line: make({ vertexShader: LINE_VS, fragmentShader: LINE_FS, blending: T.CustomBlending, blendEquation: T.MaxEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor, side: T.DoubleSide }),
+      last: warp.pair({ fragmentShader: LAST_FS, uniforms: { tOut: U.tOut, uPart: U.uPart } }),
+      tone: make({ vertexShader: VS, fragmentShader: TONE_FS }),
       ray: make({ vertexShader: VS, fragmentShader: RAY_FS }) };
 
     const inst = (n, names) => {
@@ -699,6 +718,7 @@ void main(){
       U.uBolt.value.set((P[0] / SG.W - CX) * SG.W / SG.H, 1 - P[1] / SG.H - CY, Math.pow(cl(t / HITS[0]), 0.8) + 0.9 * Math.max(0, t - HITS[0]) / 0.26, S(0, 0.03, t) * (1 - S(HITS[0], 0.42, t)));
     } else U.uBolt.value.w = 0;
     warp.cover = rip ? 1 - S(0.45, 0.85, b) : S(0.50, 0.85, t);
+    warp.sharp = rip ? LOW + (1 - LOW) * S(0.45, 1.10, b) : 1 - (1 - LOW) * S(0.12, 0.45, t);      // 畫面被光、插畫、紙蓋住的那一段，解析度降低一點看不出來
 
     const W = warp.wiz, tn = U.uTint.value;
     W.uC.value.set(CX, CY);
@@ -712,10 +732,11 @@ void main(){
   function buffers() {
     const G = SG.gfx;
     if (rts && rts.w === G.w && rts.h === G.h) return;
+    grown = -1;
     const page = rts && rts.page;                                              // 演到一半改變畫質：舊畫面那一張要留著
     if (rts) Object.keys(rts).forEach(k => { if (rts[k].dispose && k !== 'page') rts[k].dispose(); });
     const rt = (k, o) => new T.WebGLRenderTarget(Math.max(2, Math.round(G.w * k)), Math.max(2, Math.round(G.h * k)), Object.assign({ type: T.HalfFloatType, depthBuffer: false }, o));
-    rts = { w: G.w, h: G.h, out: rt(1), page: page || rt(1), crack: rt(1, { type: T.UnsignedByteType, format: T.RGFormat }), mask: rt(0.25, { type: T.UnsignedByteType }), ray0: rt(0.25), ray1: rt(0.25) };
+    rts = { w: G.w, h: G.h, out: rt(1), tone: rt(1, { format: T.RedFormat }), page: page || rt(LOW), crack: rt(LOW, { type: T.UnsignedByteType, format: T.RGFormat }), mask: rt(0.25, { type: T.UnsignedByteType }), ray0: rt(0.25), ray1: rt(0.25) };
   }
   function draw(names, target) {
     const G = SG.gfx, R = G.renderer;
@@ -723,13 +744,16 @@ void main(){
     names.forEach(k => { mesh[k].visible = true; });
     R.setRenderTarget(target); R.render(stage, G.quadCam);
   }
-  function render() {
-    const G = SG.gfx, R = G.renderer, t = warp.T, pre = t < SWAP;
+  function render(camera, screen) {
+    const G = SG.gfx, R = G.renderer, t = warp.T, pre = t < SWAP, k = warp.view;
     buffers();
-    U.tScene.value = G.hdr.texture; U.uAspect.value = G.w / G.h; U.uPx.value = 1 / G.h;
+    U.tScene.value = G.hdr.texture; U.uAspect.value = G.w / G.h; U.uPx.value = 1 / k.y;
+    warp.part(U.uView.value, k.x, k.y, G.w, G.h); warp.part(U.uPart.value, k.x, k.y, G.w, G.h);
+    rts.out.viewport.set(0, 0, k.x, k.y);
     U.tCrack.value = rts.crack.texture; U.tPage.value = rts.page.texture;
     if (t < SNAP) baked = false;
-    if (pre || !baked) { R.setRenderTarget(rts.crack); R.render(mesh.lines, G.quadCam); }
+    if ((pre || !baked) && U.uFront.value > 0) { rts.tone.viewport.set(0, 0, k.x, k.y); G.pass(M.tone, rts.tone); U.tTone.value = rts.tone.texture; }
+    if ((pre || !baked) && grown !== U.uGrow.value) { grown = U.uGrow.value; R.setRenderTarget(rts.crack); R.render(mesh.lines, G.quadCam); }      // 裂完了就不用再重畫
     // 換場前最後一幀：把舊場景存成插畫。（一次推進好幾步、沒畫到那一幀的話，就拿現在的畫面代替）
     if (t >= SNAP && !baked) { U.uBake.value = 1; draw(['old'], rts.page); U.uBake.value = 0; baked = true; }
     const paper = U.uB.value < 1.0 ? ['L', 'R'] : [];                          // 紙還在畫面裡
@@ -741,8 +765,12 @@ void main(){
       U.tMask.value = rts.ray0.texture; U.uStep.value = 7; G.pass(M.ray, rts.ray1);
     }
     U.tRays.value = rts.ray1.texture; U.tMask.value = rts.mask.texture;
-    draw(pre ? ['old', 'sparks', 'over'] : ['fresh'].concat(paper, ['bits', 'birds', 'sparks', 'over']), rts.out);
-    return rts.out;
+    const over = Math.max(U.uRay.value - 0.004, U.uBolt.value.w - 0.001, U.uFlare.value - 0.001, U.uFlash.value - 0.001) > 0 ? ['over'] : [];      // 光都散了就不用畫
+    draw((pre ? ['old', 'sparks'] : ['fresh'].concat(paper, ['bits', 'birds', 'sparks'])).concat(over), rts.out);
+    if (!screen && !rts.full) rts.full = new T.WebGLRenderTarget(G.w, G.h, { type: T.HalfFloatType, depthBuffer: false });
+    U.tOut.value = rts.out.texture;
+    G.pass(M.last[screen ? 1 : 0], screen ? null : rts.full);
+    return screen ? null : rts.full;
   }
 
   /* 裂縫的光也真的照在 3D 場景上：畫這一幀時借用魔杖那盞點光源，畫完就還（表演正在用的話不借） */

@@ -1,6 +1,7 @@
 /* 渲染管線：場景先畫進 HDR（半精度浮點 + 4 倍多重取樣）的離屏緩衝，再做後製：
  *   1. Bloom：亮部萃取 → 6 層降採樣（13 點濾波）→ 逐層升採樣疊加（帳篷濾波），魔法光、火焰、月光才會有真實的光暈
- *   （換場的時候，泛光之前多一道 js/warp.js 的轉場：吸進黑洞，或像書頁一樣撕開；平常不跑）
+ *   （換場的時候，泛光之前多一道 js/warp.js 的轉場：吸進黑洞，或像書頁一樣撕開；平常不跑。
+ *     後製只剩調色時，轉場的最後一道自己調好色、直接畫到螢幕，下面都不跑，見 gfx.FILM）
  *   2. 合成：曝光、ACES 電影色調映射、色調（表演用的冷暖調色）、暗角、底片顆粒、閃白，最後轉 sRGB 輸出
  * 所有材質都輸出線性 HDR 值（renderer 不做色調映射），色彩管理全部在合成這一步。 */
 (function () {
@@ -146,11 +147,24 @@ void main() {
   gl_FragColor = vec4(m > lim ? c.rgb * (lim / m) : c.rgb, c.a);
 }`;
 
+  /* 調色：HDR 的顏色 → 螢幕上的顏色，跟上面的合成同一套（少了泛光與抗鋸齒）。手機的後製與換場的轉場（warp.js）共用 */
+  var FILM = COMP_FS.slice(COMP_FS.indexOf('vec3 aces('), COMP_FS.indexOf('vec3 bl; float vig;')) + `
+vec3 graded(vec3 c){
+  c *= uExposure;
+  c = mix(c, c * uGrade.rgb, uGrade.a);
+  c += uFlash.rgb * uFlash.a;
+  return film(c * (1.0 - uVignette * smoothstep(0.35, 1.05, length((vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0)))));
+}
+vec3 encode(vec3 c){
+  c = toSRGB(pow(c, vec3(1.0 / uGamma)));
+  return c + (texture2D(tNoise, vUv * uRes / 256.0 + vec2(fract(uTime * 13.7), fract(uTime * 7.3))).b - 0.5) * 0.006 * uDither;
+}`;
+
   /* 手機的後製：電腦版的合成要在調色後的顏色上找邊緣，每個像素為了比較四周，要把同一套調色算 5～9 次。
    * 這裡拆成兩步：先整張調色一次、存成一般的 8 位元圖（TONE），再拿存好的圖抗鋸齒、銳利化（EDGE），每個像素只調色一次。
    * 去孤立亮點（跟 CLEAN_FS 同一套判斷）也併進第一步，不必另外存一張
    * 泛光從 1/4 解析度開始，每一層都先平均再取亮部，孤立的一點平均之後就低於門檻，不必先清 */
-  var TONE_FS = COMP_FS.slice(0, COMP_FS.indexOf('vec3 bl; float vig;')).replace('uniform float uFxaa;', 'uniform float uClean, uLast;') + `
+  var TONE_FS = COMP_FS.slice(0, COMP_FS.indexOf('vec3 aces(')).replace('uniform float uFxaa;', 'uniform float uClean, uLast;') + FILM + `
 float peak(ivec2 p){ vec3 c = texelFetch(tScene, p, 0).rgb; return max(c.r, max(c.g, c.b)); }
 void main(){
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -164,14 +178,9 @@ void main(){
     float lim = second * 1.05 + 0.005;
     if (m > lim) c *= lim / m;
   }
-  vec2 q = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-  c = (c + texture2D(tBloom, vUv).rgb * uBloom) * uExposure;
-  c = mix(c, c * uGrade.rgb, uGrade.a);
-  c += uFlash.rgb * uFlash.a;
-  c = film(c * (1.0 - uVignette * smoothstep(0.35, 1.05, length(q))));
+  c = graded(c + texture2D(tBloom, vUv).rgb * uBloom);
   float l = sqrt(dot(c, vec3(0.299, 0.587, 0.114)));
-  c = toSRGB(pow(c, vec3(1.0 / uGamma)));
-  c += (texture2D(tNoise, vUv * uRes / 256.0 + vec2(fract(uTime * 13.7), fract(uTime * 7.3))).b - 0.5) * 0.006 * uDither;
+  c = encode(c);
   gl_FragColor = vec4(c, uLast > 0.5 ? 1.0 : l);                   // 亮度放在透明度，下一步直接拿來找邊緣；直接上螢幕時一定要是 1，不然顏色會跑掉
 }`;
   var EDGE_FS = `
@@ -201,6 +210,10 @@ void main(){
   var DOWN4_FS = DOWN_FS.replace(/vec3 A = tap[\s\S]*?I \* 0\.125;/, 'vec3 c = (tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))) * 0.25;');
 
   var gfx = SG.gfx = {};
+  /* 給別的著色器直接調好色、畫到螢幕用：gfx.FILM 是 GLSL（finish(HDR 顏色) → 螢幕顏色，要有 vUv），gfx.filmUniforms() 是它要的 uniform，跟合成共用同一份 */
+  var FILM_U = { uExposure: 'float', uGrade: 'vec4', uFlash: 'vec4', uTime: 'float', uVignette: 'float', uGamma: 'float', uRes: 'vec2', uAces: 'float', uDither: 'float' };
+  gfx.FILM = Object.keys(FILM_U).map(function (k) { return 'uniform ' + FILM_U[k] + ' ' + k + ';'; }).join('\n') + '\nuniform sampler2D tNoise;\n' + FILM + '\nvec3 finish(vec3 c){ return encode(graded(c)); }\n';
+  gfx.filmUniforms = function () { var o = { tNoise: gfx.mComp.uniforms.tNoise }; Object.keys(FILM_U).forEach(function (k) { o[k] = gfx.mComp.uniforms[k]; }); return o; };
 
   gfx.init = function (canvas) {
     /* 手機、平板：iPhone 只回報「Apple GPU」，跟 Mac 分不出來，所以看裝置不看顯示卡（iPad 會自稱 Macintosh，要再看有沒有觸控）。
@@ -348,21 +361,22 @@ void main(){
 
   gfx.render = function (camera, time) {
     var R = gfx.renderer, L = gfx.levels, lit = gfx.hdr, warp = SG.warp.on ? SG.warp : null;
+    var c = gfx.mComp.uniforms, clean = gfx.despeckle && !post.off.clean, back = [];
+    c.uTime.value = time; c.tNoise.value = SG.assets.tex.noise;
+    post.items.forEach(function (o) { if (post.off[o.key] && o.mute) back.push(o.mute()); });
     if (warp) warp.before();
     if (!warp || warp.needScene()) {
       R.setRenderTarget(gfx.hdr);
       SG.perf.render(function () { R.render(gfx.scene, camera); });
     }
-    if (warp) lit = warp.render(camera);
-    var clean = gfx.despeckle && !post.off.clean, back = [];
+    // 換場：後製只剩調色的話，轉場的最後一道順便調好色、直接畫到螢幕，不必再多跑一道
+    if (warp) lit = warp.render(camera, post.off.bloom && !clean && !(c.uFxaa.value > 0) && !(c.uSharp.value > 0));
+    if (!lit) { back.forEach(function (f) { f(); }); return; }
     if (clean && !gfx.slim) { gfx.mClean.uniforms.tSrc.value = lit.texture; pass(gfx.mClean, gfx.clean); lit = gfx.clean; }
 
     if (!post.off.bloom) bloom(lit);
 
-    var c = gfx.mComp.uniforms;
-    c.tScene.value = lit.texture; c.tBloom.value = L[0].texture; c.uTime.value = time;
-    c.tNoise.value = SG.assets.tex.noise;
-    post.items.forEach(function (o) { if (post.off[o.key] && o.mute) back.push(o.mute()); });
+    c.tScene.value = lit.texture; c.tBloom.value = L[0].texture;
     if (gfx.slim) {
       gfx.mTone.uniforms.uClean.value = clean ? 1 : 0;
       var edge = c.uFxaa.value > 0 || c.uSharp.value > 0;    // 抗鋸齒、銳利化都關掉：第二步整個省掉

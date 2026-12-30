@@ -13,10 +13,19 @@
  *   cross(t0, t)    往前播的時候：時間從 t0 走到 t，該出的聲音與震動
  *   needScene(t)    這一幀要不要畫 3D 場景
  *   before(t)、after()  這一幀開始畫 3D 場景之前、巫師也疊完之後（可省略）
- *   render(camera)  場景在 SG.gfx.hdr 裡，回傳加工好的 HDR 緩衝，接著照常做泛光與合成
+ *   render(camera, screen)  場景在 SG.gfx.hdr 裡（只畫了左下角 warp.view 那一塊，用 warp.part 換算取樣座標）。
+ *                   screen = true：順便調好色、直接畫到螢幕，回傳 null（預設都走這條）；false：回傳加工好的 HDR 緩衝，接著做泛光等後製。
+ *                   最後一道的材質用 warp.pair 做，兩種各一份
  *   hush(秒)        把還在響的聲音停掉（可省略）
  *   end()           播完或收完：釋放緩衝
  *   warm            載入時停在哪幾秒各畫一次
+ * pose 裡可以設 warp.sharp（0～1）：3D 場景用多少解析度畫。被特效蓋住、拉糊的時候降下來，省最多；開頭與結尾一定要回到 1。
+ *
+ * ---- 效能 ----
+ * 轉場會掉幀，是因為全螢幕特效加在原本的一幀上面。改動時守住三件事，用滿場怪物量，不要只量空場景：
+ *   1. 複雜的計算用低解析度畫，全解析度那一道只查圖
+ *   2. 每個像素要走很多步、查很多次的，先算成表
+ *   3. 最後一道直接畫到螢幕，不要多存一張全螢幕的圖
  *
  * 誰在用：worlds.js 推進時間軸（advance / rewind），gfx.js 在 on 的時候呼叫 render，perf.js 載入時呼叫 warm 先編譯好著色器。
  * 平常 SG.warp.on = false，全部都不跑，暫存的緩衝也會釋放，沒有額外負擔。
@@ -31,8 +40,9 @@
  *   2.52 ～ 2.7   內爆  黑洞和吸積盤往中心塌成一點
  *   2.7  ～ 4.1   爆發  新場景從那一點噴出來，反方向解開螺旋；光的顏色是新場景的色調。最後的扭曲收斂到 0，和平常的畫面一模一樣
  *
- * 做法：場景先照常畫進 HDR 緩衝，換場時多一道全螢幕的 pass 把它扭曲（在泛光與色調映射之前，所以黑洞的光是真的 HDR 光）。
- *   黑洞    每個像素射一條光線，照史瓦西黑洞的公式一步步彎曲，穿過吸積盤的平面就取一次盤面 —— 盤子後半圈被折到黑洞上方是算出來的，不是畫的
+ * 做法：場景先照常畫進 HDR 緩衝，換場時分兩道把它扭曲：光效與「怎麼扭曲」用一半的解析度算（FX_FS），再用全解析度照著去拿場景的顏色（FS）。
+ * 都在色調映射之前，所以黑洞的光是真的 HDR 光。
+ *   黑洞    光線照史瓦西黑洞的公式彎曲，載入時先算成一張表（rays）；穿過吸積盤的平面就取一次盤面 —— 盤子後半圈被折到黑洞上方是算出來的，不是畫的
  *   吸入    把畫面當成往中心流的流體：現在在半徑 r 的東西，原本在 √(r² + A)；A 越大吸進去越多。角度差 = W × ln(原本的半徑 / 現在的半徑)，就是對數螺旋
  *   動態模糊與色散  沿著流線取幾個不同的 A，紅綠藍的權重錯開
  *   巫師    另外畫一張去背的，疊在扭曲後的畫面上；被黑洞照著所以壓成剪影，朝著光的那一側有輪廓光 */
@@ -51,19 +61,30 @@
   };
 
   /* on = 正在播；T = 播到第幾秒；SWAP、DUR = 目前這一種的；cover = 場景被遮住多少（overlay.js 的準星跟著淡掉）；
+   * sharp = 3D 場景用多少解析度畫（寬高的比例，view = 實際的寬高），pose 裡可以改；
    * style = 選了哪一種（播到一半換的話，下一次才生效）；wiz = 疊回巫師用的參數 */
-  const warp = SG.warp = { on: false, T: 0, SWAP: 0, DUR: 0, cover: 0, style: '', styles: {}, wiz: null, TINT: TINT };
+  const warp = SG.warp = { on: false, T: 0, SWAP: 0, DUR: 0, cover: 0, style: '', styles: {}, wiz: null, TINT: TINT, sharp: 1, view: new T.Vector2() };
 
   const VS = 'varying vec2 vUv;\nvoid main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
-  const FS = `
+  /* 畫面分兩道畫，光效那一道用一半的解析度（像素剩四分之一；不用畫場景的虛空那段有餘裕，用三分之二）：
+   *   FX_FS  光效。黑洞、星雲、碎光、燒著的邊，全是柔的光，放大看不出來。oFx：rgb = 加上去的光，a = 場景還看得到多少；
+   *          順便算好場景怎麼扭曲。oFlow：xy = 這個像素要去場景的哪裡拿顏色（差多少），zw = 拖影的方向與長度
+   *   FS     照著 oFlow 去拿場景的顏色，全解析度，只查圖不用再算。平常的後製只剩調色時順便調好色、直接畫到螢幕，不必多存一張全螢幕的圖再抄一次 */
+  const FX = 0.5, FX_MAX = 0.66;
+  const HEAD = `
 varying vec2 vUv;
-uniform sampler2D tScene, tNoise, tRune;
 uniform vec2 uC;
-uniform float uAspect, uPx;
+uniform float uAspect, uPx;        // uPx：這一道的一個像素多高（畫面高 = 1）
 uniform float uScene;              // 場景的亮度；0 = 這一幀完全沒有場景
+uniform float uR, uDisc;           // 黑洞的半徑（畫面高 = 1）、盤面亮度
+`;
+  const FX_FS = HEAD + `
+layout(location = 0) out vec4 oFx;
+layout(location = 1) out vec4 oFlow;
 uniform float uA, uW, uE, uTear, uSmear, uZoom;
-uniform float uR, uDisc, uOuter, uSpin, uFall;      // 黑洞的半徑（畫面高 = 1）、盤面亮度、外徑（史瓦西半徑的倍數）、轉動、往內流
+uniform sampler2D tNoise, tRune, tRay;
+uniform float uOuter, uSpin, uFall;      // 盤面的外徑（史瓦西半徑的倍數）、轉動、往內流
 uniform vec3 uN, uU, uV;           // 吸積盤的法線與盤面上的兩個軸
 uniform float uTw, uFlow, uDust, uFlash, uBurn;
 uniform vec3 uTint, uTip;       // uTip：魔杖尖端所在的流線（角度、半徑）、能量的強度
@@ -107,28 +128,27 @@ vec4 disc(vec3 hit, float rho, vec3 dir){
   return vec4(col * uDisc, clamp(body * (0.30 + 0.75 * fil), 0.0, 0.93) * min(uDisc, 1.0));
 }
 
-/* 黑洞：回傳 rgb = 盤面的光、a = 後面還看得到多少 */
+/* 黑洞：回傳 rgb = 盤面的光、a = 後面還看得到多少。
+ * 光線怎麼彎只跟它離中心多遠（b）有關，所以載入時先算好一張表 tRay（下面的 rays）：每一條光線繞到某個角度時離中心多遠、朝哪個方向。
+ * 光線走在「視線與中心」的平面上，這個平面跟盤面只交在一條線上，所以查那條線的角度就知道打在盤面的哪裡，不必一步一步走 */
 vec4 hole(vec2 p){
   vec2 q = p / uR * 2.598;                                  // 換成以史瓦西半徑為 1 的單位；2.598 = 暗影的半徑
-  float b = length(q), h2 = b * b, left = 1.0;
+  float b = length(q), left = 1.0;
   vec3 col = vec3(0.0);
-  float R0 = uOuter * 1.35;
-  if (b > R0) return vec4(0.0, 0.0, 0.0, 1.0);
-  vec3 x = vec3(q, -R0), v = vec3(0.0, 0.0, 1.0);
-  float side = dot(x, uN), again = 1.0, soft = smoothstep(2.60, 2.95, b);   // 貼著暗影邊緣、繞了好幾圈的光線太細會閃，淡掉
-  for (int i = 0; i < 26; i++){
-    float r2 = dot(x, x), r = sqrt(r2);
-    if (r < 1.02 || (x.z > 0.0 && r > R0)) break;
-    float dt = r * 0.23;
-    v -= x * (1.5 * h2 / (r2 * r2 * r)) * dt;
-    vec3 y = x + v * dt;
-    float s = dot(y, uN);
-    if (side * s < 0.0){
-      vec3 hit = mix(x, y, side / (side - s));
-      float rho = length(hit);
-      if (rho > 2.3 && rho < uOuter * 1.35){ vec4 c = disc(hit, rho, v) * (hit.z > 0.0 ? min(again, soft) : again); col += c.rgb * left; left *= 1.0 - c.a; again = soft; }
+  if (b > uOuter * 1.35) return vec4(0.0, 0.0, 0.0, 1.0);
+  vec2 e = q / max(b, 1e-4);
+  float soft = smoothstep(2.65, 3.0, b), again = 1.0;      // 貼著暗影邊緣、繞了好幾圈的光線太細會閃，淡掉
+  float f = atan(uN.z, dot(e, uN.xy)); if (f < 0.0) f += TAU * 0.5;
+  for (int i = 0; i < 3; i++){                              // 依序是第一次、第二次、第三次穿過盤面
+    vec4 k = textureLod(tRay, vec2(sqrt(b / RAY0), f / (TAU * 1.5)), 0.0);
+    float rho = 1.0 / max(k.x, 1e-3);
+    if (rho > 2.3 && rho < uOuter * 1.35){
+      vec3 hit = vec3(e * sin(f), -cos(f)) * rho;
+      vec4 c = disc(hit, rho, vec3(e * k.y, k.z)) * (hit.z > 0.0 ? min(again, soft) : again);
+      col += c.rgb * left; left *= 1.0 - c.a;
     }
-    x = y; side = s;
+    again = soft; if (soft <= 0.0) break;
+    f += TAU * 0.5;
   }
   // 事件視界：裡面全黑，邊緣一點點柔化；外側貼著一圈很細、斷斷續續的光子
   float shade = smoothstep(2.42, 2.72, b);
@@ -142,11 +162,12 @@ float motes(float tw, float L, float r, float N, float M, float sp, float seed){
   float gx = tw * N, col = mod(floor(gx), N);
   float gy = L * M + uFlow * sp + h3(vec2(col, seed)).x * 9.0;
   vec3 h = h3(vec2(col, floor(gy)) + seed * 1.7);
+  if (h.x < 0.66) return 0.0;                                // 三分之二的格子是空的
   float x = fract(gx) - 0.25 - 0.5 * h.y, y = fract(gy);
-  float w = max(0.055, 1.3 * uPx * N / (TAU * r));           // 至少一個多像素寬，靠近中心時不會閃
+  float one = uPx * N / (TAU * r), w = max(0.055, one);       // 至少一個像素寬，靠近中心時不會閃；因此變寬的份從亮度扣掉
   float len = 0.25 + 0.6 * h.z;
   float along = smoothstep(0.0, 0.06, y) * (1.0 - smoothstep(0.06, len, y));
-  return step(0.66, h.x) * exp(-x * x / (w * w)) * along * (0.12 + 1.3 * h.y * h.y * h.y);
+  return exp(-x * x / (w * w)) * along * (0.12 + 1.3 * h.y * h.y * h.y) * max(0.055, one * 0.65) / w;
 }
 
 void main(){
@@ -155,7 +176,9 @@ void main(){
   float tw = th - uTw * L / TAU;                             // 沿著螺旋流線不變的角度
   vec2 d = p / r;
   vec3 col = vec3(0.0);
-  float fab = 0.0, burn = 0.0, heat = 0.0;
+  float fab = 0.0, burn = 0.0, heat = 0.0;                   // fab = 場景這塊布還在不在
+
+  oFlow = vec4(0.0);
 
   /* ---- 場景這塊布 ---- */
   if (uScene > 0.0){
@@ -163,9 +186,13 @@ void main(){
     float lens = rr - uE / rr;                               // 重力透鏡：愛因斯坦環以內看到的是反過來的背面
     float win = mix(1.0 - smoothstep(0.34, 0.92, r), 1.0, uTear);   // 還沒撕開之前，畫面的邊緣是釘住的
     float base = uA * win + uE * 0.15;
-    float s0 = sqrt(lens * lens + base), ln0 = max(0.0, log(s0 / rr));
-    float a0 = uW * ln0, c0 = cos(a0), n0 = sin(a0);
+    float s0 = sqrt(lens * lens + base), a0 = uW * max(0.0, log(s0 / rr)), c0 = cos(a0), n0 = sin(a0);
     vec2 q0 = vec2(d.x * c0 - d.y * n0, d.x * n0 + d.y * c0) * s0;
+    // 沿著流線再往前一點的位置，兩個相減就是拖影的方向
+    float s1 = sqrt(lens * lens + base * (1.0 + uSmear)), a1 = uW * max(0.0, log(s1 / rr)) * (1.0 + 0.35 * uSmear), c1 = cos(a1), n1_ = sin(a1);
+    oFlow = vec4((q0 - p) / as, (vec2(d.x * c1 - d.y * n1_, d.x * n1_ + d.y * c1) * s1 - q0) / as);
+    fab = 1.0;
+    if (uTear > 0.0){
     // 離原本畫面邊緣多遠（正 = 已經在畫面外）；雜訊把邊緣啃成一條一條的
     vec2 e = abs(q0 + (uC - 0.5) * as) - as * 0.5;
     float sd = max(e.x, e.y);
@@ -175,23 +202,6 @@ void main(){
     float k = clamp(s0 / rr, 1.0, 5.0);                      // 越靠近中心邊緣被拉得越寬，換算回畫面上的寬度
     burn = uTear * (exp(-abs(edge) * 62.0 / k) + 0.30 * exp(-abs(edge) * 13.0 / k) * step(0.0, edge));
     heat = n2;
-    if (fab > 0.002){
-      vec3 acc = vec3(0.0), sum = vec3(0.0);
-      float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;   // 取樣點逐像素錯開，拉長的地方才不會看到一格一格的殘影
-      for (int i = 0; i < 7; i++){
-        float j = (float(i) + jit) / 3.0 - 1.0;
-        float m = 1.0 + uSmear * j;
-        float s = sqrt(lens * lens + base * m), an = uW * max(0.0, log(s / rr)) * (1.0 + 0.35 * uSmear * j);
-        float cs = cos(an), sn = sin(an);
-        vec2 q = vec2(d.x * cs - d.y * sn, d.x * sn + d.y * cs) * s;
-        vec3 w = mix(vec3(1.0), clamp(vec3(1.0 - abs(j - 0.62) * 1.15, 1.0 - abs(j) * 1.15, 1.0 - abs(j + 0.62) * 1.15), 0.0, 1.0) + 0.12, 0.55);
-        acc += textureLod(tScene, uC + q / as, 0.0).rgb * w; sum += w;
-      }
-      vec3 sc = min(acc / sum, vec3(30.0));
-      // 靠近洞口的光被拉走：變暗、偏紫
-      float near = uR > 0.0 ? smoothstep(3.6, 0.9, r / uR) : 0.0;
-      sc *= mix(vec3(1.0), vec3(0.42, 0.30, 0.66), near * min(1.0, uDisc));
-      col = sc * uScene;
     }
   }
 
@@ -203,7 +213,7 @@ void main(){
     float neb = smoothstep(0.38, 0.86, a * 0.55 + b * 0.38 + c * 0.16);
     vec3 v = vec3(0.0035, 0.0024, 0.0085) + mix(vec3(0.014, 0.030, 0.105), vec3(0.074, 0.020, 0.098), smoothstep(0.35, 0.65, a)) * neb * neb + vec3(0.16, 0.062, 0.030) * neb * neb * neb * smoothstep(0.42, 0.80, c);
     v *= 1.0 - 0.55 * smoothstep(0.45, 1.05, r);
-    col = mix(v, col, fab);
+    col = v * (1.0 - fab);
   }
   // 收尾：中心還沒解開的那個結，包在一團越縮越小的光裡
   if (uBurn > 0.5 && uR < 0.0006) col += uTint * 0.75 * exp(-r * r / (min(uA, 0.11) * 0.55 + 1e-5)) * smoothstep(0.0, 0.006, uA);
@@ -213,7 +223,7 @@ void main(){
   /* ---- 黑洞 ---- */
   if (uR > 0.0006){
     vec4 bh = hole(p);
-    col = col * bh.a + bh.rgb;
+    col = col * bh.a + bh.rgb; fab *= bh.a;
     // 盤面照亮周圍的塵埃：由中心往外很快變淡
     float g = uR / (r + uR * 0.4);
     col += vec3(0.20, 0.075, 0.22) * g * g * g * 0.55 * uDisc * smoothstep(0.8, 1.7, r / uR);
@@ -227,7 +237,7 @@ void main(){
     float off = (fract(tw - uTip.x + 0.5) - 0.5) * TAU * r;   // 離流線多遠
     float x1 = off + (w1 * 0.10 + w2 * 0.035) * (1.0 - t), x2 = off - (w1 * 0.07 - w2 * 0.06) * (1.0 - t);
     float pul = 0.45 + 0.9 * smoothstep(0.35, 0.75, nz(vec2(L * 0.9 + uFlow * 1.6, 0.11)).r);
-    float core = 0.0016 / (abs(x1) + 0.0016) + 0.6 * 0.0011 / (abs(x2) + 0.0011);
+    float w0 = max(0.0016, uPx * 0.9), w9 = max(0.0011, uPx * 0.7), core = 0.0016 / (abs(x1) + w0) + 0.6 * 0.0011 / (abs(x2) + w9);   // 光芯至少一個像素寬，不會斷斷續續
     col += (vec3(1.0, 0.80, 0.58) * core * core * 1.1 + vec3(0.42, 0.17, 0.95) * (exp(-abs(x1) * 70.0) + 0.6 * exp(-abs(x2) * 90.0)) * 0.20) * env * pul * uTip.z;
   }
 
@@ -247,7 +257,33 @@ void main(){
     col += mix(vec3(0.62, 0.36, 1.2), uTint, uBurn) * uFlash * (0.55 * exp(-r * mix(15.0, 5.2, ray)) + 0.10 * ray * ray * exp(-r * 2.6));
     col += vec3(1.0, 0.94, 0.84) * uFlash * 1.5 * exp(-r * r * 420.0);
   }
-  gl_FragColor = vec4(col, 1.0);
+  oFx = vec4(col, fab);
+}`;
+
+  const FS = HEAD + `
+uniform sampler2D tScene, tFx, tFlow;
+uniform vec4 uFxView;              // 光效、扭曲那兩張也只畫了一部分
+uniform vec4 uView;                // 場景只畫在緩衝的左下角這麼大一塊（寬、高的比例）；取樣最多到哪裡
+FINISH
+void main(){
+  vec2 at = min(vUv * uFxView.xy, uFxView.zw);
+  vec4 fx = textureLod(tFx, at, 0.0);
+  vec3 col = fx.rgb;
+  if (uScene * fx.a > 0.002){
+    vec4 f = textureLod(tFlow, at, 0.0);
+    // 動態模糊與色散：沿著流線取幾個點，紅綠藍的權重錯開。拖得越長取得越多
+    float far = dot(f.zw, f.zw), n = far > 1.0e-4 ? 7.0 : far > 4.0e-6 ? 5.0 : far > 1.0e-7 ? 3.0 : 1.0, jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));   // 取樣點逐像素錯開，拉長的地方才不會看到一格一格的殘影
+    vec3 acc = vec3(0.0), sum = vec3(0.0);
+    for (float i = 0.0; i < n; i++){
+      float j = n > 1.0 ? (i + jit) / n * 2.4 - 1.2 : 0.0;
+      vec3 w = mix(vec3(1.0), clamp(vec3(1.0 - abs(j - 0.62) * 1.15, 1.0 - abs(j) * 1.15, 1.0 - abs(j + 0.62) * 1.15), 0.0, 1.0) + 0.12, 0.55);
+      acc += textureLod(tScene, clamp((vUv + f.xy + f.zw * j) * uView.xy, vec2(0.0), uView.zw), 0.0).rgb * w; sum += w;
+    }
+    // 靠近洞口的光被拉走：變暗、偏紫
+    float near = uR > 0.0 ? smoothstep(3.6, 0.9, length((vUv - uC) * vec2(uAspect, 1.0)) / uR) : 0.0;
+    col += min(acc / sum, vec3(30.0)) * mix(vec3(1.0), vec3(0.42, 0.30, 0.66), near * min(1.0, uDisc)) * uScene * fx.a;
+  }
+  gl_FragColor = vec4(finish(col), 1.0);
 }`;
 
   /* 巫師疊回去：uLit = 原本的光還剩多少（剪影），uRim = 朝黑洞那一側的輪廓光 */
@@ -257,6 +293,7 @@ uniform sampler2D tWiz;
 uniform vec2 uC;
 uniform float uAspect, uK, uLit, uRim;
 uniform vec3 uRimC;
+FINISH
 void main(){
   vec4 w = textureLod(tWiz, vUv, 0.0);
   if (w.a < 0.004) discard;
@@ -266,10 +303,10 @@ void main(){
   float lum = dot(w.rgb, vec3(0.3, 0.5, 0.2));
   // 只有邊緣一線是亮的，往裡很快暗下去；布料原本的明暗還看得到，不會像塗了一層漆
   vec3 c = w.rgb * uLit + uRimC * uRim * rim * rim * (0.25 + 1.5 * lum / (lum + 0.05));
-  gl_FragColor = vec4(c, w.a * uK);
+  gl_FragColor = vec4(finish(c), w.a * uK);
 }`;
 
-  let mat = null, wizMat = null, rt = null, runes = null, wizMats = [], hidden = false, cur = null;
+  let fx = null, mats = null, wizMat = null, out = null, light = null, runes = null, wizMats = [], hidden = false, cur = null, crisp = FX;     // crisp = 光效用多少解析度畫
   const P = [0, 0, 0, 0], clear = new T.Color();
 
   /* 符文圖集：16 個如尼字母排成一列。先畫一層暈開的、再畫一層細的，筆畫有粗細 */
@@ -295,18 +332,60 @@ void main(){
   };
 
   warp.uniforms = o => { const r = {}; Object.keys(o).forEach(function (k) { r[k] = { value: o[k] }; }); return r; };
+  /* 最後一道要兩種：[0] 輸出 HDR，後面還有泛光等後製；[1] 順便調好色、直接畫到螢幕（gfx.js 的 FILM） */
+  const pair = warp.pair = function (o) {
+    return [0, 1].map(d => new T.ShaderMaterial(Object.assign({ vertexShader: VS, depthTest: false, depthWrite: false }, o, {
+      fragmentShader: o.fragmentShader.replace('FINISH', d ? SG.gfx.FILM : 'vec3 finish(vec3 c){ return c; }'),
+      uniforms: d ? Object.assign({}, o.uniforms, SG.gfx.filmUniforms()) : o.uniforms })));
+  };
+  /* 黑洞怎麼彎曲光線的表：橫的是光線離中心多遠（b，靠近暗影的地方取得比較密），直的是繞到哪個角度（0 = 朝鏡頭這一側，往外轉 270×2 度）。
+   * 每一格 = 1 / 離中心多遠（1 = 掉進去了、0 = 飛走了）、光線的方向。照史瓦西黑洞的公式一步步走，載入時算一次，不到 10 毫秒 */
+  const RAY0 = 14.85, RAY_W = 512, RAY_H = 192;           // 從離中心多遠的地方出發（盤面最大的外徑 11 × 1.35）；表的大小
+  function rays() {
+    const data = new Uint16Array(RAY_W * RAY_H * 4), half = T.DataUtils.toHalfFloat, cr = (ax, ay, bx, by) => ax * by - ay * bx;
+    for (let i = 0; i < RAY_W; i++) {
+      const b = RAY0 * Math.pow((i + 0.5) / RAY_W, 2), seg = [];
+      let x = b, z = -RAY0, vx = 0, vz = 1, a = Math.atan2(x, -z), gone = 0;
+      for (let s = 0; s < 26; s++) {
+        const r2 = x * x + z * z, r = Math.sqrt(r2), dt = r * 0.23, k = 1.5 * b * b / (r2 * r2 * r) * dt;
+        if (r < 1.02) { gone = 1; break; }
+        if (z > 0 && r > RAY0) break;
+        vx -= x * k; vz -= z * k;
+        const X = x + vx * dt, Z = z + vz * dt, A = a + Math.atan2(cr(-z, x, -Z, X), x * X + z * Z);
+        seg.push([a, A, x, z, X, Z, vx, vz]);
+        x = X; z = Z; a = A;
+      }
+      for (let j = 0, n = 0; j < RAY_H; j++) {
+        const f = (j + 0.5) / RAY_H * Math.PI * 3, o = (j * RAY_W + i) * 4;
+        while (n < seg.length && seg[n][1] < f) n++;
+        const s = seg[n];
+        if (!s) { data[o] = half(gone); continue; }
+        if (f < s[0]) { data[o] = half(1 / RAY0); data[o + 2] = half(1); continue; }
+        // 這一段直線跟「角度 f 的那條線」交在哪裡
+        const dx = Math.sin(f), dz = -Math.cos(f), p = cr(s[2], s[3], dx, dz), q = cr(s[4], s[5], dx, dz), k = p / (p - q || 1e-9), v = Math.hypot(s[6], s[7]);
+        data[o] = half(Math.min(1, 1 / Math.max(1e-3, Math.hypot(SG.lerp(s[2], s[4], k), SG.lerp(s[3], s[5], k)))));
+        data[o + 1] = half(s[6] / v); data[o + 2] = half(s[7] / v);
+      }
+    }
+    const t = new T.DataTexture(data, RAY_W, RAY_H, T.RGBAFormat, T.HalfFloatType);
+    t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true;
+    return t;
+  }
+
   function init() {
-    if (mat) return;
-    const u = { tScene: null, tNoise: SG.assets.tex.noise, tRune: warp.runes(), uC: new T.Vector2(CX, CY), uN: new T.Vector3(), uU: new T.Vector3(), uV: new T.Vector3(), uTint: new T.Vector3(1, 1, 1), uTip: new T.Vector3() };
+    if (fx) return;
+    const u = { tScene: null, tFx: null, tFlow: null, tNoise: SG.assets.tex.noise, tRune: warp.runes(), tRay: rays(), uView: new T.Vector4(1, 1, 1, 1), uFxView: new T.Vector4(1, 1, 1, 1), uC: new T.Vector2(CX, CY), uN: new T.Vector3(), uU: new T.Vector3(), uV: new T.Vector3(), uTint: new T.Vector3(1, 1, 1), uTip: new T.Vector3() };
     'uAspect uPx uScene uA uW uE uTear uSmear uZoom uR uDisc uOuter uSpin uFall uTw uFlow uDust uFlash uBurn'.split(' ').forEach(function (k) { u[k] = 0; });
-    mat = new T.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false, uniforms: warp.uniforms(u) });
+    const U = warp.uniforms(u);
+    fx = new T.ShaderMaterial({ glslVersion: T.GLSL3, vertexShader: VS, fragmentShader: FX_FS.replace(/RAY0/g, RAY0.toFixed(2)), depthTest: false, depthWrite: false, uniforms: Object.assign({}, U, { uPx: { value: 0 } }) });
+    mats = pair({ fragmentShader: FS, uniforms: U });
   }
 
   /* ---------- 時間軸 → 每個參數 ---------- */
   const cl = x => x < 0 ? 0 : x > 1 ? 1 : x, S = SG.smooth;
   const AX = new T.Vector3(), E = new T.Euler(), M = new T.Matrix4();
   function pose(t, to) {
-    const U = mat.uniforms, set = (k, v) => { U[k].value = v; };
+    const U = fx.uniforms, set = (k, v) => { U[k].value = v; };
     if (to) U.uTint.value.fromArray(TINT[to]);
     const pre = t < BURST, eat = cl((t - 0.95) / 1.03), fall = cl((t - 2.52) / 0.18), b = t - BURST, u = cl(b / 0.92);
     const end = 1 - S(3.4, DUR - 0.04, t);                   // 收尾：最後一段全部收斂到 0
@@ -359,6 +438,9 @@ void main(){
       U.uTip.value.set((Math.atan2(y, x) - U.uTw.value * Math.log(r)) / SG.TAU, r, S(0.05, 0.45, t) * (1 - fall));
     }
     warp.cover = pre ? S(1.2, 1.7, t) : 1 - S(0.25, 0.7, b);
+    // 場景用多少解析度畫：開始扭曲後慢慢降，拉扯得最糊的那一段只用一半，看不出來
+    warp.sharp = pre ? 1 - 0.27 * S(0.05, 0.45, t) - 0.23 * S(0.8, 1.25, t) : 0.5 + 0.23 * S(0.30, 0.70, b) + 0.27 * S(0.80, 1.25, b);
+    crisp = FX + (FX_MAX - FX) * S(1.75, COVER0, t) * (1 - S(2.5, BURST - 0.09, t));
 
     const W = warp.wiz;
     W.uC.value.set(CX, CY);
@@ -384,9 +466,10 @@ void main(){
       if (wizMats.indexOf(o.material) < 0) wizMats.push(o.material);
     });
   }
-  function drawWizard(camera, out) {
-    const W = SG.wizard, G = SG.gfx, R = G.renderer, scene = G.scene, box = G.hdr.scissor;
-    if (!W || !W.group || !W.group.visible || wizMat.uniforms.uK.value <= 0) return;
+  /* target = 疊在哪一張上面，null = 已經調好色的螢幕 */
+  function drawWizard(camera, target) {
+    const W = SG.wizard, G = SG.gfx, R = G.renderer, scene = G.scene, box = G.hdr.scissor, over = wizMat[target ? 0 : 1];
+    if (!W || !W.group || !W.group.visible || warp.wiz.uK.value <= 0) return;
     // 只處理巫師附近那一塊畫面
     const g = W.group.position, k = G.h / SG.H;
     camera.project2(g.x, g.y + 1.0, g.z, P);
@@ -399,34 +482,46 @@ void main(){
     hide(false);
     scene.background = null; scene.matrixWorldAutoUpdate = false; R.shadowMap.autoUpdate = false;
     camera.layers.set(LAYER); R.setClearColor(0x000000, 0);
-    [G.hdr, out].forEach(function (t) { t.scissorTest = true; t.scissor.set(x0, y0, x1 - x0, y1 - y0); });
+    [G.hdr, target].forEach(function (t) { if (t) { t.scissorTest = true; t.scissor.set(x0, y0, x1 - x0, y1 - y0); } });
+    if (!target) { R.setScissorTest(true); R.setScissor(x0, y0, x1 - x0, y1 - y0); }
     R.setRenderTarget(G.hdr);
     R.render(scene, camera);
     camera.layers.mask = mask; R.setClearColor(clear, ca);
     scene.background = bg; scene.matrixWorldAutoUpdate = true; R.shadowMap.autoUpdate = auto;
-    wizMat.uniforms.tWiz.value = G.hdr.texture;
+    warp.wiz.tWiz.value = G.hdr.texture;
     R.autoClear = false;
-    G.pass(wizMat, out);
+    G.pass(over, target);
     R.autoClear = true;
-    G.hdr.scissorTest = out.scissorTest = false;
-    box.set(0, 0, G.w, G.h); out.scissor.copy(box);
+    G.hdr.scissorTest = false; box.set(0, 0, G.w, G.h);
+    if (target) { target.scissorTest = false; target.scissor.copy(box); } else { R.setScissorTest(false); R.setScissor(0, 0, G.w, G.h); }
   }
 
   /* ---------- 黑洞的畫面 ---------- */
   /* 這一幀要不要畫 3D 場景：虛空裡看不到場景，省下來。剛換過去先畫兩三幀（貼圖、陰影趁看不到的時候上傳），爆發前再開始畫 */
   function needScene(t) { return t < COVER0 || (t >= SWAP && t < SWAP + 0.05) || t > BURST - 0.09; }
-  /* 扭曲後的畫面（HDR） */
-  function render() {
-    const G = SG.gfx, U = mat.uniforms;
-    if (!rt || rt.width !== G.w || rt.height !== G.h) {
-      if (rt) rt.dispose();
-      rt = new T.WebGLRenderTarget(G.w, G.h, { type: T.HalfFloatType, depthBuffer: false });
-    }
-    U.tScene.value = G.hdr.texture;
+  const buffer = (old, w, h, two) => {                         // two = 一次畫兩張（光效、怎麼扭曲）
+    if (old && old.width === w && old.height === h) return old;
+    if (old) old.dispose();
+    const o = { type: T.HalfFloatType, depthBuffer: false };
+    if (!two) return new T.WebGLRenderTarget(w, h, o);
+    const t = new T.WebGLMultipleRenderTargets(w, h, 2, o);
+    t.texture.forEach(x => { x.type = T.HalfFloatType; x.minFilter = x.magFilter = T.LinearFilter; x.generateMipmaps = false; });
+    return t;
+  };
+  /* 扭曲後的畫面。screen = 直接調好色畫到螢幕（回傳 null），不然畫進 HDR 緩衝給後製用 */
+  function render(camera, screen) {
+    const G = SG.gfx, U = fx.uniforms, k = warp.view;
+    light = buffer(light, Math.ceil(G.w * FX_MAX), Math.ceil(G.h * FX_MAX), true);
+    const lw = Math.ceil(G.w * crisp), lh = Math.ceil(G.h * crisp);
+    light.viewport.set(0, 0, lw, lh);
+    if (!screen) out = buffer(out, G.w, G.h);
     U.uAspect.value = G.w / G.h;
-    U.uPx.value = 1 / G.h;
-    G.pass(mat, rt);
-    return rt;
+    U.uPx.value = 1 / lh; warp.part(U.uFxView.value, lw, lh, light.width, light.height); mats[0].uniforms.uPx.value = 1 / G.h;
+    G.pass(fx, light);
+    U.tFx.value = light.texture[0]; U.tFlow.value = light.texture[1]; U.tScene.value = G.hdr.texture;
+    warp.part(U.uView.value, k.x, k.y, G.w, G.h);
+    G.pass(mats[screen ? 1 : 0], screen ? null : out);
+    return screen ? null : out;
   }
 
   /* 吸進去的聲音跟時間軸等長，爆發那一刻斷掉；倒著收回去時要能提早停，所以用持續音的把手來播（從 t 秒的地方接著播） */
@@ -458,26 +553,36 @@ void main(){
   };
 
   /* ---------- 給 gfx.js ---------- */
-  warp.needScene = function () { return warp.warming || cur.needScene(warp.T); };
+  warp.needScene = function () { return warp.warming ? warp.warming > 1 : cur.needScene(warp.T); };
+  /* 緩衝只畫了左下角 w × h：取樣座標要乘多少（x y）、最多到哪裡（z w） */
+  warp.part = (v, w, h, W, H) => v.set(w / W, h / H, (w - 0.5) / W, (h - 0.5) / H);
+  /* 場景只畫在緩衝左下角 warp.view 這麼大一塊（warp.sharp = 寬高的比例），像素少、畫得快 */
+  function view(k) {
+    const G = SG.gfx, t = G.hdr, w = Math.ceil(G.w * k), h = Math.ceil(G.h * k);
+    warp.view.set(w, h);
+    t.viewport.set(0, 0, w, h); t.scissor.set(0, 0, w, h); t.scissorTest = k < 1;
+  }
   warp.before = function () {                                // 畫主場景之前
     hide(warp.wiz.uK.value >= 1);
+    view(warp.sharp);
     if (cur.before) cur.before(warp.T);
   };
-  warp.render = function (camera) {
-    const out = cur.render(camera);
+  /* screen = 後製只剩調色，直接畫到螢幕就好。回傳 null = 已經畫到螢幕了，不然是要接著做後製的 HDR 緩衝 */
+  warp.render = function (camera, screen) {
+    const to = cur.render(camera, screen);
     warp.wiz.uAspect.value = SG.gfx.w / SG.gfx.h;
     hide(false);
-    drawWizard(camera, out);
+    view(1);
+    drawWizard(camera, to);
     if (cur.after) cur.after();
-    return out;
+    return to;
   };
 
   /* ---------- 給 worlds.js ---------- */
   function start() {
     if (!wizMat) {
-      wizMat = new T.ShaderMaterial({ vertexShader: VS, fragmentShader: WIZ_FS, depthTest: false, depthWrite: false, transparent: true,
-        uniforms: warp.uniforms({ tWiz: null, uC: new T.Vector2(CX, CY), uAspect: 1, uK: 0, uLit: 1, uRim: 0, uRimC: new T.Vector3() }) });
-      warp.wiz = wizMat.uniforms;
+      warp.wiz = warp.uniforms({ tWiz: null, uC: new T.Vector2(CX, CY), uAspect: 1, uK: 0, uLit: 1, uRim: 0, uRimC: new T.Vector3() });
+      wizMat = pair({ fragmentShader: WIZ_FS, transparent: true, uniforms: warp.wiz });
     }
     cur.init();
     warp.on = true; warp.T = 0;
@@ -488,7 +593,7 @@ void main(){
     if (cur.hush) cur.hush(0.1);
     cur.end();
     hide(false);
-    warp.on = false; warp.T = 0; warp.cover = 0;
+    warp.on = false; warp.T = 0; warp.cover = 0; warp.sharp = 1;
     pick();
   }
   /* 往前 dt 秒。to = 要去的場景（決定光色）；回傳 true = 這一步剛好跨過換場的時間點 */
@@ -512,20 +617,19 @@ void main(){
    * all = 其他幾種也要：只有開著開發工具（面板可以換）才需要，正式版不會白白載入用不到的那一種 */
   const dev = SG.qs.get('dev'), choosable = dev !== null ? dev !== '0' : SG.CFG.devTools;
   warp.warm = function (draw, all) {
-    warp.warming = true;
     try {
       [warp.style].concat(all && choosable ? Object.keys(warp.styles).filter(k => k !== warp.style) : []).forEach(function (key) {
         cur = warp.styles[key];
         cur.warm.forEach(function (t) {
           start();
-          warp.T = t; cur.pose(t, 'castle');
-          if (draw) { SG.gfx.renderer.initTexture(warp.runes()); draw(); draw = null; } else { warp.before(); warp.render(SG.cam); }
+          warp.T = t; cur.pose(t, 'castle'); warp.warming = draw ? 2 : 1;      // 2 = 連場景一起畫
+          if (draw) { SG.gfx.renderer.initTexture(warp.runes()); draw(); draw = null; } else SG.gfx.render(SG.cam, 0);
         });
         finish();                                            // 會把 cur 換回選中的那一種
       });
-    } finally { if (warp.on) finish(); warp.warming = false; }
+    } finally { if (warp.on) finish(); warp.warming = 0; }
   };
 
   warp.add('hole', { SWAP: SWAP, DUR: DUR, stops: [SWAP], warm: [1.4], init: init, pose: pose, cross: cross, needScene: needScene, render: render, hush: hush,
-    end: function () { if (rt) { rt.dispose(); rt = null; } } });
+    end: function () { if (out) out.dispose(); if (light) light.dispose(); out = light = null; } });
 })();
