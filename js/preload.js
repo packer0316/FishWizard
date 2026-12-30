@@ -8,9 +8,9 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_veilmoor.js', 1285680], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 741646], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187427], ['assets/pack_portraits.js', 644736], ['assets/pack_sculpt.js', 7232437], ['assets/pack_slim.js', 1042122]];
+  var FILES = [['assets/pack_veilmoor.js', 1285680], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 741646], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187427], ['assets/pack_portraits.js', 644772], ['assets/pack_sculpt.js', 7232437], ['assets/pack_slim.js', 1042122]];
   FILES.push(['assets/pack_library.js', 139373]);
-  if (!/[?&]matcap=0/.test(location.search)) FILES.push(['assets/pack_matcap.js', 2061971]);      // 角色改查光球圖（js/matcap.js）
+  if (!/[?&]matcap=0/.test(location.search)) FILES.push(['assets/pack_matcap.js', 2047918], ['assets/pack_props.js', 3570279]);      // 角色、大獎道具改查光球圖（js/matcap.js、js/propcap.js）
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
@@ -64,7 +64,7 @@
     { key: 'library', name: '皇家魔法圖書館', path: 'assets/worlds/RoyalLibrary_v3.glb', size: 538708, loaded: 0 },
     { key: 'street', name: '街道', path: 'assets/worlds/Street_v2.glb', size: 497516, loaded: 0 },
     { key: 'duel', name: '雲巔石臺', path: 'assets/worlds/CloudTerrace_v1.glb', size: 1200196, loaded: 0 },
-    { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v13.glb', size: 6003596, loaded: 0 },
+    { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v14.glb', size: 6041084, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v5.glb', size: 2847008, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v5.glb', size: 1441076, loaded: 0 },
     { key: 'dryad', name: '樹精', path: 'assets/models/dryad/Treant_v6.glb', size: 2808480, loaded: 0 },

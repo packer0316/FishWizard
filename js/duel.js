@@ -854,6 +854,12 @@ void nail(vec3 c, vec3 n, vec3 d, float w, float l, inout vec3 col){
 }
 float crease(vec3 c, vec3 d, vec3 o, float k){ vec3 q = vR - c; k *= smoothstep(0.05, 0.75, dot(normalize(vRN), o)); float v = dot(q, d); if (length(q) > 0.016) return 0.0; float n = texture2D(tNoise, q.xy * 22.0).r - 0.5; float l = abs(v + n * 0.0040), l2 = abs(v - 0.0026 + n * 0.0052); return k * (0.55 * smoothstep(0.0010, 0.0001, l) + 0.40 * smoothstep(0.0008, 0.0001, l2) * step(0.45, n + 0.7) + 0.45 * exp(-v * v * 45000.0)); }`)
         .replace('#include <map_fragment>', `
+#ifdef PC_BAKED                              // 花紋已經畫進貼圖（js/propcap.js）；只剩魔杖蓄力的光要即時算
+{
+  pcT = texture2D(uPcMap, vPcUv); pcN = texture2D(uPcNor, vPcUv); diffuseColor.rgb = pcT.rgb; gR = pcN.b; gM = clamp((pcN.a - 0.2) * 1.25, 0.0, 1.0); gSub = vec3(0.30, 0.070, 0.030) * step(vK.x, 0.5);
+  if (vK.x > 4.5 && vK.x < 5.5 && uGlow.w > 0.0) { float z = vK.w; gE = max(smoothstep(-0.300, -0.338, z) * uGlow.w, uGlow.w * 0.30 * smoothstep(0.62, 0.72, texture2D(tNoise, vec2(vK.z * 7.0, z * 2.6)).r + 0.12 * sin(uTime * 7.0 + z * 40.0)) * smoothstep(-0.14, -0.33, z)); }
+}
+#else
 {
   vec3 n = normalize(vRN), w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z; vec3 c; float kd = vK.x;
   if (kd < 0.5) {
@@ -885,9 +891,10 @@ float crease(vec3 c, vec3 d, vec3 o, float k){ vec3 q = vR - c; k *= smoothstep(
     float dk = smoothstep(0.0009, 0.0003, min(abs(z + 0.0900), abs(z + 0.0950))) * step(z, 0.0) + 0.6 * smoothstep(0.16, 0.06, abs(fract(vK.z * 9.0 + (z + 0.0925) * 60.0) - 0.5)) * smoothstep(0.0024, 0.0018, abs(z + 0.0925)); gH -= dk * 0.0004; c *= 1.0 - 0.55 * dk;
   }
   diffuseColor.rgb = c;
-}`)
+}
+#endif`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.12, 1.0);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gM;')
-        .replace('#include <normal_fragment_maps>', BUMP('gH'))
+        .replace('#include <normal_fragment_maps>', '/*PC_NORMAL*/' + BUMP('gH') + '/*PC_END*/')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += uGlow.rgb * gE * 2.6;')
         // 杖尖的燈離手只有一個手掌遠，亮度要封頂，手才不會燒白
         .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometry, directLight );', 'getPointLightInfo( pointLight, geometry, directLight ); directLight.color /= 1.0 + max(directLight.color.r, max(directLight.color.g, directLight.color.b)) * 0.55;'))
@@ -904,6 +911,17 @@ float crease(vec3 c, vec3 d, vec3 o, float k){ vec3 q = vR - c; k *= smoothstep(
     };
     const mesh = new T.Mesh(o, m); mesh.name = 'DuelHand'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = -20; mesh.matrixAutoUpdate = false;
     mesh.onBeforeRender = (r, s, cam) => { if (hand.free) return; mesh.matrixWorld.copy(cam.matrixWorld); };
+    // 手只算一盞燈：夕陽。天光、火光查光球圖，杖尖的光 = 烘好的受光圖 × 亮度。
+    // 光球圖只有朝鏡頭的那半顆，手在畫面角落，被夕陽照到的邊緣剛好在另外半顆：扣掉光球圖裡錯的那份夕陽（sunB），換成對的（sunN）
+    SG.pcap.use('hand', mesh, { front: true, env: 0.55, dull: 0.2, tip: true, patch: s => 'uniform vec3 uMcSun, uMcSunC, uTip;\n' + s.replace('totalSpecular = vec3(0.0);', `totalSpecular = vec3(0.0);
+{
+  vec3 V = normalize(vViewPosition), Hv = normalize(V + uMcSun); float sunD = dot(normal, uMcSun), sunN = clamp(sunD, 0.0, 1.0), sunB = clamp(dot(vec3(normal.xy, abs(normal.z)), uMcSun), 0.0, 1.0), ao = 0.45 + 0.55 * vK.y;
+  vec3 skinBase = diffuseColor.rgb * (1.0 - metalnessFactor);
+  totalDiffuse += uMcSunC * (skinBase * ((sunN - sunB) * ao * RECIPROCAL_PI) + gSub * ((clamp(sunD * 0.6 + 0.4, 0.0, 1.0) - sunN) * 0.22 * vK.y)) + skinBase * uTip * pcT.a;      // 皮膚透光：明暗交界帶一點紅
+  float nv = clamp(dot(normal, V), 0.02, 1.0), nh = clamp(dot(normal, Hv), 0.0, 1.0), vh = clamp(dot(V, Hv), 0.0, 1.0), a = roughnessFactor * roughnessFactor, a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0;
+  vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
+  totalSpecular = min(uMcSunC * (f0 + (1.0 - f0) * pow(1.0 - vh, 5.0)) * (sunN * a2 / (d * d) * 0.5 * RECIPROCAL_PI / max(mix(2.0 * sunN * nv, sunN + nv, a), 0.02) * vK.y), vec3(vK.x < 0.5 ? 0.16 : vK.x > 5.5 ? 1.1 : 0.32));
+}`) });
     return { mesh: mesh, uB: uB.value, glow: uGlow.value, tris: I.length / 3 };
   }
 
@@ -1109,7 +1127,7 @@ varying vec4 vS; varying vec3 vL; uniform vec4 uSt; uniform sampler2D tText, tPa
     for (let i = 0; i < 2; i++) {
       const s = { used: false, width: scroll.W, group: new T.Group(), st: new T.Vector4(0, 0, 0, 1), tex: redTex(new Uint8Array(TW * TH), TW, TH, false) };
       s.u = { uSt: { value: s.st }, uSway: { value: 0 }, uKind: { value: 0 }, tText: { value: s.tex } };
-      const m = new T.Mesh(g, scrollMat(s.u)); m.name = 'DuelScroll'; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.renderOrder = -10; s.mesh = m; s.group.add(m); s.group.visible = false;
+      const m = new T.Mesh(g, scrollMat(s.u)); m.name = 'DuelScroll'; SG.pcap.light(m.material); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.renderOrder = -10; s.mesh = m; s.group.add(m); s.group.visible = false;
       s.write = o => { s.u.uKind.value = o.kind === 'mul' ? 1 : 0; writeText(s, o); return s; };
       s.set = o => { if (o.open !== undefined) s.st.x = clamp(o.open, 0, 1); if (o.ink !== undefined) s.st.y = clamp(o.ink, 0, 1); if (o.burn !== undefined) s.st.z = clamp(o.burn, 0, 1); if (o.sway !== undefined) s.u.uSway.value = o.sway; s.group.visible = s.used && s.st.z < 1; return s; };
       s.free = () => { s.used = false; s.group.visible = false; };
@@ -1334,7 +1352,7 @@ void main(){
     const stats = duel.stats = {}, tris = m => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, add = (m, name, order, cast, recv) => { m.name = name; m.renderOrder = order; m.castShadow = !!cast; m.receiveShadow = !!recv; root.add(m); stats[name] = tris(m); return m; };
     if (SG.lit.on) buildLit(add);
     else { const rocks = buildRocks(); U.tRune.value = runeTex(); U.tAO.value = aoTex(rocks.spots); add(new T.Mesh(rocks.geo, rockMat()), 'DuelRocks', 0, true, true); add(new T.Mesh(floorGeo(), floorMat()), 'DuelFloor', 10, false, true); }
-    add(new T.Mesh(grassGeo(), grassMat()), 'DuelGrass', 1, false, true);
+    add(new T.Mesh(grassGeo(), SG.pcap.light(grassMat(), { shine: 0 })), 'DuelGrass', 1, false, true);
     add(skyMesh(), 'DuelSky', 50); add(airMesh(), 'DuelAir', 60);
     H = buildHand(); H.mesh.visible = shown; root.add(H.mesh); hand.mesh = H.mesh; hand.bones = H.uB; stats.DuelHand = H.tris; H.uB.forEach(m => m.identity());
     stats.scroll = buildScrolls(root); buildLoot(root); buildFeathers(root); stats.loot = MAXL * 4; stats.feathers = MAXF * 4;

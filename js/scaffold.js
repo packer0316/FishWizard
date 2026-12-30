@@ -717,6 +717,15 @@ float sMet = 0.0, sCrk = 0.0;
 {
   vec3 P = vRest;
   float kind = vW.z;
+#ifdef PC_BAKED
+  // 花紋已經畫進貼圖（js/propcap.js），透明度 = 裂縫。近看再疊回木紋貼圖比較細的那一層：清楚的減掉模糊的
+  sCrk = pcMask;
+  if (kind < 2.5) {
+    vec2 ou = vec2(vW.x * 0.625, vW.y * 2.38); vec4 ok = texture2D(tOak, ou), lo = texture2D(tOak, ou, 3.0);
+    diffuseColor.rgb *= (0.42 + 1.03 * ok.r) / (0.42 + 1.03 * lo.r) * (1.0 - 0.95 * ok.b) / (1.0 - 0.85 * lo.b) * (1.0 + 1.1 * (ok.g - lo.g));
+    sCrk = max(sCrk * 0.6, ok.b);
+  }
+#else
   vec4 nz = texture2D(uNoiseT, P.xy * 0.29 + P.z * 0.21);
   if (kind < 2.5) {
     // 橡木：木紋貼圖沿著木材的長軸（vW.x = 沿長軸的公尺數、vW.y = 繞著橫截面的公尺數），兩個尺度疊起來避免重複
@@ -730,32 +739,7 @@ float sMet = 0.0, sCrk = 0.0;
     // 鐵件流下來的鏽水痕（vW.w：離上方的鐵件多近）
     float st = vW.w * smoothstep(0.3, 0.8, texture2D(uNoiseT, vec2(vW.y * 1.9 + P.z * 0.3, P.y * 0.11)).r * 0.75 + nz.b * 0.35);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.03, 0.012), st * 0.78);
-    // 符文：刻在立柱的正面，點燃之後發光（核心金、外暈紫）
-    if (kind > 1.5) {
-      float rv = (P.y - uRuneR.x) * uRuneR.y;
-      vec2 ru = vec2((abs(P.x) - uRuneR.z) * uRuneR.w, rv * 0.5 + (P.x > 0.0 ? 0.5 : 0.0));
-      if (rv > 0.0 && rv < 1.0) {
-        vec3 rt = texture2D(tRune, ru).rgb;
-        diffuseColor.rgb *= 1.0 - uRune.w * rt.r;
-        gH -= rt.r * 0.003;
-        float lit = 1.0 - smoothstep(uRune.x - 0.06, uRune.x, rv);
-        float fr = exp(-abs(rv - uRune.x) * 24.0) * step(rv, uRune.x + 0.03);
-        float tw = 0.8 + 0.2 * sin(uTime * 2.7 + rv * 37.0) * sin(uTime * 1.3 + rv * 11.0);
-        sE += (uRuneC0 * rt.g * (0.8 + 2.5 * fr) + uRuneC1 * rt.b * rt.b * (0.07 + 1.0 * fr)) * (lit * uRune.y * uRune.z * tw);
-      }
-    }
-  } else if (kind < 3.5) {
-    // 柳條：橫向的編條一上一下繞過直立的骨條；vW.w = 籃緣（斜纏的粗條）
-    float su = vW.x / 0.034, sv = vW.y / (vW.w > 0.5 ? 0.012 : 0.024);
-    if (vW.w > 0.5) su += sv * 0.55;
-    float row = floor(sv), ov = mod(floor(su) + row, 2.0);
-    float wv = abs(fract(sv) - 0.5) * 2.0, strand = 1.0 - wv * wv;
-    float hump = 1.0 - pow(abs(fract(su) - 0.5) * 2.0, 2.0);
-    float hgt = strand * (0.55 + 0.45 * mix(hump, 1.0 - hump, ov));
-    float rt = fract(sin(row * 12.9898 + floor(su * 0.25) * 4.1) * 43758.5453);
-    diffuseColor.rgb *= (0.4 + 0.75 * hgt) * (0.8 + 0.4 * rt) * (1.0 - 0.55 * smoothstep(0.8, 1.0, wv));
-    gH += hgt * 0.004;
-    gRough += (1.0 - hgt) * 0.1;
+  } else if (kind < 3.5) {                             // 柳條：在下面，會跟著近看的距離算
   } else if (kind < 4.5) {
     // 鋼刀：沿刀身的磨痕、舊刀身的暗斑與鏽點、磨亮的刃口斜面（vW.w = 1）
     float bev = vW.w;
@@ -778,6 +762,36 @@ float sMet = 0.0, sCrk = 0.0;
     sMet = -max(r, r2) * 0.6;
     gH -= r2 * 0.002;
   }
+#endif
+#ifndef PC_BAKING
+  if (kind > 2.5 && kind < 3.5) {
+    // 柳條：橫向的編條一上一下繞過直立的骨條；vW.w = 籃緣（斜纏的粗條）
+    float su = vW.x / 0.034, sv = vW.y / (vW.w > 0.5 ? 0.012 : 0.024);
+    if (vW.w > 0.5) su += sv * 0.55;
+    float row = floor(sv), ov = mod(floor(su) + row, 2.0);
+    float wv = abs(fract(sv) - 0.5) * 2.0, strand = 1.0 - wv * wv;
+    float hump = 1.0 - pow(abs(fract(su) - 0.5) * 2.0, 2.0);
+    float hgt = strand * (0.55 + 0.45 * mix(hump, 1.0 - hump, ov));
+    float rt = fract(sin(row * 12.9898 + floor(su * 0.25) * 4.1) * 43758.5453);
+    diffuseColor.rgb *= (0.4 + 0.75 * hgt) * (0.8 + 0.4 * rt) * (1.0 - 0.55 * smoothstep(0.8, 1.0, wv));
+    gH += hgt * 0.004;
+    gRough += (1.0 - hgt) * 0.1;
+  }
+  // 符文：刻在立柱的正面，點燃之後發光（核心金、外暈紫）
+  if (kind > 1.5 && kind < 2.5) {
+    float rv = (P.y - uRuneR.x) * uRuneR.y;
+    vec2 ru = vec2((abs(P.x) - uRuneR.z) * uRuneR.w, rv * 0.5 + (P.x > 0.0 ? 0.5 : 0.0));
+    if (rv > 0.0 && rv < 1.0) {
+      vec3 rt = texture2D(tRune, ru).rgb;
+      diffuseColor.rgb *= 1.0 - uRune.w * rt.r;
+      gH -= rt.r * 0.003;
+      float lit = 1.0 - smoothstep(uRune.x - 0.06, uRune.x, rv);
+      float fr = exp(-abs(rv - uRune.x) * 24.0) * step(rv, uRune.x + 0.03);
+      float tw = 0.8 + 0.2 * sin(uTime * 2.7 + rv * 37.0) * sin(uTime * 1.3 + rv * 11.0);
+      sE += (uRuneC0 * rt.g * (0.8 + 2.5 * fr) + uRuneC1 * rt.b * rt.b * (0.07 + 1.0 * fr)) * (lit * uRune.y * uRune.z * tw);
+    }
+  }
+#endif
 }
 `;
   var F_P = `
@@ -895,6 +909,7 @@ void main(){
     mesh = new THREE.SkinnedMesh(geo, mat); mesh.bind(skel, new THREE.Matrix4());
     mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.customDepthMaterial = dmat;
     group.add(mesh);
+    SG.pcap.use('scaffold', mesh, { names: pieces.map(function (p) { return p.name; }) });
     // 鐵鍊：實例化的鍊節（每一節的鏽色略有不同）
     chainMat = SG.cmat.make({ detA: 'rock', scaleA: 14, bumpA: 0.0012, rim: [0.03, 0.04, 0.07, 3.0], charLight: 0.55 });
     chain = new THREE.InstancedMesh(linkGeo(), chainMat, NLINK);
@@ -902,6 +917,7 @@ void main(){
     chain.customDepthMaterial = SG.cmat.depth(chainMat);
     for (var i = 0; i < NLINK; i++) { var tt = 0.75 + 0.5 * h1(i * 1.37); chain.setColorAt(i, new THREE.Color(tt * (1 + 0.4 * h1(i * 5.1)), tt, tt * 0.9)); chain.setMatrixAt(i, M4.makeScale(0, 0, 0)); }
     chain.instanceColor.needsUpdate = true;
+    SG.pcap.use('chain', chain, { flat: true });
     group.add(chain);
     // 地上的裂縫
     crackMat = makeCrackMat(tCrack);

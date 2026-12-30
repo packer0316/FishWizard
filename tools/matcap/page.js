@@ -121,7 +121,7 @@ window.__mc = (function () {
     out.vert = verts(L, B, hot, S, key); if (r.copies) out.near = verts(mc.lay.hydraHead, B, hot, S, key);
     return out;
   };
-  mc.un = un; mc.b64 = b64;
+  mc.un = un; mc.b64 = b64; mc.shrink = shrink; mc.grow = grow; mc.TAIL = TAIL; mc.HEAD = HEAD;      // tools/props 也用
   return mc;
 })();
 1;

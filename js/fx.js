@@ -647,6 +647,7 @@ void main(){
     coinMesh = new THREE.InstancedMesh(g, m, CMAX);
     coinMesh.count = 0; coinMesh.frustumCulled = false; coinMesh.castShadow = false;
     scene.add(coinMesh);
+    SG.pcap.light(m, { env: 1.25, shine: 0.45 });          // 要在複製給散落的金幣之前
     initSpill(scene, g, m);
   }
   /* 從 (x,y,z) 噴出 n 枚金幣，總值 win；金幣飛到餘額時才把數字加上去。

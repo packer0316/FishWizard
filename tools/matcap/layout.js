@@ -3,6 +3,7 @@
 const path = require('path'), { spawn } = require('child_process'), F = require('./fold'), un = F.un, b64 = F.b64;
 const PY = process.env.MATCAP_PY || 'python';
 
+exports.python = python;
 function python(job) {
   return new Promise((ok, no) => {
     const p = spawn(PY, [path.join(__dirname, 'unwrap.py')]); let s = '', e = '';

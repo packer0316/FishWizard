@@ -6,12 +6,11 @@
 const fs = require('fs'), path = require('path'), sharp = require('sharp');
 const { startServer } = require('../serve'), { openGame } = require('../game_page'), RECIPE = require('./recipe'), LAY = require('./layout'), { b64 } = require('./fold');
 const OUT = path.join(__dirname, '../../assets/pack_matcap.js'), HEAD = '/* 由 tools/matcap 產生，不要手改 */\n';
-const want = process.argv[2] ? process.argv[2].split(',') : [...Object.keys(RECIPE), 'miser'], only = want.filter(k => k !== 'miser'), t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0) + ' 秒';
+const want = process.argv[2] ? process.argv[2].split(',') : Object.keys(RECIPE), only = want, t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0) + ' 秒';
 const u16 = (a, k) => b64(Uint16Array.from(a, x => Math.round(x * k)));
 
 (async () => {
   const pack = fs.existsSync(OUT) ? JSON.parse((t => t.slice(t.indexOf('{"'), t.lastIndexOf('}') + 1))(fs.readFileSync(OUT, 'utf8'))) : { mc: {} };
-  if (want.includes('miser')) { const b = await require('./miser')(); pack.tex_mc_miser_nor = 'data:image/webp;base64,' + b.toString('base64'); console.log('miser 法線圖', (b.length / 1024).toFixed(0) + ' KB', sec()); }
   if (only.length) {
   const s = await startServer(0), port = (s.server || s).address().port;
   await openGame('http://127.0.0.1:' + port + '/index.html?dev=0&win=0&cycle=0&gpu=mobile&matcap=0', '', async run => {

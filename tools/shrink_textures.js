@@ -4,12 +4,13 @@
  *
  * 一律讀原始檔，重跑幾次都不會越縮越糊。改過怪物外形或花紋（tools/matcap、tools/cut_maps.js 會把原尺寸的圖寫進 assets）之後：
  * 先把新的 assets/pack_matcap.js 或怪物 GLB 複製到 tools/original_assets 的同一個位置，再跑這支，最後把印出來的檔案大小填回 js/preload.js。
+ * 守財奴不在這裡：牠的圖（含手部材質與法線圖）由 tools/props/miser_hand.js 直接做成要用的大小。
  * 場景的圖不在這裡，大小由 tools/lit_worlds/worlds.js 的 pages 決定。 */
 'use strict';
 const fs = require('fs'), path = require('path'), sharp = require('sharp');
 const FROM = path.join(__dirname, 'original_assets'), TO = path.join(__dirname, '..', 'assets'), K = 0.75;      // 怪物貼圖長寬縮成 75%；256 以下的（書、妖精）不動
 const COLOR = { quality: 85, alphaQuality: 80, smartSubsample: true, effort: 6 }, NORMAL = { quality: 88, smartSubsample: true, effort: 6 }, EXACT = { lossless: true, effort: 6 };
-const MODELS = ['brownie/Brownie_v5', 'cockatrice/Cockatrice_v4', 'dryad/Treant_v6', 'gargoyle/Gargoyle_v4', 'miser/Miser_v13', 'pumpkin/Pumpkin_v4', 'snowling/Snowling_v4', 'treant/Treant_v5', 'werewolf/Werewolf_v4', 'wraith/Wraith_v5'];
+const MODELS = ['brownie/Brownie_v5', 'cockatrice/Cockatrice_v4', 'dryad/Treant_v6', 'gargoyle/Gargoyle_v4', 'pumpkin/Pumpkin_v4', 'snowling/Snowling_v4', 'treant/Treant_v5', 'werewolf/Werewolf_v4', 'wraith/Wraith_v5'];
 /* 墓園：Night 縮小，Distant（三層山稜線，存在三個通道）寬度減半，其餘只換格式。存資料的圖用無損 */
 const SKY = { Night: [1280, 640, { quality: 88, smartSubsample: true, effort: 6 }], Distant: [2048, 256, EXACT], Cloud: [0, 0, EXACT], Tuft: [0, 0, { lossless: true, exact: true, effort: 6 }], Moon: [0, 0, { quality: 90, effort: 6 }] };
 const even = x => Math.max(4, Math.round(x * K / 4) * 4), log = [];
@@ -39,7 +40,7 @@ async function model(f) {
   fs.writeFileSync(path.join(TO, 'models', f + '.glb'), Buffer.concat([h, js, b, bin]));
 }
 async function pack(file, re, each) {
-  let s = fs.readFileSync(path.join(FROM, file), 'utf8');
+  let s = fs.readFileSync(path.join(FROM, file), 'utf8').replace(/"tex_mc_miser_nor":"[^"]*",?/, '').replace(',}', '}');
   for (const m of [...s.matchAll(re)]) { const r = await each(m[1], Buffer.from(m[2], 'base64')); if (r) s = s.replace(m[0], () => m[0].replace(/data:image\/\w+;base64,[^"]+/, () => 'data:image/webp;base64,' + r.toString('base64'))); }
   fs.writeFileSync(path.join(TO, file), s);
 }

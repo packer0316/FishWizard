@@ -91,6 +91,7 @@ transformed.y += sign(position.y) * aHL;
 #include <output_fragment>`);
     };
     m.customProgramCacheKey = function () { return blur ? 'blood-drop-b' : 'blood-drop'; };
+    SG.pcap.light(m, { row: 0.5, env: 1.5 });
     return m;
   }
 
@@ -199,6 +200,7 @@ if (vEm.b + vEm.g > 0.0) {
 }`);
     };
     m.customProgramCacheKey = function () { return 'blood-splat'; };
+    SG.pcap.light(m, { env: 1.3 });
     return m;
   }
 

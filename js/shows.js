@@ -215,6 +215,7 @@
    * vV = 繞著藤身的角度減掉盤旋（單位 π，整數 = 脈絡的中線）、這裡的半徑（公尺）、亮度 */
   function glsl(c) { return 'vec3(' + c.map(function (x) { return x.toFixed(5); }).join(', ') + ')'; }
   var VEIN_COLOR = `
+#ifndef PC_BAKING
 {
   float hw = min(0.02, vV.y * 0.5), d = abs(fract(vV.x + 0.5) - 0.5) * PI * vV.y;      // 線的半寬、離中線多遠（公尺）
   float px = max(fwidth(vV.x) * PI * vV.y, 1e-4);                                       // 一個像素多寬：遠處線比像素細，畫淡一點，不會斷斷續續
@@ -222,6 +223,7 @@
   gVc = mix(${glsl(V_BARK)}, ${glsl(V_GLOW)}, vV.z);
   diffuseColor.rgb = mix(diffuseColor.rgb, gVc, gVn);
 }
+#endif
 `;
   /* 高藤上的血（vRest = 模型座標）：藤身的上半段就在 y 軸上，所以繞著 y 軸的方向就是繞著藤身 */
   var F_ROUGH0 = 'float roughnessFactor = mix(clamp(vM.x + gRough, 0.04, 1.0), 0.88, uStone);';
@@ -272,7 +274,8 @@ if (vBle.g + vBle.b > 0.0) {
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + VEIN_COLOR)
         .replace(F_ROUGH0, BLOOD_COAT + F_ROUGH0 + '\nroughnessFactor = mix(roughnessFactor, 0.06, gBl);')
         // 脈絡自己發光；裹著血的地方遮住。會發光的液體（幽魂的靈質）沾在藤上也發光：積得多的地方亮、斑駁的地方暗
-        .replace(F_EMIS0, 'totalEmissiveRadiance += mix(vColor.rgb * vM.z, gVc * (vV.z * ' + V_BRIGHT.toFixed(2) + '), gVn) * (1.0 - uStone) * (1.0 - gBl);' + BLOOD_GLOW);
+        .replace(F_EMIS0, 'totalEmissiveRadiance += mix(VINE_TIP, gVc * (vV.z * ' + V_BRIGHT.toFixed(2) + '), gVn) * (1.0 - uStone) * (1.0 - gBl);' + BLOOD_GLOW)
+        .replace('void main() {', '#ifdef PC_BAKED\n#define VINE_TIP pcT.rgb * (pcMask * ' + V_BRIGHT.toFixed(2) + ')\n#else\n#define VINE_TIP vColor.rgb * vM.z\n#endif\nvoid main() {');      // 尖端的光：烘好的版本記在貼圖的透明度（js/propcap.js）
     };
     rootMat.customProgramCacheKey = function () { return 'cm|vine'; };
     // 每根藤多一個屬性 aBld（模型座標：血從哪個高度開始、到多高、往下淌了多長、濃度），只有高藤用到，短藤全是 0 ——
@@ -282,6 +285,7 @@ if (vBle.g + vBle.b > 0.0) {
       [['aBld', 4], ['aBlc', 3], ['aBle', 3]].forEach(function (a) { var b = new THREE.InstancedBufferAttribute(new Float32Array(n * a[1]), a[1]); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(a[0], b); });
       m.count = 0; m.castShadow = true; m.frustumCulled = false;
       SG.gfx.scene.add(m);
+      SG.pcap.use(spec === ROOT_CURL ? 'vine/curl' : 'vine/tall', m);
       return m;
     }
     rootMesh = mesh(ROOT_CURL, ROOTS); tallMesh = mesh(ROOT_TALL, TALLS);

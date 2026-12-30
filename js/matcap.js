@@ -305,6 +305,7 @@ ${eye}
 }`;
 
   const un = (s, A) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new A(u.buffer); };
+  M.parts = { U, LIGHT, LAMP, SMOOTH, row, un };      // 大獎道具也用同一套（js/propcap.js）
   function geometry(key, g) {
     const P = (window.ASSETS.mc || {})[key];
     if (!P || P.print !== M.print(g)) { console.warn('[matcap] ' + key + ' 的模型跟貼圖對不上，先用原本的畫法。請重跑 node tools/matcap'); return null; }
@@ -399,7 +400,7 @@ ${key === 'fairy' ? 'if (uFade' : 'gl_FragColor'}${out}
   // 守財奴的法線圖（砍貼圖時拿掉的，從舊模型找回來）：合併材質之前裝上去
   const miser = SG.CREATURES.miser, mbuild = miser.build;
   miser.build = function () {
-    const nor = SG.assets.tex.tex_mc_miser_nor;
+    const nor = SG.assets.tex.tex_pc_miser_nor;
     if (nor) SG.assets.models.miser.scene.traverse(o => { const m = o.isMesh && o.material; if (m && /^(Cloth|Skin|Iron)$/.test(m.name)) { m.normalMap = nor; m.normalScale.set(1, -1); } });
     return mbuild.apply(miser, arguments);
   };

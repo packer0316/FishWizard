@@ -241,6 +241,7 @@
       var mesh = kit.prop(gold ? A.gold : A.stone, gold ? { detA: 'rock', scaleA: low ? 1.5 : 3, bumpA: low ? 0.011 : 0.004, rim: [0.30, 0.20, 0.08, 2.4], env: 1.4, charLight: false }
         : { detA: 'rock', scaleA: low ? 1.15 : 1.6, bumpA: low ? 0.022 : 0.014, rim: [0.24, 0.17, 0.09, 2.4], charLight: false });   // 骰子是道具：跟場景一起打光，不吃怪物的角色光
       var dec = new THREE.Mesh(gold ? A.goldDec : A.stoneDec, decalMat(gold ? A.goldTex : A.stoneTex, gold ? [3.2, 2.3, 1.1] : [2.6, 1.9, 1.2]));
+      SG.pcap.use(gold ? 'dice/gold' : 'dice/stone', mesh, { env: gold ? 1.4 : 1, fine: true, deep: gold ? 1.1 : 1 });
       dec.frustumCulled = false; dec.renderOrder = 5;
       mesh.add(dec);
       mesh.position.set(0, -30, 0);

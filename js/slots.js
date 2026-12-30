@@ -785,10 +785,14 @@ float sInk = 0.0, sCrk = 0.0, sCg = 0.0, sSeam = 0.0, sSeamA = 0.0;
 `;
   var F2C = `
 {
-  vec3 P = vRest; vec3 aN = abs(normalize(vRestN));
-  vec4 nz = texture2D(uNoiseT, P.xy * 0.37 + P.z * 0.23);
+  vec3 P = vRest;
   float lm = texture2D(uNoiseT, P.xy * 0.083 + P.zx * 0.071 + 0.37).r;        // 很低頻：哪幾段石縫／裂痕會漏光
   float isReel = step(0.5, vU.w) * step(vU.w, 3.5) * step(0.5, vU.z);
+#ifdef PC_BAKED
+  sCrk = sCg = pcMask;              // 花紋已經畫進貼圖（js/propcap.js），透明度 = 裂痕
+#else
+  vec3 aN = abs(normalize(vRestN));
+  vec4 nz = texture2D(uNoiseT, P.xy * 0.37 + P.z * 0.23);
   // 舊：大片的髒污、細的顆粒（滾輪的面另外畫，不吃這個）
   diffuseColor.rgb *= (0.62 + 0.62 * nz.r) * (0.86 + 0.28 * nz.b);
   // 砌石：一層層的方石／磚，灰縫凹下去
@@ -822,9 +826,11 @@ float sInk = 0.0, sCrk = 0.0, sCg = 0.0, sSeam = 0.0, sSeamA = 0.0;
   sCrk = max(c1, c2) * (1.0 - 0.55 * isReel);
   diffuseColor.rgb *= 1.0 - 0.86 * sCrk;
   gH -= sCrk * 0.03;
+  sCg = max((1.0 - smoothstep(0.0, 0.004 + f1, d1c)) * vC.y, (1.0 - smoothstep(0.0, 0.003 + f2, d2c)) * vC.w) * (1.0 - isReel);
+#endif
+#ifndef PC_BAKING
   // 漏光：裂痕只有中間細細的一條、而且只有幾段；石縫也是
   float gk = smoothstep(0.5, 0.64, lm);
-  sCg = max((1.0 - smoothstep(0.0, 0.004 + f1, d1c)) * vC.y, (1.0 - smoothstep(0.0, 0.003 + f2, d2c)) * vC.w) * (1.0 - isReel);
   sSeamA = smoothstep(0.5, 0.97, vG2.y); sSeamA *= sSeamA;
   float fl = clamp(vPF.x - 1.0, 0.0, 1.0);
   sSeam = sSeamA * mix(0.05 + 0.95 * smoothstep(0.47, 0.6, lm), 1.0, fl);
@@ -854,6 +860,7 @@ float sInk = 0.0, sCrk = 0.0, sCg = 0.0, sSeam = 0.0, sSeamA = 0.0;
       sE += (sy.rgb * sy.a * 0.34 + rc * (1.0 - sy.a) * 0.12) * (rs.y * cell * vU.z);
     }
   }
+#endif
 }
 `;
   var F2P = `
@@ -959,6 +966,10 @@ roughnessFactor = mix(mix(roughnessFactor, 0.5, sInk * 0.6), 1.0, sCrk);
     mesh = new THREE.SkinnedMesh(geo, mat); mesh.bind(skel, new THREE.Matrix4());
     mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.customDepthMaterial = dmat;
     group.add(mesh);
+    // 機台前面的兩盞假燈（F2L）改在頂點上算
+    SG.pcap.use('slots', mesh, { fine: true, names: pieces.map(function (p) { return p.name; }), vhead: 'uniform vec4 uVL0, uVL1; uniform vec3 uVC0, uVC1;', vert: `
+{ vec3 Nl = normalize(objectNormal), L0 = vec3(clamp(vLp.x, -uVL0.x, uVL0.x), uVL0.y, uVL0.z) - vLp, L1 = uVL1.xyz - vLp; float d0 = dot(L0, L0), d1 = dot(L1, L1);
+  vLamp += uVC0 * (max(dot(Nl, L0) * inversesqrt(d0), 0.0) / (1.0 + d0 * uVL0.w)) + uVC1 * ((max(dot(Nl, L1) * inversesqrt(d1), 0.0) * 0.8 + 0.2) / (1.0 + d1 * uVL1.w)); }` });
     rmat = SG.cmat.make({ detA: 'rock', scaleA: 1.2, bumpA: 0.03, rim: [0.04, 0.055, 0.1, 3.0], charLight: false });   // 城牆的石塊：跟環境一起打光，不吃角色光
     var PAL = ['granite', 'sand', 'lime', 'basalt', 'brick', 'slate', 'wall', 'granite', 'lime'], rr = SG.rng(4411);
     for (k = 0; k < 2; k++) {
@@ -972,7 +983,7 @@ roughnessFactor = mix(mix(roughnessFactor, 0.5, sInk * 0.6), 1.0, sCrk);
         im.setMatrixAt(i, M4.makeScale(0, 0, 0));
       }
       im.instanceColor.needsUpdate = true;
-      rubM.push(im); group.add(im);
+      rubM.push(im); group.add(im); SG.pcap.use('rubble/' + k, im);
     }
     dispMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.5), new THREE.MeshBasicMaterial({ map: tDisp, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     dispMesh.position.set(0, 4.12, 1.14); dispMesh.renderOrder = 5; dispMesh.frustumCulled = false;

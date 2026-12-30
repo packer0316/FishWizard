@@ -547,6 +547,7 @@ float gly(vec4 cell, vec3 ch, vec2 cu, vec4 bx) {
     for (i = 0; i < MAXC; i++) {
       var m = makeMat(), mesh = new THREE.Mesh(geo, m);
       mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.customDepthMaterial = makeDepth(m.userData.c);
+      SG.pcap.use('cards', mesh, { flat: true });
       group.add(mesh);
       cards.push({ i: i, mesh: mesh, mat: m, u: m.userData.c, cu: m.userData.u, st: 'off', pos: new THREE.Vector3(), vel: new THREE.Vector3(), q: new THREE.Quaternion(), tp: new THREE.Vector3(), tq: new THREE.Quaternion(),
         size: 0.42, sc: 1, hov: 0, hovT: 0, tug: 0, t: 0, delay: 0, face: null, p0: new THREE.Vector3(), q0: new THREE.Quaternion(), to: new THREE.Vector3(), toQ: new THREE.Quaternion(), dur: 0.8,

@@ -589,11 +589,11 @@
     // 石輪是道具：跟場景一起打光，不吃怪物的角色光（charLight: false）
     var stoneOpt = { detA: 'rock', scaleA: 1.3, bumpA: 0.024, rim: [0.14, 0.12, 0.1, 2.6], charLight: false }, ironOpt = { detA: 'rock', scaleA: 3, bumpA: 0.006, rim: [0.1, 0.12, 0.16, 2.8], charLight: false };
     disc = kit.prop(M, stoneOpt);
-    disc.castShadow = false; disc.receiveShadow = false;
+    disc.castShadow = false; disc.receiveShadow = false; SG.pcap.use('wheel/frame', disc);
     for (i = 0; i < N; i++) {
       var hold = new THREE.Group(), mesh = kit.prop(WM, stoneOpt);
       hold.rotation.z = -i * STEP;
-      mesh.position.set(0, RL, 0); mesh.castShadow = false; mesh.receiveShadow = false;
+      mesh.position.set(0, RL, 0); mesh.castShadow = false; mesh.receiveShadow = false; SG.pcap.use('wheel/wedge', mesh);
       hold.add(mesh); disc.add(hold);
       wd.push({ hold: hold, mesh: mesh, u: mesh.material.userData.u, have: true, fly: null, a: 1, landT: 9, dim: 1 });
     }
@@ -606,9 +606,9 @@
     glowU = glow.material.uniforms; F = glowU.uF.value; colA = geo.attributes.color;
     group.add(disc);
     // 不跟著石輪轉的東西：指針的支架與吊架、兩側的煞車塊
-    [A, BL, BR].forEach(function (m) { var o = kit.prop(m, ironOpt); o.castShadow = false; o.receiveShadow = false; group.add(o); });
+    [A, BL, BR].forEach(function (m, i) { var o = kit.prop(m, ironOpt); o.castShadow = false; o.receiveShadow = false; group.add(o); SG.pcap.use(['wheel/arch', 'wheel/brakeL', 'wheel/brakeR'][i], o); });
     var fineOpt = { detA: 'rock', scaleA: 7, bumpA: 0.0025, rim: [0.1, 0.12, 0.16, 2.8], charLight: false }, hang = kit.prop(HG, fineOpt);
-    hang.castShadow = false; hang.receiveShadow = false; group.add(hang);
+    hang.castShadow = false; hang.receiveShadow = false; group.add(hang); SG.pcap.use('wheel/hanger', hang);
     // 水晶映在石環上的光（貼在石環正面；畫在鎏金的刻字之後、發光的字之前）
     pool = new THREE.Mesh(new THREE.PlaneGeometry(1.8, R - RI + 0.06), poolMat());
     pool.position.set(0, POOL_Y, ZRIM + 0.035); pool.frustumCulled = false; pool.renderOrder = 4.5;
@@ -617,10 +617,10 @@
     ptr = new THREE.Group();
     ptr.position.set(0, PY, PZ);
     var mount = kit.prop(MT, { detA: 'rock', scaleA: 11, bumpA: 0.001, rim: [0.3, 0.24, 0.14, 2.6], env: 1.7, charLight: false });
-    mount.castShadow = false; mount.receiveShadow = false;
+    mount.castShadow = false; mount.receiveShadow = false; SG.pcap.use('wheel/mount', mount, { env: 1.7 });
     crystal = new THREE.Mesh(crystalGeo(), crystalMat());
     crystal.frustumCulled = false;
-    crystalU = crystal.material.userData.u;
+    crystalU = crystal.material.userData.u; SG.pcap.light(crystal.material, { env: 0.9 }); SG.pcap.light(ink.material, { env: 0.7 });
     ptr.add(mount); ptr.add(crystal);
     group.add(ptr);
     group.rotation.x = TILT;

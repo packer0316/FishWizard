@@ -21,7 +21,7 @@ const GAME_FILES = [
   /^\/(?:js\/(?:creatures\/)?|lib\/)[\w-]+(?:\.min)?\.js$/,
   /^\/assets\/(?:pack_\w+\.js|audio\/bgm\.mp3|help\/\w+\.jpg)$/,
   /^\/assets\/ui\/(?:fonts\.js|\w+\.png)$/,
-  /^\/assets\/models\/miser\/Miser_v13\.glb$/,
+  /^\/assets\/models\/miser\/Miser_v14\.glb$/,
   /^\/assets\/models\/wraith\/Wraith_v5\.glb$/,
   /^\/assets\/models\/treant\/Treant_v5\.glb$/,
   /^\/assets\/models\/dryad\/Treant_v6\.glb$/,

@@ -10,7 +10,7 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十九個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/worlds/Street_v2.glb`、`assets/worlds/CloudTerrace_v1.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb`、`assets/models/cockatrice/Cockatrice_v4.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取十九個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/worlds/Street_v2.glb`、`assets/worlds/CloudTerrace_v1.glb`、`assets/models/miser/Miser_v14.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb`、`assets/models/cockatrice/Cockatrice_v4.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
@@ -104,7 +104,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。遊戲畫面上不顯示積分。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
-- **上傳包**需保留 `assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/worlds/Street_v2.glb`、`assets/worlds/CloudTerrace_v1.glb`、`assets/models/miser/Miser_v13.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb` 和 `assets/models/cockatrice/Cockatrice_v4.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/worlds/Street_v2.glb`、`assets/worlds/CloudTerrace_v1.glb`、`assets/models/miser/Miser_v14.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb` 和 `assets/models/cockatrice/Cockatrice_v4.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。
 - **更新平台上的版本**：點兩下「上傳平台.bat」。選版本（目前的資料夾或 main）→ 打包試開 → 確認 → 輸入平台密碼 → 上傳並核對線上版本。平台不用審核，傳完立刻上線。
   密碼不會寫進專案；選擇記住的話由 Windows 加密存在 `%LOCALAPPDATA%\ChineseFish`，執行 `上傳平台.bat --forget` 清除。平台一個帳號只能登入一處，上傳後瀏覽器要重新登入。
@@ -198,7 +198,8 @@ assets/worlds/CloudTerrace_v1.glb  鷹嘴獸大獎「雲巔鬥法」的石臺（
 assets/pack_veilmoor.js  墓園天空、月面、遠山與風場貼圖
 assets/pack_library.js   皇家魔法圖書館的四幅手稿合併貼圖
 assets/pack_matcap.js    角色光球圖（js/matcap.js）用的貼圖：八隻雕塑怪的顏色圖、五隻大怪的法線圖（tools/matcap 產生，不要手改）
-assets/models/miser/Miser_v13.glb  鐵鍊守財奴 V13 模型、骨架、動畫與 PBR 貼圖
+assets/pack_props.js     大獎道具的花紋貼圖（js/propcap.js）與守財奴的法線圖（tools/props 產生，不要手改）
+assets/models/miser/Miser_v14.glb  鐵鍊守財奴 V14 模型、骨架、動畫與 PBR 貼圖
 assets/models/wraith/Wraith_v5.glb  黑袍幽魂 V5 模型、骨架、動畫與 PBR 貼圖
 assets/models/treant/Treant_v5.glb  古樹人 V5 模型、骨架、動畫與 PBR 貼圖
 assets/models/dryad/Treant_v6.glb   樹精 V6 模型、骨架、動畫與 PBR 貼圖
@@ -226,6 +227,7 @@ js/rift.js          換場的第二種轉場：裂縫（把舊場景變成書頁
 js/env.js           場景：城堡中庭、遠景、天空、火盆、燈光（平常只有兩盞）、火光的烘焙（光格）
 js/lit.js           場景：光影烘在貼圖裡，每個像素只查一張圖（`?lit=0` 改回即時算光照的原始場景）
 js/matcap.js        角色的光影改查「光球圖」，不逐像素算燈光（`?matcap=0` 改回原本逐像素計算的畫法）
+js/propcap.js       大獎道具（斷頭台、拉霸機、命輪、骰子、鷹嘴獸的手…）的花紋查貼圖、光影查光球圖（`?props=0` 改回原本的畫法）
 js/castle.js        古堡的模型材質與火盆位置
 js/hall.js          星盤宴會廳的石板、燭火、星盤指針與室內照明
 js/veilmoor.js      紫霧墓園的動態雲影、滿月、低霧、草地與燭火
@@ -268,6 +270,13 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，19 個 GLB
 - 法線圖只有古龍、九頭蛇、鷹嘴獸、守財奴、山丘巨人有。
 - 雕塑做的八隻（書、妖精、灰林鴞、寶箱、巨人、古龍、九頭蛇、鷹嘴獸）花紋原本是即時算的，由 `node tools/matcap` 畫成貼圖。**改了牠們的外形、花紋、顏色要重跑**（全部約 20 秒，可以只寫名字：`node tools/matcap dragon,hydra`）。外形對不上時會自動退回原本的畫法並在主控台提醒；只改花紋、顏色不會提醒。`?perf=0`、`?merge=0`、`?low=0`、`?lod=1` 的模型不同，雕塑怪也會退回原本的畫法。工具要 python 與 `pip install xatlas numpy`，python 的位置可用環境變數 `MATCAP_PY` 指定。
 - 火光、法術光、命中光，以及提燈、綠心、主角的暖火光改成在頂點上算；身上不接影子，地上的影子照舊。
+
+**大獎道具也查光球圖**：斷頭台、撲克牌、拉霸機、星輝命輪、骰子、鷹嘴獸的手與卷軸、魔藤、金幣、血（[js/propcap.js](js/propcap.js)）。網址加 `?props=0` 是原本的畫法，對照用。
+- 花紋（木紋、石縫、鏽、凹凸、縫隙的陰影）畫成貼圖，由 `node tools/props` 產生 `assets/pack_props.js`。**改了道具的外形、花紋、顏色要重跑**（全部約 20 秒，可以只寫名字：`node tools/props dice,hand`；要先 `pip install xatlas numpy`，python 的位置用環境變數 `MATCAP_PY` 指定）。外形對不上時會自動退回原本的花紋，並在主控台提醒。
+- 光影有兩層：第一層是跟角色共用的光球圖，第二層是材質光球（亮點、天光、暖邊）。金屬另外有一張金屬光球，表演燈只給反光、不會整面加亮。
+- 會動的（符文、滾輪、賠率表、裂縫透光、燒毀溶解）照舊即時畫。
+- 鷹嘴獸的手只算夕陽一盞燈，其他都查圖；杖尖的光照到手的哪裡也烘在貼圖裡。
+- 守財奴的手部材質（皺紋、血管、指甲）由 `node tools/props/miser_hand.js` 從早期的 V11 拿回來。
 
 **燈光：平常只有兩盞**——月光（平行光，影子靠它）與天光（半球光）。其他的光都不是燈：
 
@@ -369,7 +378,7 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，19 個 GLB
   （布朗尼、樹人、巨人、妖精、幽魂、龍、石像鬼、雞蛇、狼人、九頭蛇、會咬人的寶箱）。
   石輪上的符文是古日耳曼的如尼字母與鍊金術記號（皆為公有領域），排列沒有意義、純裝飾。
   不使用任何既有影視／小說作品的名稱、角色、建築或設計。
-- **鐵鍊守財奴 V13** 使用獨立的 [Miser_v13.glb](assets/models/miser/Miser_v13.glb)。檔內有 14,999 個三角面、21 段動畫、4 種材質與 1 張內嵌貼圖，無須額外的角色貼圖目錄。
+- **鐵鍊守財奴 V14** 使用獨立的 [Miser_v14.glb](assets/models/miser/Miser_v14.glb)。檔內有 14,999 個三角面、21 段動畫、4 種材質與 1 張內嵌貼圖，無須額外的角色貼圖目錄。
   [config.js](js/config.js) 的 MISER_SCALE 為 1.30。角色基準倍率由 1.75 調為 2.275，處刑台和牌組同步放大。錢袋的受壓凹陷、袋尾隆起與拖曳動作已烘焙到模型，麻布的皺褶直接畫在顏色圖裡。第 07 至 10 段由念力拖行，雙鏈自由擺動。第 11 段開始拽上台時才甩鏈，左、右鏈尾分別在第 8、14 幀扣住。
   [MiserGrip7.js](js/creatures/MiserGrip7.js) 在第 13 至 17 段依剩餘張數調整握姿與指腹陰影。抽到鬼牌時，所選牌的位置決定哪隻手主拉，兩次拉回後才鬆手。部署 V13 模型時請保留此腳本。
   第 19 段落刀命中時（從 0 起算第 11 幀），雙臂開始卸力，手腕與手指順勢下垂，手銬和鏈節一起擺動。頭部落入籃中時，下側耳朵受壓彎折，上側耳朵延遲下垂。第 20 段保留落籃姿勢，獨立眼球與頭部同步消融。

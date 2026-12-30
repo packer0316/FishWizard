@@ -136,7 +136,7 @@ git diff --stat $L -- js/env.js js/worlds.js js/castle.js js/hall.js js/shrine.j
 ### 雲巔石臺（duel）
 
 鷹嘴獸大獎「雲巔鬥法」的場景。程式在 `js/duel.js`，烘焙設定在 `tools/lit_worlds/duel.js`，輸出 `assets/worlds/CloudTerrace_v1.glb`。
-烘進去的只有**地面石板和石頭**。天空、雲海、草、手與魔杖、卷軸、羽毛、鷹嘴獸都還是即時算的，改這些不用重烘。
+烘進去的只有**地面石板和石頭**。天空、雲海、草、卷軸、羽毛、鷹嘴獸不在裡面，改這些不用重烘。手與魔杖另外烘（`node tools/props hand`）。
 
 跟其他場景不同的地方：
 
@@ -151,7 +151,7 @@ git diff --stat $L -- js/env.js js/worlds.js js/castle.js js/hall.js js/shrine.j
 | 石臺上的運鏡（`js/hippo_show.js`） | `node tools/library/record.js`，再 `node tools/lit_worlds duel`，再做收尾 |
 | 玩家眼睛的位置（`SG.duel.eye`） | `tools/lit_worlds/duel.js` 的 `EYE` 也要改成一樣，再照上一列做 |
 | 暴風、閃電時整體明暗的程度 | 不用重烘，改 `js/duel.js` 的 `AMB`、`TINT`。改完跟 `?lit=0` 比，兩邊要一樣亮 |
-| 魔杖與手的形狀（`duel.hand`） | 不用重烘。跑 `node tools/bake_sculpts.js`、`node tools/bake_slim.js` |
+| 魔杖與手的形狀（`duel.hand`） | 石臺不用重烘。跑 `node tools/bake_sculpts.js`、`node tools/bake_slim.js`，再 `node tools/props hand` |
 
 看畫面：`?lit=0` 與平常模式各開一次，擊殺鷹嘴獸就會進去。`node tools/lit_worlds/stones.js --check` 檢查石頭雕塑有沒有過期。
 
