@@ -34,6 +34,7 @@
     werewolf: { yaw: 0.33, pitch: 0.055, zoom: 2.44, ox: -0.131, oy: 0.61, ph: 0.7, t: 0.5, exp: 1.14 },   // 保留雙耳，縮成鎖定圖示時也看得見雙眼和獠牙
     miser: { yaw: 0.33, pitch: 0.05, zoom: 2.35, ox: -0.32, oy: 0.19, ph: 0.7, t: 0.5 },  // V6 臉部置中，兩側保留手銬與杖頭
     hydra: { yaw: 0.40, pitch: 0.06, zoom: 1.34, ox: -0.08, oy: 0.1, ph: 0.7, t: 0.5 },
+    clown: { yaw: 0.3, pitch: 0.03, zoom: 2.8, ox: 0.03, oy: 0.49, ph: 0.7, t: 0.6, exp: 1 },      // 臉、荷葉領、頭上的球都在畫面裡
     hippogriff: { yaw: 0.45, pitch: 0.03, zoom: 2.35, ox: -0.22, oy: 0.29, act: 0.15, t: 0.6, exp: 1.2 }          // 人立前翅膀揚起的瞬間：臉、胸甲、兩翼、鞍袋都在畫面裡
   };
   P.VIEW = VIEW;

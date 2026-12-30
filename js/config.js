@@ -98,7 +98,8 @@
       { key: 'miser', name: '鐵鍊守財奴', odds: 60, size: 1.75 * MISER_SCALE * MISER_FIELD, speed: 0.7, fly: null, band: 'boss', tier: 2, ui: '#e0a84a', special: true },
       { key: 'dragon', name: '古龍', odds: 100, size: 1.12, speed: 0.75, fly: null, band: 'boss', tier: 3, ui: '#ff7a3a', special: true },
       { key: 'hydra', name: '九頭蛇', odds: 200, size: 1.28, speed: 0.6, fly: null, band: 'boss', tier: 3, ui: '#62e0a4', special: true },
-      { key: 'hippogriff', name: '鷹嘴獸', odds: 150, size: 1.944, speed: 0.95, fly: null, band: 'boss', tier: 3, ui: '#c9d6ea', special: true }
+      { key: 'hippogriff', name: '鷹嘴獸', odds: 150, size: 1.944, speed: 0.95, fly: null, band: 'boss', tier: 3, ui: '#c9d6ea', special: true },
+      { key: 'clown', name: '狂歡胖小丑', odds: 120, size: 2.925, speed: 0.7, fly: null, band: 'boss', tier: 3, ui: '#ff8a5c', special: true }
     ],
 
     CREATURES: {}            // key → 外形與動畫（js/creatures/*.js 註冊）

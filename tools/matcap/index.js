@@ -1,6 +1,6 @@
 /* 雕塑怪的貼圖（給 js/matcap.js 用）：node tools/matcap [名字,名字…]
  * 打開遊戲 → 讀出雕塑怪的網格 → 攤平（unwrap.py，要先 pip install xatlas numpy，python 的位置可以用環境變數 MATCAP_PY 指定）
- * → 用原本的著色器把花紋畫進貼圖 → 寫成 assets/pack_matcap.js。改過這八隻的外形、花紋、顏色就要重跑。
+ * → 用原本的著色器把花紋畫進貼圖 → 寫成 assets/pack_matcap.js。改過這九隻的外形、花紋、顏色就要重跑。
  * 只寫名字 = 只重做那幾隻，其他沿用。配方在 recipe.js */
 'use strict';
 const fs = require('fs'), path = require('path'), sharp = require('sharp');

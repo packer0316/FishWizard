@@ -8,7 +8,7 @@ window.__mc = (function () {
   /* 每一塊三角形屬於哪一組（決定貼圖解析度分配）。part(名字, 頂點) → 組別 */
   mc.mesh = function (key, rules) {
     const M = SG.CREATURES[key === 'hydraHead' ? 'hydra' : key].model, g = geoOf(key), A = g.attributes, I = g.index.array, n = I.length / 3, grp = new Uint8Array(n), pick = new Function('v', 'a', 'bone', 't', 'n', 'return ' + rules);
-    const at = nm => A[nm] ? A[nm].array : null, S = at('skinIndex'), W = at('skinWeight'), a = { K: at('aK'), S: at('aS'), D: at('aD'), U: at('aU'), M: at('aM') };
+    const at = nm => A[nm] ? A[nm].array : null, S = at('skinIndex'), W = at('skinWeight'), a = { P: at('position'), K: at('aK'), S: at('aS'), D: at('aD'), U: at('aU'), M: at('aM') };
     const bone = v => { let b = 0; for (let q = 1; q < 4; q++) if (W[v * 4 + q] > W[v * 4 + b]) b = q; return M.bones[S[v * 4 + b]].name; };
     for (let t = 0; t < n; t++) grp[t] = pick(I[t * 3], a, bone, t, n);
     return { pos: b64(new Float32Array(A.position.array)), nor: b64(new Float32Array(A.normal.array)), idx: b64(new Uint32Array(I)), grp: b64(grp), aS: A.aS ? b64(new Float32Array(A.aS.array)) : null, print: SG.mcap.print(g) };
@@ -46,7 +46,7 @@ window.__mc = (function () {
   mc.bake = function (key, size, o) {
     const who = key === 'hydraHead' ? 'hydra' : key, def = SG.CREATURES[who], inst = mc.inst && mc.inst[who] || (mc.inst = mc.inst || {}, mc.inst[who] = def.spawn()), src = inst.mats[0], L = mc.lay[key], g = regroup(geoOf(key), L.map, L.uv, L.draw);
     const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: T.DoubleSide }), P = { uPass: { value: 0 }, uRelief: { value: o.relief || 0 } };
-    m.defines = Object.assign({}, src.defines); m.blending = T.NoBlending; m.depthTest = m.depthWrite = false;
+    m.defines = Object.assign({ MC_BAKE: '' }, src.defines); m.blending = T.NoBlending; m.depthTest = m.depthWrite = false;
     m.customProgramCacheKey = () => 'mcbake-' + who;
     m.onBeforeCompile = sh => {
       src.onBeforeCompile(sh, R); Object.assign(sh.uniforms, P);
@@ -54,7 +54,7 @@ window.__mc = (function () {
       const e = sh.vertexShader.lastIndexOf('}');
       sh.vertexShader = sh.vertexShader.slice(0, e) + 'vBuv = aBuv; gl_Position = vec4(aBuv * 2.0 - 1.0, 0.0, 1.0);\n}';
       const at = '#include <lights_physical_fragment>'; if (sh.fragmentShader.indexOf(at) < 0) throw Error('找不到光照');
-      sh.fragmentShader = '#undef DOUBLE_SIDED\n#undef FLIP_SIDED\nvarying vec2 vBuv; float bakeCut = 0.0;\n' + HEAD + sh.fragmentShader.replace(/\bdiscard;/g, '{ bakeCut = 1.0; }').replace(at, TAIL.replace('SPEC', o.spec || '1.0').replace('THIN_OUT', o.thin || '0.0') + at);
+      sh.fragmentShader = '#undef DOUBLE_SIDED\n#undef FLIP_SIDED\nvarying vec2 vBuv; float bakeCut = 0.0;\n' + HEAD + sh.fragmentShader.replace(/\bdiscard;/g, '{ bakeCut = 1.0; }').replace(at, TAIL.replace('mix(1.0, gAO, 0.8)', o.occ || 'mix(1.0, gAO, 0.8)').replace('SPEC', o.spec || '1.0').replace('THIN_OUT', o.thin || '0.0') + at);
     };
     const mesh = new T.Mesh(g, m), scene = new T.Scene(), cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 10);
     mesh.frustumCulled = false; scene.add(mesh); (o.set || (() => {}))(src.userData.u, inst);
@@ -99,7 +99,7 @@ window.__mc = (function () {
     return b64(out);
   }
   mc.finish = function (key, r) {
-    const f = 2, S = r.size * f, set = r.set ? new Function('u', 'inst', r.set) : null, B = mc.bake(key, S, { passes: r.normal ? [0, 1, 2, 3] : [0, 2, 3], relief: r.normal ? 0 : r.relief, spec: r.spec, thin: r.thin, set }), N = r.size, L = mc.lay[key];
+    const f = 2, S = r.size * f, set = r.set ? new Function('u', 'inst', r.set) : null, B = mc.bake(key, S, { passes: r.normal ? [0, 1, 2, 3] : [0, 2, 3], relief: r.normal ? 0 : r.relief, spec: r.spec, thin: r.thin, occ: r.occ, set }), N = r.size, L = mc.lay[key];
     const hot = r.set2 ? mc.bake(key, S, { passes: [3], spec: r.spec, thin: r.thin, set: new Function('u', 'inst', r.set2) })[3] : null; if (hot && set) set(mc.inst[key].mats[0].userData.u, mc.inst[key]);
     const cut = i => B[0][i * 4 + 3] <= 0.001, col = shrink(B[0], B.hit, S, f, 4, i => !cut(i)), out = {}, px = new Uint8Array(N * N * 4), cover = r.cutout ? shrink(B[0], B.hit, S, f, 4) : null;
     let K = 0, a = null;
@@ -110,7 +110,8 @@ window.__mc = (function () {
       out.seamK = 0.55; for (let i = 0; i < N * N; i++) a[i] = E.d[i * 4 + 3] > 0.002 ? Math.pow(Math.min(1, E.d[i * 4 + 3]), 1 / 2.2) : x[i] < 0 ? Math.pow(Math.min(1, g[i] / 0.55), 1 / 2.2) : g[i] ? Math.pow(g[i] / K, 1 / 2.2) : 0;
     }
     const keepA = new Float32Array(N * N); for (let i = 0; i < N * N; i++) keepA[i] = cover ? cover.d[i * 4 + 3] : a ? 1 - 0.6 * a[i] : r.alpha ? col.d[i * 4 + 3] : 1;
-    grow(col.d, col.n, N, 4);
+    if (r.roughA) { const q = shrink(B[2], B.hit, S, f, 4, i => !cut(i)); for (let i = 0; i < N * N; i++) col.d[i * 4 + 3] = q.d[i * 4]; }
+    grow(col.d, col.n, N, 4); if (r.roughA) for (let i = 0; i < N * N; i++) keepA[i] = Math.max(0.04, col.d[i * 4 + 3]);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, o = (N - 1 - y) * N + x; for (let c = 0; c < 3; c++) px[o * 4 + c] = u8(lin2s(Math.max(0, col.d[i * 4 + c]))); px[o * 4 + 3] = u8(r.alpha && !a ? Math.max(0.03, col.d[i * 4 + 3]) : keepA[i]); }       // 圖檔第一列在上面
     out.map = b64(px); out.glowK = K;
     if (r.normal) {

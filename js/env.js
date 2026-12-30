@@ -816,7 +816,7 @@ void main(){
   env.update = function (dt, t) {
     for (var i = 0; i < env.anim.length; i++) env.anim[i](t, dt);
     SG.worlds.update(dt, t);
-    if (SG.duel && SG.duel.on) { env.flames.n = 0; env.flames.geo.instanceCount = 0; return; }      // 對決場景自己畫火盆、自己管火光（duel.js）
+    if ((SG.duel && SG.duel.on) || (SG.pub && SG.pub.on)) { env.flames.n = 0; env.flames.geo.instanceCount = 0; return; }      // 對決場景自己畫火盆、自己管火光（duel.js）
     if (SG.worlds.current !== 'castle') {
       var fire = env.flames;
       fire.n = 0;

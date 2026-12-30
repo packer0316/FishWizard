@@ -1,13 +1,14 @@
 /* 音效引擎（Web Audio）
  *   素材：assets/pack_sfx.js（tools/sfx_build.py 產生：網路上的 CC0 素材剪輯、疊層、響度對齊後轉成 mp3，再用 base64 內嵌），
+ *         胖小丑大獎的另外一包：assets/pack_sfx_clown.js（tools/sfx_clown.py）。鍵名格式一樣，全部一起解碼。
  *         跟貼圖一樣放在 .js 裡，雙擊 index.html（file://）也能用。每個素材可以有好幾個變體，輪流挑、不會連續重複同一個。
  *   SG.sfx.play(事件, o)：單發。o = { x, y, z：世界座標（依畫面位置分左右聲道、依距離衰減）, gain：音量倍數, pitch：速率倍數, delay：延遲秒數 }
  *   SG.sfx.loop(事件, o)：持續音，回傳 h：h.set({ gain, pitch, x, y, z }) 可以每幀呼叫（會平滑過渡）、h.stop(淡出秒數)。
  *                       沒有聲音（靜音、還沒點過畫面）時回傳空殼，照樣可以 set / stop。忘了 stop 的話 o.life 秒（預設 40）後自己停。
  *   SG.sfx.duck(db, 秒數, [分組])：大獎、表演的高潮把施法與命中聲壓低，重點聲音才出得來。
  *   CUES：每個事件的混音設定 — a = 用哪個素材（省略 = 跟事件同名）、v = 音量 dB、b = 分組、max = 同時最多幾個（超過就把最舊的收掉）、
- *         gap = 兩次之間最少隔幾秒（太密的直接略過）、pv = 音高隨機 ±半音、p = 固定移調（半音）。
- *   分組（bus）：ui 介面、fx 施法與命中、voice 怪物、show 表演、win 贏分；最後經過壓縮器當限制器，疊再多也不會破音。
+ *         gap = 兩次之間最少隔幾秒（太密的直接略過）、pv = 音高隨機 ±半音、p = 固定移調（半音）、duck = [dB, 秒]：響的時候自動把酒館（room）壓低。
+ *   分組（bus）：ui 介面、fx 施法與命中、voice 怪物、show 表演、win 贏分、room 酒館的人聲與音樂；最後經過壓縮器當限制器，疊再多也不會破音。
  *   瀏覽器規定使用者先點過畫面才能出聲：第一次 pointerdown / keydown 時才開始。切到別的分頁會暫停。
  *   右上角的喇叭鈕（或 M 鍵）切換靜音，記在 localStorage（starlight.sound.v1）。 */
 (function () {
@@ -19,7 +20,7 @@
   var P = [0, 0, 0, 0];
   try { var sv = JSON.parse(localStorage.getItem(KEY) || '{}'); X.muted = !!sv.muted; if (sv.vol >= 0 && sv.vol <= 1) X.vol = sv.vol; } catch (e) { /* 無痕模式之類：用預設 */ }
 
-  var BUS = { ui: -2, fx: -3, voice: 0, show: 0, win: 0 };
+  var BUS = { ui: -2, fx: -3, voice: 0, show: 0, win: 0, room: 0 };
   var C = {};
   function cue(names, o) { names.split(' ').forEach(function (n) { C[n] = o; }); }
   /* ---------- 混音表 ---------- */
@@ -279,6 +280,70 @@
   cue('duel.score', { v: -6, b: 'win', max: 3, gap: 0.06, pv: 0.5 });
   cue('duel.mult', { v: -3, b: 'win', max: 2, pv: 0.3 });
   cue('duel.merge', { v: -2, b: 'win', max: 1 });
+  // 胖小丑「紅心豪賭」（素材在 assets/pack_sfx_clown.js，由 tools/sfx_clown.py 產生）：小丑 → 酒館 → 飛鏢與獎項
+  cue('arrive.clown', { v: -8, b: 'voice', max: 1, gap: 5 });
+  cue('act.clown', { v: -11, b: 'voice', max: 1, gap: 2, pv: 0.4 });
+  cue('act.clown.pose', { a: 'clown.yay', v: -12, b: 'voice', max: 1, gap: 2, pv: 0.4 });   // 特技的亮相
+  cue('die.clown', { v: -5, b: 'voice', max: 1 });
+  cue('clown.step', { v: -11, b: 'voice', max: 4, gap: 0.1, pv: 1.5 });
+  cue('clown.bell', { v: -21, b: 'voice', max: 2, gap: 0.25, pv: 1.5 });
+  cue('clown.catch', { v: -21, b: 'voice', max: 3, gap: 0.05, pv: 2 });
+  cue('clown.bonk', { v: -5, b: 'show', max: 5, pv: 0.4 });
+  cue('clown.laugh', { v: -5, b: 'show', max: 1, pv: 0.3 });
+  cue('clown.giggle', { v: -5, b: 'show', max: 1, pv: 0.3 });
+  cue('clown.hmm', { v: -8, b: 'show', max: 1, pv: 0.4 });
+  cue('clown.gasp', { v: -6, b: 'show', max: 1, pv: 0.4 });
+  cue('clown.sniff', { v: -6, b: 'show', max: 1, pv: 0.3 });
+  cue('clown.sneeze', { v: -2, b: 'show', max: 1, pv: 0.3 });
+  cue('clown.grunt', { v: -8, b: 'show', max: 2, gap: 0.2, pv: 0.5 });
+  cue('clown.flop', { v: -3, b: 'show', max: 2, pv: 0.4 });
+  cue('clown.boing', { v: -4, b: 'show', max: 2, pv: 0.6 });
+  cue('clown.snap', { v: -5, b: 'show', max: 2, pv: 0.4 });
+  cue('clown.shush', { v: -11, b: 'show', max: 1 });
+  cue('clown.cry', { v: -7, b: 'show', max: 1, pv: 0.3 });
+  cue('clown.yay', { v: -6, b: 'show', max: 1, pv: 0.3 });
+  cue('clown.whee', { v: -6, b: 'show', max: 1 });
+  // 酒館：底噪、音樂在自己的分組 room（SG.sfx.duck(dB, 秒, ['room']) 可以單獨壓低）；放的時候遊戲的背景音樂自動淡出，停了再回來
+  cue('pub.amb', { v: -14, b: 'room', max: 1 });
+  cue('pub.music', { v: -13, b: 'room', max: 1 });
+  cue('pub.hush', { v: -8, b: 'show', max: 1 });
+  cue('pub.cheer', { v: -7, b: 'show', max: 2, gap: 0.3, pv: 0.5 });
+  cue('pub.bigcheer', { v: -4, b: 'show', max: 1 });
+  cue('pub.gasp', { v: -8, b: 'show', max: 2, gap: 0.3, pv: 0.5 });
+  cue('pub.groan', { v: -8, b: 'show', max: 2, gap: 0.3, pv: 0.5 });
+  cue('pub.laugh', { v: -9, b: 'show', max: 2, gap: 0.3, pv: 0.5 });
+  cue('pub.glass', { v: -19, b: 'room', max: 2, gap: 0.4, pv: 1.5 });
+  cue('pub.clink', { v: -4, b: 'show', max: 2, pv: 0.4 });
+  cue('pub.splash', { v: -4, b: 'show', max: 1 });
+  cue('pub.lamp', { v: -4, b: 'show', max: 1 });
+  cue('dart.bagopen', { v: -7, b: 'show', max: 2, pv: 0.5 });
+  cue('dart.bagclose', { v: -3, b: 'show', max: 1 });
+  cue('dart.inbag', { v: -8, b: 'show', max: 1 });
+  cue('dart.rummage', { v: -5, b: 'show', max: 2, pv: 0.6 });
+  cue('dart.squeak', { v: -6, b: 'show', max: 1, pv: 0.4 });
+  cue('dart.pull', { v: -6, b: 'show', max: 3, pv: 0.8 });
+  cue('dart.wood', { v: -3, b: 'show', max: 3, pv: 0.5 });
+  cue('dart.take', { v: -9, b: 'show', max: 2, pv: 0.8 });
+  cue('dart.board', { v: -5, b: 'show', max: 1 });
+  cue('dart.reveal', { v: -8, b: 'show', max: 5, gap: 0.03 });                              // 音高不要跟著格數往上爬（會變成音階）；五個變體自己輪流
+  cue('dart.revealend', { v: -3, b: 'show', max: 1 });
+  cue('dart.focus', { v: -3, b: 'show', max: 1 });
+  cue('dart.throw', { v: -6, b: 'show', max: 2, pv: 0.8 });
+  cue('dart.fly', { v: -8, b: 'show', max: 2, pv: 0.5 });
+  // 主角音「篤」：響的那一刻音樂與人聲自動讓開（duck）
+  cue('dart.thunk', { v: 0, b: 'show', max: 3, pv: 0.4, duck: [-9, 0.35] });
+  cue('dart.bull', { v: 0, b: 'show', max: 2, pv: 0.2, duck: [-12, 0.9] });
+  cue('dart.wire', { v: -5, b: 'show', max: 2, pv: 0.5, duck: [-9, 0.5] });
+  cue('dart.wobble', { v: -6, b: 'show', max: 1, pv: 0.4 });
+  cue('dart.drop', { v: -7, b: 'show', max: 2, pv: 0.6 });
+  cue('dart.drum', { v: -9, b: 'show', max: 1 });
+  // 獎項：中獎 < 乘倍 < 加飛鏢 < 終局；合計（merge）是收尾的重擊
+  cue('dart.win', { v: -9, b: 'win', max: 3, gap: 0.05, pv: 0.3 });
+  cue('dart.mul', { v: -5, b: 'win', max: 2, duck: [-7, 0.8] });
+  cue('dart.plus', { v: -2.5, b: 'win', max: 2, duck: [-9, 1.1] });
+  cue('dart.merge', { v: -3, b: 'win', max: 1, duck: [-8, 1.2] });
+  cue('dart.jackpot', { v: 0, b: 'win', max: 1, duck: [-12, 1.6] });
+  cue('dart.coins', { v: -7, b: 'win', max: 1 });
   var DEF = { v: -8, b: 'show', max: 4 };
   X.cues = C;
 
@@ -350,7 +415,9 @@
 
   X.play = function (name, o) {
     if (!live()) return null;
-    return voice(name, C[name] || DEF, o || {});
+    var c = C[name] || DEF;
+    if (c.duck) X.duck(c.duck[0], c.duck[1], ['room']);
+    return voice(name, c, o || {});
   };
 
   var NOOP = { set: function () { return this; }, stop: function () {}, on: false };
@@ -372,12 +439,12 @@
     src.connect(g);
     if (pn) { g.connect(pn); pn.connect(bus[c.b] || bus.show); } else g.connect(bus[c.b] || bus.show);
     src.start(now, ls + (o.offset !== undefined ? o.offset : Math.random() * ll) % ll);
-    var h = { on: true, name: name, born: now, life: o.life || 40 };
+    var h = { on: true, name: name, born: now, life: o.life || 40, gain: k };
     h.set = function (q) {
       if (!h.on) return h;
       var t = ctx.currentTime;
       if (q.x !== undefined) { spatial(q.x, q.y, q.z, SP); sg = SP.g; if (pn) pn.pan.setTargetAtTime(SP.p, t, 0.05); }
-      if (q.gain !== undefined) k = q.gain;
+      if (q.gain !== undefined) k = h.gain = q.gain;
       if (q.gain !== undefined || q.x !== undefined) g.gain.setTargetAtTime(Math.max(0, base * k * sg), t, 0.04);
       if (q.pitch !== undefined) src.playbackRate.setTargetAtTime(Math.max(0.05, q.pitch * Math.pow(2, (c.p || 0) / 12)), t, 0.04);
       return h;
@@ -391,6 +458,18 @@
     X.count[name] = (X.count[name] || 0) + 1;
     return h;
   };
+  /* 酒館有自己的現場音樂：進袋子、進酒館時把遊戲的背景音樂（bgm.js）淡出，離開後淡回來。
+   * hush 時酒館的音樂會壓得很小聲，那時背景音樂也不能跑回來，所以只要大聲過一次就算數，直到那個持續音停掉 */
+  var ROOM = { 'pub.music': 1, 'pub.amb': 1, 'dart.inbag': 1 }, bgmK = 1, bgmV = null;
+  function bgmFade() {
+    var B = SG.bgm, on = false;
+    if (!B) return;
+    loops.forEach(function (h) { if (h.on && ROOM[h.name]) { if (h.gain > 0.15) h.loud = true; if (h.loud) on = true; } });
+    if (!on && bgmV === null) return;
+    if (bgmV === null) bgmV = B.vol;
+    bgmK += ((on ? 0 : 1) - bgmK) * (on ? 0.09 : 0.03);
+    if (!on && bgmK > 0.99) { B.vol = bgmV; bgmV = null; bgmK = 1; } else B.vol = bgmV * (bgmK < 0.01 ? 0 : bgmK);
+  }
   /* 停掉所有還在響的持續音（表演被中斷、切到展示模式…） */
   X.stopAll = function (f) { loops.forEach(function (h) { h.stop(f); }); loops = []; };
 
@@ -438,7 +517,7 @@
     snowling: ['fall.light', 0.5],
     pumpkin: ['fall.light', 0.38],
     cockatrice: ['fall.heavy', 0.55], treant: ['fall.huge', 0.79], dryad: ['fall.huge', 1 / 2.4], werewolf: ['fall.heavy', 0.92], giant: ['fall.huge', 0.9],
-    dragon: ['fall.huge', 0.6], hydra: ['fall.huge', 0.5], miser: ['fall.heavy', 0.72], hippogriff: ['fall.huge', 0.43] };
+    dragon: ['fall.huge', 0.6], hydra: ['fall.huge', 0.5], miser: ['fall.heavy', 0.72], hippogriff: ['fall.huge', 0.43], clown: ['fall.huge', 0.73] };
   /* 擊殺：魔法爆散（依體型）＋ 這種怪物的叫聲 ＋ 晚一點倒地（game.js 的 kill 設好 dieDur 之後呼叫） */
   X.kill = function (m) {
     if (!live()) return;
@@ -446,6 +525,10 @@
     X.play('kill.' + Math.min(3, m.def.tier), o);
     X.play('die.' + k, o);
     if (f) X.play(f[0], { x: m.x, y: 0, z: m.z, delay: f[1] * (m.dieDur || 1.5), gain: Math.min(1.2, 0.7 + 0.3 * m.size) });
+    if (k === 'clown') {                         // 照 creatures/clown.js 的 clips.die：b0～b4 五顆球砸頭、sit 坐倒（秒 ÷ 3.6）
+      [0.111, 0.172, 0.228, 0.278, 0.322].forEach(function (u, i) { X.play('clown.bonk', { x: o.x, y: o.y, z: o.z, delay: u * (m.dieDur || 3.6), gain: 0.7, pitch: 1 - i * 0.03 }); });
+      X.play('clown.flop', { x: m.x, y: 0, z: m.z, delay: 0.589 * (m.dieDur || 3.6), gain: 0.7 });
+    }
   };
   /* 噴金幣：n = 金幣數（game.js 的 payout 依倍率決定） */
   X.coins = function (x, y, z, n) { X.play(n >= 20 ? 'coins.l' : n >= 10 ? 'coins.m' : 'coins.s', { x: x, y: y, z: z }); };
@@ -517,10 +600,11 @@
     treant: [[0.03, 'act.treant'], [0.6, 'act.treant.slam']], werewolf: [[0.3, 'act.werewolf']],
     dragon: [[0.02, 'act.dragon']], hydra: [[0.3, 'act.hydra']],
     miser: [[0.28, 'act.miser'], [0.57, 'act.miser.shake']],  // 錢袋往上一顛、接著左右晃（creatures/miser.js 的特殊動作）
-    hippogriff: [[0.1, 'hippo.wingbig'], [0.2, 'act.hippogriff'], [0.76, 'hippo.land']]      // 人立、張翅長嘯、前腳落地
+    hippogriff: [[0.1, 'hippo.wingbig'], [0.2, 'act.hippogriff'], [0.76, 'hippo.land']],     // 人立、張翅長嘯、前腳落地
+    clown: [[0.07, 'act.clown'], [0.43, 'whoosh'], [0.62, 'act.clown.pose']]                 // 五顆球丟得老高、踮腳轉一圈、張手亮相
   };
   var STEP = { giant: [0, 1.0], treant: [0, 0.85], dragon: [Math.PI / 2, 1.15], hydra: [Math.PI / 2, 1.0] };   // [腳落地的相位, 音量]
-  var ARRIVE = { giant: 'arrive.giant', dragon: 'arrive.dragon', hydra: 'arrive.hydra', hippogriff: 'hippo.screech' };
+  var ARRIVE = { giant: 'arrive.giant', dragon: 'arrive.dragon', hydra: 'arrive.hydra', hippogriff: 'hippo.screech', clown: 'arrive.clown' };
   var seen = false;
   function observe() {
     var G = SG.game;
@@ -558,6 +642,16 @@
         var q = Math.floor(m.ph / (Math.PI / 2));
         if (a.ph !== null && q !== a.ph && m.moveK > 0.3) X.play(q & 1 ? 'hippo.claw' : 'hippo.hoof', { x: m.x, y: 0, z: m.z, gain: 0.6 });
         a.ph = q;
+      }
+      if (k === 'clown') {                       // 企鵝步：兩隻大皮鞋輪流落地（相位 0、π），偶爾晃到鈴鐺；雜耍每接到一顆球輕輕一聲
+        var cf = Math.floor(m.ph / Math.PI), jg = m.inst && m.inst.nerve && m.inst.nerve.J, jc = jg ? jg.caught || 0 : 0;
+        if (a.ph !== null && cf !== a.ph && m.moveK > 0.3) {
+          X.play('clown.step', { x: m.x, y: 0, z: m.z, gain: 0.55 });
+          if (Math.random() < 0.5) X.play('clown.bell', { x: m.x, y: 2, z: m.z, delay: 0.05 });
+        }
+        a.ph = cf;
+        if (a.jc !== undefined && jc > a.jc && (jc & 1)) X.play('clown.catch', at(m));       // 只響同一隻手那幾下，不然太密
+        a.jc = jc;
       }
       if (k === 'owl') {                         // 偶爾轉頭看鏡頭時叫一聲
         if (m.data.lookOn && !a.look && Math.random() < 0.3) X.play('act.owl', at(m));
@@ -639,6 +733,7 @@
       var now = ctx.currentTime;
       Object.keys(rolls).forEach(function (id) { if (now - rolls[id].at > ROLL_GAP) rollStop(id, 0.15); });
       loops = loops.filter(function (h) { if (h.on && now - h.born > h.life) h.stop(0.5); return h.on; });   // 安全網：忘了停的持續音
+      bgmFade();
     }, 50);
     X.ctx = ctx; X.out = lim;                         // 開發用：測試時可以從這裡接錄音
     return decodeAll();

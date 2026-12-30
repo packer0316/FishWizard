@@ -4,6 +4,7 @@
  *            一張 256 × 256，全部的怪物與主角共用。換場景、換燈光、鏡頭轉了方向才重拍一次，平常不花時間，新場景也不用另外做圖。
  *            橫的四格是材質：霧面、亮面、鐵、黃金；直的四格是角色光的強度（主角沒有角色光；家精、狼人等比較強）
  *   法線圖   只有大隻的有：古龍、九頭蛇、鷹嘴獸、守財奴、山丘巨人
+ *   鍊子     鷹嘴獸的金鍊、金幣、珍珠是即時算的（貼圖放不下那麼細的環扣），而且那條窄帶子永遠轉過來面向鏡頭
  *   表演燈   （火光、法術光、命中光）和角色自己帶的燈（提燈、綠心、主角的暖火光）在頂點上算，沒亮的時候跳過
  *
  * 雕塑怪（書、妖精、灰林鴞、寶箱、巨人、古龍、九頭蛇、鷹嘴獸）：花紋原本是每個像素即時算的，由 tools/matcap 畫成貼圖（assets/pack_matcap.js），
@@ -196,6 +197,10 @@ attribute vec4 aMc;
 varying vec2 vUv2;
 varying vec4 vMc;
 varying vec3 vNormal, vViewPosition, vRest;
+#ifdef MC_LIVE
+attribute vec4 aLive;
+varying vec4 vLive;
+#endif
 #ifdef MC_EYE
 attribute vec4 aEye;
 varying vec4 vEye;
@@ -219,7 +224,16 @@ void main() {
 #ifdef MC_LIFT
   vec4 lp = projectionMatrix * (mvPosition + vec4(0.0, 0.0, step(0.5, aMc.w) * MC_LIFT, 0.0)); gl_Position.z = lp.z * gl_Position.w / lp.w;
 #endif
+#ifdef MC_EYE                             // 鍊子：aEye.xyz = 往旁邊的方向、w = 半寬 × 10。先收回中線，再朝鏡頭攤開
+  if (abs(aEye.w) > 0.02 && abs(aEye.w) < 0.6) {
+    vec3 so = (modelViewMatrix * (skinMatrix * vec4(aEye.xyz, 0.0))).xyz * (aEye.w * 0.1), ct = mvPosition.xyz - so, tg = cross((modelViewMatrix * vec4(objectNormal, 0.0)).xyz, so), sd = cross(tg, -ct);
+    mvPosition.xyz = ct + sd * (length(so) / max(length(sd), 1e-6)); gl_Position = projectionMatrix * mvPosition; vNormal = normalize(cross(sd, tg));
+  }
+#endif
   vViewPosition = -mvPosition.xyz; vRest = position; vUv2 = uv; vMc = aMc;
+#ifdef MC_LIVE
+  vLive = aLive;
+#endif
 #ifdef MC_EYE
   vEye = aEye;
 #endif
@@ -229,7 +243,7 @@ void main() {
 #endif
   #include <fog_vertex>
 }`;
-  const FS = (head, thin, eye) => `
+  const FS = (head, thin, eye, live, gold, pearl) => `
 #include <common>
 #include <fog_pars_fragment>
 varying vec2 vUv2;
@@ -251,6 +265,11 @@ uniform vec4 uFx, uEyeL, uEyeR, uEyeS;
 float nz(vec2 p){ return texture2D(uNoiseT, p).r; }
 float fade(float px, float a, float b){ return 1.0 - smoothstep(a, b, px); }
 #endif
+#ifdef MC_LIVE                            // 胖小丑：頭髮、眼睛、荷葉邊即時算，近看才利
+varying vec4 vLive;                       // 著色器要的座標、哪一種（0 查圖、0.25 髮根那一團、0.5 髮片、0.75 荷葉邊、1 眼睛，負的 = 左眼）
+float h1(float n){ return fract(sin(n * 91.345) * 47453.5453); }
+float nz(vec2 p){ return texture2D(uNoiseT, p).r; }
+#endif
 ${LIGHT}${head}
 #ifdef MC_BOX
 #define METAL metal
@@ -265,11 +284,24 @@ void main() {
   }
   vec3 normal = normalize(vNormal), V = normalize(vViewPosition), totalEmissiveRadiance = vec3(0.0);
 ${thin}
+#ifdef MC_LIVE
+  float lk = abs(vLive.w); bool still = lk < 0.1 || abs(lk - 0.75) < 0.1; vec4 t = vec4(0.5);      // still = 查圖的部位
+  if (still) t = texture2D(uMap, vUv2);
+#else
   vec4 t = texture2D(uMap, vUv2);
+#endif
   vec3 base = t.rgb;
   float rough = vMc.x, spec = vMc.z, row = uMc.x;
+#ifdef MC_EYE
+  float gem = floor(vMc.w * 3.0 + 0.5);    // 0 查圖、1 金鍊、2 金幣、3 珍珠
+#else
+  const float gem = 0.0;
+#endif
 #ifdef MC_CUT
-  if (t.a < 0.5) discard;
+  if (t.a < 0.5 && gem < 0.5) discard;
+#elif defined(MC_LIVE)
+  rough = t.a;                            // 紅鼻頭、嘴唇亮，白粉霧：逐格記
+  if (still && vLive.x > 0.5) { float wf = 1.0 - smoothstep(0.0004, 0.0010, length(fwidth(vRest))); if (wf > 0.0) base *= 1.0 + 0.3 * wf * (nz(vec2((vRest.x + vRest.z) * 40.0 + vRest.y * 9.0, (vRest.y + vRest.x * 0.15) * 260.0)) - 0.5); }      // 布的織紋：貼圖放不下，近看才出現
 #else
   float g = clamp((1.0 - t.a) / 0.6, 0.0, 1.0); g = g > 0.01 ? pow(g, 2.2) : 0.0;
   totalEmissiveRadiance = base * (g * uGlowK);
@@ -300,12 +332,27 @@ ${thin}
     normal = normalize(Tn * (mapN.x * k) + Bn * (mapN.y * k) + normal * mapN.z);
   }
 #endif
+#ifdef MC_LIVE
+  if (lk > 0.1) {
+${live}
+  }
+#endif
 #ifdef MC_EYE
   totalEmissiveRadiance = vec3(0.30, 0.56, 1.0) * (nt.z * uFx.x * (0.75 + 0.25 * sin(uFx.w * 31.0 + vRest.y * 9.0)));      // 聚雷：電光在哪裡，記在法線圖的藍色
   if (abs(vEye.w) > 0.5) {
     vec3 c = vec3(0.5), hpE = vec3(0.0); float gH = 0.0, hpR = 0.06, hpS = 0.8, T = uFx.w; vec4 vS = vec4(vEye.xyz, 4.0), vU = vec4(vEye.w, 0.0, 0.0, 0.0);
 ${eye}
     base = c; totalEmissiveRadiance = hpE; rough = 0.35; spec = hpS; normal = normalize(vNormal);
+  }
+  if (gem > 0.5) {                         // 鍊子、金幣、珍珠
+    vec3 c = vec3(0.5); float gH = 0.0, hpR = 0.3, hpM = 0.0, kd = 6.0 + gem; vec4 vS = vec4(gem > 1.5 && gem < 2.5 ? vUv2.x * 2.0 - 1.0 : vUv2.x, vUv2.y * 2.0 - 1.0, 0.0, 0.0);
+    if (gem < 2.5) {
+${gold}
+    } else {
+${pearl}
+    }
+    vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), N = normalize(vNormal), r1 = cross(q1, N), r2 = cross(N, q0); float det = dot(q0, r1); vec3 gr = sign(det) * (dFdx(gH) * r1 + dFdy(gH) * r2);
+    gr *= min(1.0, 0.7 * abs(det) / max(length(gr), 1e-9)); normal = normalize(abs(det) * N - gr); base = c; rough = hpR; spec = 1.0; totalEmissiveRadiance = vec3(0.0);
   }
 #endif
   base = mix(base, base * uTint.rgb, uTint.a);
@@ -343,15 +390,36 @@ ${eye}
     }
     set('position', pick(at('position'), 3, Float32Array, 1), 3); set('normal', nor, 4, true); set('uv', uv, 2, true); set('aMc', mc, 4, true);
     if (A.skinIndex) { set('skinIndex', pick(at('skinIndex'), 4, Uint8Array, 1), 4); set('skinWeight', pick(at('skinWeight'), 4, Uint16Array, 65535), 4, true); }
+    if (key === 'clown') {      // 即時算的部位：座標＋哪一種；頂點顏色（遮蔽）放在旗標那一格
+      const L = new Int16Array(n * 4), k = x => Math.round(Math.max(-1, Math.min(1, x)) * 32767);
+      for (let i = 0; i < n; i++) {
+        const v = map[i], s = v * 4, id = Math.round(aS[s + 3]); mc[i * 4 + 3] = Math.round(c01(col[v * 3]) * 255);
+        if (id === 8) { L[i * 4] = k(aS[s] / 2); L[i * 4 + 1] = k(aS[s + 1]); L[i * 4 + 2] = k(aS[s + 2]); L[i * 4 + 3] = k(aU[s] > 0.5 ? 0.5 : 0.25); }
+        else if (id === 5) { const l = Math.hypot(aS[s], aS[s + 1], aS[s + 2]) || 1; for (let j = 0; j < 3; j++) L[i * 4 + j] = k(aS[s + j] / l); L[i * 4 + 3] = aU[s] < 0 ? -32767 : 32767; }
+        else if (id === 11) { L[i * 4] = 32767; L[i * 4 + 1] = k(aS[s + 1]); L[i * 4 + 2] = k(aS[s + 2] / 4); L[i * 4 + 3] = k(0.75); }
+        else if (id === 0 || id === 9) L[i * 4] = 32767;      // 布料：織紋
+      }
+      set('aLive', L, 4, true);
+    }
     if (key === 'hippogriff') {
       const eye = new Int8Array(n * 4);
       for (let i = 0; i < n; i++) { const v = map[i] * 4; if (Math.round(aS[v + 3]) !== 4 || aU[v + 1] > 0.5) continue; const l = Math.hypot(aS[v], aS[v + 1], aS[v + 2]) || 1; for (let j = 0; j < 3; j++) eye[i * 4 + j] = Math.round(aS[v + j] / l * 127); eye[i * 4 + 3] = aU[v] < 0 ? -127 : 127; }
+      for (let i = 0; i < n; i++) {        // 鍊子（7）、金幣（8）、珍珠（寶石的 4）：貼圖座標改放「沿長度、橫向」，旗標記是哪一種
+        const v = map[i] * 4, id = Math.round(aS[v + 3]), k = id === 11 && aU[v] > 6.5 ? (aU[v] < 7.5 ? 1 : 2) : id === 12 && aU[v] > 3.5 ? 3 : 0; if (!k) continue;
+        mc[i * 4 + 1] = k < 3 ? 242 : 0; mc[i * 4 + 3] = k * 85; uv[i * 2] = Math.round(c01(k === 2 ? aS[v] * 0.5 + 0.5 : aS[v]) * 65535); uv[i * 2 + 1] = Math.round((aS[v + 1] * 0.5 + 0.5) * 65535);
+        const l = Math.hypot(aU[v + 1], aU[v + 2], aU[v + 3]); if (k !== 2 && l > 0) { for (let j = 0; j < 3; j++) eye[i * 4 + j] = Math.round(aU[v + 1 + j] / l * 127); eye[i * 4 + 3] = Math.round(l * 1270); }
+      }
       set('aEye', eye, 4, true);
     }
-    out.setIndex(new T.BufferAttribute(un(P.idx, Uint16Array), 1)); out.userData = Object.assign({}, g.userData, { mc: key, glowK: P.glowK });
+    let order = un(P.idx, Uint16Array);
+    if (key === 'clown') {      // 先畫擋在前面的（臉、手、領子），最後才畫頭髮（外層先）：後面的像素就不用白算
+      const near = [5, 9, 9, 1, 1, 0, 9, 1, 9, 2, 7, 3, 4, 3, 2, 3, 3, 6], src = order, tri = Array.from({ length: src.length / 3 }, (x, t) => t), at3 = at('position'), r = tri.map(t => { const v = map[src[t * 3]], id = Math.round(aS[v * 4 + 3]); return id === 8 ? near[8] - Math.abs(at3[v * 3]) * 0.6 - at3[v * 3 + 2] : near[id]; });
+      tri.sort((a, b) => r[a] - r[b] || a - b); order = new Uint16Array(src.length); tri.forEach((t, i) => { for (let j = 0; j < 3; j++) order[i * 3 + j] = src[t * 3 + j]; });
+    }
+    out.setIndex(new T.BufferAttribute(order, 1)); out.userData = Object.assign({}, g.userData, { mc: key, glowK: P.glowK });
     return out;
   }
-  const TRAIT = { dragon: { MC_PLEAT: '', MC_EMBER: '', MC_BLOOD: 'vec3(' + SG.lin(0x84402a).map(x => x.toFixed(4)).join() + ')' }, hippogriff: { MC_CUT: '', MC_EYE: '' }, chest: { MC_BOX: '' }, book: { MC_LIFT: '0.006' }, fairy: {}, owl: {}, giant: {}, hydra: {} };
+  const TRAIT = { dragon: { MC_PLEAT: '', MC_EMBER: '', MC_BLOOD: 'vec3(' + SG.lin(0x84402a).map(x => x.toFixed(4)).join() + ')' }, hippogriff: { MC_CUT: '', MC_EYE: '' }, clown: { MC_LIVE: '' }, chest: { MC_BOX: '' }, book: { MC_LIFT: '0.006' }, fairy: {}, owl: {}, giant: {}, hydra: {} };
   const between = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i + a.length); if (i < 0 || j < 0) throw Error('matcap：著色器對不上 ' + a); return s.slice(i + a.length, j); };
   function sculpt(mesh, key) {
     const mat = mesh.material, u = mat.userData.u, base = mat.onBeforeCompile, X = SG.assets.tex, mc = row(u.uCharK ? u.uCharK.value : 1), nmap = X['tex_mc_' + key + '_nor'], D = Object.assign({}, TRAIT[key], nmap ? { MC_NMAP: '' } : {});
@@ -365,7 +433,21 @@ ${eye}
       base.call(mat, sh, r);                                  // 先照原本的跑一次：uniform 都接好，妖精翅膀、燙金、鷹眼的公式也從這裡拿
       const f = sh.fragmentShader;
       Object.assign(sh.uniforms, U, { uMc: mc, uMap: u.uMap, uNmap: u.uNmap, uRim: u.uRim, uGlowK: glowK });
-      let head = '', thin = '', eye = '';
+      let head = '', thin = '', eye = '', live = '', gold = '', pearl = '';
+      if (key === 'clown') {
+        const part = (a, b) => between(f, '} else if (id < ' + a + ') {', '\n  } else if (id < ' + b + ')'), code = s => s.slice(s.indexOf('\n') + 1);
+        live = `    vec3 c = vec3(0.5), R = vRest; float gH = 0.0, hpR = 0.8, hpM = 0.0, hpS = 1.0;
+    if (lk < 0.6) { vec4 vS = vec4(vLive.x * 2.0, vLive.yz, 8.0), vU = vec4(step(0.35, lk), 0.0, 0.0, 0.0);
+${code(part('8.5', '9.5'))}
+      vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), N = normalize(vNormal), r1 = cross(q1, N), r2 = cross(N, q0); float det = dot(q0, r1); vec3 gr = sign(det) * (dFdx(gH) * r1 + dFdy(gH) * r2);
+      gr *= min(1.0, 0.7 * abs(det) / max(length(gr), 1e-9)); normal = normalize(abs(det) * N - gr); base = c * vMc.w; rough = hpR; spec = 1.0;
+    } else if (lk > 0.9) { vec4 vS = vec4(vLive.xyz, 5.0), vU = vec4(vLive.w, 0.0, 0.0, 0.0);
+${code(part('6.0', '7.5'))}
+      base = c * vMc.w; rough = hpR; spec = hpS; normal = normalize(vNormal);
+    } else { float v1 = vLive.y, tk = vLive.z * 4.0;
+${between(f, '// [紅邊\n', '// 紅邊]')}
+    }`;
+      }
       if (key === 'fairy') { sh.uniforms.uGlowOwn = own; }
       if (key === 'fairy' || key === 'book') {
         const code = between(f, 'if (THIN) {\n', '\n} else {'), out = between(f, 'if (THIN) {\n' + (key === 'fairy' ? 'if (uFade' : 'gl_FragColor'), '\nreturn;');
@@ -378,9 +460,9 @@ ${key === 'fairy' ? 'if (uFade' : 'gl_FragColor'}${out}
     return;
   }`;
       }
-      if (key === 'hippogriff') { const all = between(f, '} else if (id < 4.5) {\n', '\n  } else if (id < 5.5)'), i = all.indexOf('} else {'); eye = all.slice(i + 8, all.lastIndexOf('}')); }
+      if (key === 'hippogriff') { const all = between(f, '} else if (id < 4.5) {\n', '\n  } else if (id < 5.5)'), i = all.indexOf('} else {'); eye = all.slice(i + 8, all.lastIndexOf('}')); gold = between(f, '} else if (id < 11.5 && kd > 6.5) {\n', '\n    } else if (id < 11.5) {'); pearl = between(f, '// 珠鍊\n', '\n      } else {'); }
       sh.vertexShader = VS;
-      sh.fragmentShader = FS(head, thin, eye);
+      sh.fragmentShader = FS(head, thin, eye, live, gold, pearl);
       if (key === 'fairy') sh.fragmentShader = sh.fragmentShader.replace('uniform float uStone, uGlowK;', 'uniform float uStone, uGlowK, uGlowOwn;').replace('base * (g * uGlowK)', 'base * (g * uGlowK * uGlowOwn)');
     };
     const d = mesh.customDepthMaterial;

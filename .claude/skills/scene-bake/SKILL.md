@@ -133,6 +133,10 @@ git diff --stat $L -- js/env.js js/worlds.js js/castle.js js/hall.js js/shrine.j
 | `good` | 平常視角一個像素至少幾格，達到後把剩下的分給運鏡。預設 `[.85,.8]`，調高會讓運鏡更糊 | 雲巔石臺 `[1,.98]` |
 | `recv` | 哪些面要接怪物與主角的影子。這些面會排在地面那張圖，所以怪物走不到的地方不要算進去 | 街道的人行道不接 |
 
+### 紅心酒館（不走這一套）
+
+胖小丑大獎的酒館由 `node tools/pub` 用 Blender 從無到有做出 `assets/worlds/DartPub_v1.glb`（說明在 `tools/pub/index.js` 開頭），`node tools/lit_worlds` 不會動到它，`?lit=0` 也沒有它的原始版。燈光組的亮度、霓虹、hush 都在 `js/pub.js` 的 `weights()` 與 `level()` 調，不用重烘；改模型、材質、燈的位置才要重烘。
+
 ### 雲巔石臺（duel）
 
 鷹嘴獸大獎「雲巔鬥法」的場景。程式在 `js/duel.js`，烘焙設定在 `tools/lit_worlds/duel.js`，輸出 `assets/worlds/CloudTerrace_v1.glb`。

@@ -12,7 +12,7 @@ function python(job) {
   });
 }
 exports.layout = async function (key, m, r, copies) {
-  const f = F.split(m, copies), o = (await python({ [key]: Object.assign(f.job, { size: r.size, pad: r.pad || 2, scale: r.scale, flat: r.flat === undefined ? -1 : r.flat }) }))[key], l = F.merge(m, f, o), n = l.idx.length / 3;
+  const f = F.split(m, copies), o = (await python({ [key]: Object.assign(f.job, { size: r.size, pad: r.pad || 2, scale: r.scale, flat: r.flat === undefined ? -1 : r.flat, cost: r.cost || 8, bend: r.bend || 0.8 }) }))[key], l = F.merge(m, f, o), n = l.idx.length / 3;
   // 攤平的翅膀四面共用：只畫左邊朝上的那一面；其他重複的面也不重畫
   const P = un(m.pos, Float32Array), I = un(m.idx, Uint32Array), G = un(m.grp, Uint8Array), draw = [];
   for (let t = 0; t < n; t++) {

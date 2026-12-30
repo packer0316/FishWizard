@@ -36,7 +36,8 @@
     werewolf: [15, 20, 25, 30, 40, 50, 60, 80, 100],
     miser: [20, 25, 30, 40, 50, 60, 80, 100, 120, 150],
     hydra: [100, 120, 150, 200, 250, 300, 400, 500, 600],
-    hippogriff: [60, 80, 100, 120, 150, 200, 250, 300, 400, 500]
+    hippogriff: [60, 80, 100, 120, 150, 200, 250, 300, 400, 500],
+    clown: [50, 60, 80, 100, 120, 150, 200, 250, 300, 400]
   };
   TABLE.dryad = TABLE.treant;
   var DIST = {};
@@ -371,7 +372,7 @@ if (vBle.g + vBle.b > 0.0) {
       rootMat.userData.u.uTime.value = SG.time || 0;                 // 藤上靈質的螢光點閃爍
     }
   }
-  S.init = function () { initRoots(); if (SG.duel) { SG.duel.init(SG.gfx.scene, SG.gfx.renderer); S.hippoInit(SG.gfx.scene); } if (SG.dice) SG.dice.init(); if (SG.wheel) SG.wheel.init(); if (SG.slots) SG.slots.init(); if (SG.scaffold) SG.scaffold.init(); if (SG.cards) SG.cards.init(); };                               // 啟動時先建好，著色器才會跟其他東西一起預先編譯
+  S.init = function () { initRoots(); if (SG.duel) { SG.duel.init(SG.gfx.scene, SG.gfx.renderer); S.hippoInit(SG.gfx.scene); } if (SG.pub) SG.pub.init(SG.gfx.scene, SG.gfx.renderer); if (SG.darts) SG.darts.init(SG.gfx.scene, SG.gfx.renderer); if (SG.dice) SG.dice.init(); if (SG.wheel) SG.wheel.init(); if (SG.slots) SG.slots.init(); if (SG.scaffold) SG.scaffold.init(); if (SG.cards) SG.cards.init(); };                               // 啟動時先建好，著色器才會跟其他東西一起預先編譯
   /* 古樹人平常砸地：手邊竄出幾根小魔藤 */
   S.rootBurst = function (x, z, s) {
     if (!rootMesh || !SG.fx) return;

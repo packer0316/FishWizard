@@ -1585,7 +1585,7 @@ def cue_assets():
 def build(only):
     os.makedirs(OUTD, exist_ok=True)
     need = cue_assets()
-    missing = sorted(need - set(R))
+    missing = sorted(n for n in need - set(R) if not re.match(r'(pub|dart|clown)\.|(arrive|act|die)\.clown$', n))      # 胖小丑的在 tools/sfx_clown.py
     if missing: print('!! 混音表要用、但沒有配方：', ', '.join(missing))
     extra = sorted(set(R) - need)
     if extra: print('-- 有配方、混音表沒用到（照樣打包）：', ', '.join(extra))

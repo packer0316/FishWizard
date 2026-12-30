@@ -63,6 +63,10 @@ const RECIPE = {
   'hippogriff.saddle': { faces: 520, weight: { normal: 0.03, color: 0, ao: 0.02 } },
   'hippogriff.bag': { faces: 190, times: 2, weight: { normal: 0.03, color: 0, ao: 0.02 } },
 
+  'clown.body': { faces: 1960, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'clown.head': { faces: 2080, weight: { normal: 0.03, color: 0, ao: 0.02 } },                                          // 臉會拉得很近
+  'clown.hand': { faces: 540, times: 2, weight: { normal: 0.02, color: 0, ao: 0.02 } },
+  'clown.shoe': { faces: 290, times: 2, weight: { normal: 0.02, color: 0, ao: 0.02 } },
   'giant.body': { faces: 1900, weight: { normal: 0.01, color: 1, ao: 0.01 } },
   'giant.head': { faces: 1950, weight: { normal: 0.01, color: 0.35, ao: 0.01 }, keep: v => v.rough < 0.56 },               // 眼睛、嘴唇、牙齒
   'giant.hands': { faces: 750, weight: { normal: 0.02, color: 0.3, ao: 0.02 } },
@@ -129,6 +133,9 @@ const RECIPE = {
     } },
 
   // 對決的杖與手離鏡頭最近，形狀多留一點。石臺的石頭只有烘焙時要用，在 tools/lit_worlds/stones.js
+  // 飛鏢酒吧的手、橡皮雞
+  'darts.hand': { faces: 1700, weight: { normal: 0.02, color: 0, ao: 0.02 } },
+  'darts.chicken': { faces: 2100, weight: { normal: 0.02, color: 0.3, ao: 0.02 } },
   'duel.hand': { faces: 1700, weight: { normal: 0.02, color: 0, ao: 0.02 } }
 };
 

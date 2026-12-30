@@ -1,0 +1,26 @@
+{
+ "tex2k": [
+  "old_wooden_floor_02",
+  "medieval_red_brick",
+  "brick_wall_10",
+  "rustic_stone_wall"
+ ],
+ "tex": [
+  "wood_table_001",
+  "lacquered_cherry_wood",
+  "wood_table_worn",
+  "rough_wood",
+  "dark_wooden_planks",
+  "painted_plaster_wall",
+  "yellow_plaster",
+  "leather_red_03",
+  "rubber_tiles",
+  "slate_floor_02",
+  "velour_velvet",
+  "rusty_metal_02"
+ ],
+ "models": [
+  "bull_head",
+  "kite_shield"
+ ]
+}
