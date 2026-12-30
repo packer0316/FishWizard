@@ -254,6 +254,7 @@ js/main.js          啟動、輸入、主迴圈
 goldsaucer.json     平台設定（入口、封面、橫向）
 cover.jpg           平台封面（遊戲場景直接拍的）
 tools/              資源下載與打包（開發用，遊戲本身不需要 node）
+tools/original_assets/  壓縮前的原始資源備份（2026-12-30，19 個 GLB 與全部 pack_*.js，結構跟 assets 一樣）。壓縮一律從這裡讀、寫進 assets；不會上傳，不要刪
 ```
 
 開發用網址參數：`?showcase=all`（所有生物排排站）、`?showcase=giant`（單看一種）、`?demo=dragon`（開場直接觸發表演，可加 `&T=300` 指定總倍率）、
