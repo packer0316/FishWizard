@@ -9,10 +9,13 @@
 (function () {
   'use strict';
 
-  // 守財奴的場上尺寸、步距與處刑台共用倍率，模型檔保留製作時的比例。
+  // 守財奴的尺寸、步距與處刑台共用倍率，模型檔保留製作時的比例。
   var MISER_SCALE = 1.30;
+  // 平常走在場上再放大幾倍。處刑台、牌、機位不跟著變：表演開始後，倒地與拖行途中慢慢縮回配處刑台的體型（shows.js 的 msSample）
+  var MISER_FIELD = 1.38;
   var SG = window.SG = {
     MISER_SCALE: MISER_SCALE,
+    MISER_FIELD: MISER_FIELD,
     W: 1280,
     H: 720,
     qs: new URLSearchParams(location.search),
@@ -85,17 +88,17 @@
       { key: 'brownie', name: '布朗尼家精', odds: 8, size: 1.92, speed: 1.15, fly: null, target: 2, tier: 1, ui: '#e0a060' },
       { key: 'snowling', name: '小雪怪', odds: 8, size: 1.92, speed: 1.15, fly: null, target: 4, group: [4, 4], tier: 1, ui: '#b9e5f4' },
       { key: 'gargoyle', name: '石像鬼', odds: 12, size: 1.3, speed: 1.5, fly: [1.7, 3.3], target: 2, tier: 1, ui: '#a9b4c4' },
-      { key: 'wraith', name: '黑袍幽魂', odds: 15, size: 1.25, speed: 0.95, fly: [0.35, 0.8], target: 2, tier: 1, ui: '#7fd8ff', special: true },
-      { key: 'chest', name: '貪婪寶箱', odds: 15, size: 1.7, speed: 0.9, fly: null, target: 1, cd: 9, tier: 1, ui: '#ffc94a', special: true },
+      { key: 'wraith', name: '黑袍幽魂', odds: 15, size: 1.625, speed: 0.95, fly: [0.35, 0.8], target: 2, tier: 1, ui: '#7fd8ff', special: true },
+      { key: 'chest', name: '貪婪寶箱', odds: 15, size: 2.125, speed: 0.9, fly: null, target: 1, cd: 9, tier: 1, ui: '#ffc94a', special: true },
       { key: 'cockatrice', name: '雞蛇', odds: 20, size: 1.5, speed: 1.0, fly: null, band: 'elite', tier: 2, ui: '#c8e06a', special: true },
       { key: 'treant', name: '古樹人', odds: 25, size: 1.18, speed: 0.62, fly: null, band: 'elite', tier: 2, ui: '#9bd46a', special: true },
       { key: 'dryad', name: '樹精', odds: 25, size: 1.18, speed: 0.62, fly: null, band: 'elite', tier: 2, ui: '#c0eb69', special: true },
       { key: 'werewolf', name: '月夜狼人', odds: 30, size: 1.25, speed: 1.0, fly: null, band: 'elite', tier: 2, ui: '#b9c6e8', special: true },
       { key: 'giant', name: '山丘巨人', odds: 40, size: 1.0, speed: 0.55, fly: null, band: 'elite', tier: 2, ui: '#e8b48a', special: true },
-      { key: 'miser', name: '鐵鍊守財奴', odds: 60, size: 1.75 * MISER_SCALE, speed: 0.7, fly: null, band: 'boss', tier: 2, ui: '#e0a84a', special: true },
+      { key: 'miser', name: '鐵鍊守財奴', odds: 60, size: 1.75 * MISER_SCALE * MISER_FIELD, speed: 0.7, fly: null, band: 'boss', tier: 2, ui: '#e0a84a', special: true },
       { key: 'dragon', name: '古龍', odds: 100, size: 1.12, speed: 0.75, fly: null, band: 'boss', tier: 3, ui: '#ff7a3a', special: true },
       { key: 'hydra', name: '九頭蛇', odds: 200, size: 1.28, speed: 0.6, fly: null, band: 'boss', tier: 3, ui: '#62e0a4', special: true },
-      { key: 'hippogriff', name: '鷹嘴獸', odds: 150, size: 1.35, speed: 0.95, fly: null, band: 'boss', tier: 3, ui: '#c9d6ea', special: true }
+      { key: 'hippogriff', name: '鷹嘴獸', odds: 150, size: 1.944, speed: 0.95, fly: null, band: 'boss', tier: 3, ui: '#c9d6ea', special: true }
     ],
 
     CREATURES: {}            // key → 外形與動畫（js/creatures/*.js 註冊）

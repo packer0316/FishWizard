@@ -27,6 +27,8 @@
   var A1 = v3(), A2 = v3(), A3 = v3(), A4 = v3(), A5 = v3(), UP = v3(0, 1, 0), PR = [0, 0, 0, 0];
 
   var SIZE = 1.5;                                           // 對決時的體型（場上是 config 的 size）
+  // 開場仰拍的鏡頭站多遠，照這個體型算。場上再放大也不要跟著退：場景只烘了錄過的鏡位，退遠會退進兩側的拱廊、墓碑後面，看到色塊。裝不下就放寬視角
+  var LOW = 1.35, LOWFOV = Math.tan(26 * Math.PI / 180);
   var EYE = SG.duel.eye;                                    // 玩家的眼睛
   var GOLD = [2.1, 1.12, 0.32], HOT = [2.9, 2.2, 1.2];      // 玩家的魔法：金色餘燼
   var STORM = [0.42, 0.85, 2.1], ICE = [1.5, 2.1, 3.1];     // 牠的：暴風的藍白
@@ -70,7 +72,8 @@
     for (i = 0, j = 0; i < n; i++) {
       var ty = i === 0 ? 'gust' : i === n - 1 ? 'storm' : null;
       if (!ty) {
-        var can = bag.filter(function (x) { return x !== last && !(i === n - 2 && x === 'storm'); });
+        var fit = function (x) { return x !== last && !(i === n - 2 && x === 'storm'); }, can = bag.filter(fit);
+        if (!can.length) { bag.push('gust', 'dive', 'gallop'); can = bag.filter(fit); }      // 剩下的剛好只有上一招和暴風：補招再抽，不然抽到空的，整場會當掉
         ty = can[rnd() * can.length | 0]; bag.splice(bag.indexOf(ty), 1);
         if (!bag.some(function (x) { return x !== ty; })) bag.push('gust', 'dive', 'gallop');
       }
@@ -459,8 +462,8 @@ void main(){
     if (u > at(b, 'rear', 'land', 1.45) && once(d, 'c')) { snd('hippo.land', b.p); SG.fx.shock(b.p.x, b.p.z + 1, 2.6, [0.3, 0.3, 0.34]); shake(sh, 0.6); }
     A1.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)); A2.set(A1.z * s, 0, -A1.x * s);
     if (u < 1.62) {                                        // 低角度仰拍：前腳在頭頂上抓
-      d.cp.copy(b.p).addScaledVector(A1, 3.6 * sz - u * 0.5).addScaledVector(A2, 3.2 * sz); d.cp.y = 0.55 + u * 0.1;
-      d.cq.copy(b.p); d.cq.y = 2.9 * sz; d.om = 5.2; d.fovT = 52;
+      d.cp.copy(b.p).addScaledVector(A1, 3.6 * LOW - u * 0.5).addScaledVector(A2, 3.2 * LOW); d.cp.y = 0.55 + u * 0.1;
+      d.cq.copy(b.p); d.cq.y = 2.9 * sz; d.om = 5.2; d.fovT = 2 * Math.atan(LOWFOV * sz / LOW) * 180 / Math.PI;
     } else {                                               // 繞到巫師背後，看著牠，往後腦推進去
       spot(b, 'head', d.cq); var k = ss(1.95, 2.75, u);
       if (once(d, 'behind')) { var c = sh.camShot; c.pos.set(W.x + 1.05 * s, 5.75, 14.6); c.tgt.copy(d.cq); d.cv.set(0, 0, 0); d.cqv.set(0, 0, 0); c.fov = 42; }      // 直接切過去：從低角度拉過來會穿過露台的火盆

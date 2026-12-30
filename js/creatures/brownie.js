@@ -128,7 +128,7 @@
   }
 
   const def = kit.define('brownie', {
-    slots: { double: 'cull' },    // 全身合成一種材質，一次畫完（slotmat.js）
+    slots: { double: 'cull', solidShadow: true },    // 全身合成一種材質，一次畫完（slotmat.js）；影子投實心的，跟其他怪物同一支著色器
     casts: mat => mat.name !== 'LanternPane' && mat.name !== 'LanternFlame',
     height: .97, stride: .58, mass: .85, margin: 1.4, dieDur: 1.6,
     actEvery: [7, 14], actDur: 2.2,

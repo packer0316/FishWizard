@@ -3029,7 +3029,7 @@ if (vBle.g + vBle.b > 0.0) {
    *   慢推到正面特寫（臉與捧在臉前的牌）→ 抽牌期間固定特寫 → 鬼牌：散牌時拉開 → 低角度全景看刀落下 → 搖臂升起、回到平常視角 */
   // 上台路徑和骨架使用模型局部座標。台體、牌組與鏡位的設計尺寸在轉成世界座標時才縮放。
   var MS_K = SG.MISER_SCALE;
-  var MS = { FALL: 0.9, SUM: 3.2, APPROACH: 0.6, YANK: 29 / 30, LOCK: 0.45, DRAW: 2.7, WAIT: 8, AUTO: 1.5, FLIP: 0.6, READ: 1.6, TUG: 1.9, SCAT: 1.4, AIM: 1.2, HOLD: 1.0, BURN: 2.2, OUT: 3.6, SIZE: SG.TYPE_BY_KEY.miser.size, DECK: 0.55, NECK: 1.05, CARDH: 0.34 * MS_K };
+  var MS = { FALL: 0.9, SUM: 3.2, APPROACH: 0.6, YANK: 29 / 30, LOCK: 0.45, DRAW: 2.7, WAIT: 8, AUTO: 1.5, FLIP: 0.6, READ: 1.6, TUG: 1.9, SCAT: 1.4, AIM: 1.2, HOLD: 1.0, BURN: 2.2, OUT: 3.6, SIZE: SG.TYPE_BY_KEY.miser.size / SG.MISER_FIELD, DECK: 0.55, NECK: 1.05, CARDH: 0.34 * MS_K };
   var MS_CX = 0, MS_CZ = -6.5;
   var MV1 = new THREE.Vector3(), MV2 = new THREE.Vector3(), MV3 = new THREE.Vector3(), MO = new THREE.Object3D();
   var MS_FONT = "'Noto Serif TC','Microsoft JhengHei',serif";
@@ -3133,11 +3133,11 @@ if (vBle.g + vBle.b > 0.0) {
     var ph = d.ph, pt = sh.t - d.t0, k, a;
     e.phase = ph; e.pt = pt; e.clip = MS_CLIP[ph]; e.clipTime = pt;
     fl.roll = 0;
+    // 場上的體型比較大：倒地到拖行結束這段慢慢縮回配處刑台的體型，縮太快看得出來
+    m.size = ph === 'fall' || ph === 'drag' ? SG.lerp(d.size, MS.SIZE, smooth(0, MS.FALL + d.dragD, sh.t)) : MS.SIZE;
     if (ph === 'fall') {
-      m.size = SG.lerp(d.size, MS.SIZE, smooth(0, MS.FALL, pt));
       d.yaw = msLerpA(d.yaw0, d.yawD, smooth(0, MS.FALL, pt));
     } else if (ph === 'drag') {
-      m.size = MS.SIZE;
       k = Math.min(1, pt / d.dragD);
       B.lerpVectors(d.B0, d.E, smooth(0, 1, k));
       d.yaw = msLerpA(d.yawD, 0, smooth(0.46, 1, k));

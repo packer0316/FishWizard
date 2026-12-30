@@ -136,7 +136,7 @@ void main(){
       name: 'Lit' + kind, side: T.DoubleSide,
       uniforms: Object.assign({ tLit: { value: map }, uRange: { value: range }, uAlbedo: { value: albedo } }, U),
       vertexShader: VS.head + (VS[kind] || '') + VS.main.replace('#MOVE', MOVE[kind] || '')
-        .replace('#WORLD', kind === 'floor' ? '  vShadow = (uShadowMat * vec4(vAt.x, vAt.y + 0.04, vAt.z, 1.0)).xyz;\n  vShadow.z -= 0.0005;' : ''),
+        .replace('#WORLD', kind === 'floor' ? '  vShadow = (uShadowMat * vec4(vAt, 1.0)).xyz;' : ''),
       fragmentShader: '#define ' + up + '\n' + lit.FOG(key, kind === 'floor') + FS
     });
     m.extensions.derivatives = true;
@@ -144,6 +144,16 @@ void main(){
     return m;
   }
 
+  /* 影子圖裡的建築退後約 10 公分（往下 4 公分、順著光 6 公分）：欄杆頂、台階才不會被自己的影子畫出條紋，也跟烘好的影子對齊。
+   * 退的是建築，不是地面：地面留這段距離的話，怪物身上離地幾公分以內的部分都不會有影子，腳跟影子就斷開 */
+  const back = [0, 1].map(() => {
+    const m = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
+    m.customProgramCacheKey = () => 'lit|back';
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz -= 0.04 * viewMatrix[1].xyz;\nmvPosition.z -= 0.0625;\ngl_Position = projectionMatrix * mvPosition;');
+    };
+    return m;
+  });
   const KIND = { LitFloor: 'floor', LitSolid: 'solid', LitLeaf: 'leaf', LitGlass: 'glass', LitFolios: 'folio' };
   lit.build = function (key, root) {
     const glb = SG.assets.models[key].scene, info = glb.userData, parts = {}, mats = {}, state = { shown: true }, shadows = [];
@@ -152,6 +162,7 @@ void main(){
       const g = o.geometry;
       if (o.name === 'LitShadow') {
         const m = SG.perf.shadowMesh(g, g.userData.two);
+        m.customDepthMaterial = back[g.userData.two ? 1 : 0];
         root.add(m); shadows.push([m, g.userData.cut || Infinity]);
         return;
       }

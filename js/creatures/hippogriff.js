@@ -1762,7 +1762,7 @@ ${GOLD_GLSL(L)}
 
   var def = kit.define('hippogriff', {
     height: 2.95, hit: HIT, anchors: {},
-    stride: 2.0, walkStride: 1.78, gallopStride: 4.4,                                                                    // stride：世界座標（場上）；walk / gallopStride：模型尺寸、一個步態週期走幾公尺
+    stride: 2.88, walkStride: 1.78, gallopStride: 4.4,                                                                    // stride：世界座標（場上），跟 config 的 size 一起等比改；walk / gallopStride：模型尺寸、一個步態週期走幾公尺
     faceCam: 0.42, mass: 3.6, margin: 4.2, meander: 0.35, zBand: [0.06, 0.62], dieDur: 3.3, actEvery: [6, 10], actDur: 1.9, actHit: 0.36,
     clips: {},
     build: function () { def.model = assemble(def.tm = {}); def.anchors = anchors(); },

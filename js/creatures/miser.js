@@ -144,7 +144,7 @@
   }
 
   var def = kit.define('miser', {
-    height: 1.5, stride: .8 * SG.MISER_SCALE, mass: 2.2, margin: 2.4, faceCam: .35, zBand: [.04, .8],
+    height: 1.5, stride: .8 * SG.MISER_SCALE * SG.MISER_FIELD, mass: 2.2, margin: 2.4, faceCam: .35, zBand: [.04, .8],
     dieDur: 2.2, actEvery: [8, 13], actDur: 2.6, actHit: .42,
     hit: [['chest', .3, [0, 0, .02]], ['sack', .36, [0, -.12, -.18]], ['sackB', .45, [0, .05, -.1]],
       ['head', .15, [0, -.018, .14]], ['pelvis', .22, [0, 0, .04]], ['knL', .11, [0, -.08, 0]], ['knR', .11, [0, -.08, 0]]],

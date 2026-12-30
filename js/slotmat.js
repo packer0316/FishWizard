@@ -12,6 +12,7 @@
  *       unlit:  ['材質名']              不受光的部位（直接輸出 顏色 × 貼圖 ＋ 自發光）；GLB 裡標成不受光的會自動認出來
  *       fade:   ['材質名']              不受光、自發光全黑時整塊消失（燈火、會發光的眼睛：原本是加色混合，熄掉就看不見）
  *       blend:  ['材質名']              半透明的部位（小雪怪的毛邊）也一起合併：同一次繪製裡身體先畫、它們後畫，整隻改用預乘 alpha 混合。會寫深度、不投影
+ *       solidShadow: true               有鏤空的部位時，影子照外形投實心的，不看貼圖的透明度：影子跟其他怪物用同一支著色器（家精用：原本只有牠用專用的那支，安卓手機回報看不到牠的影子）
  *   SG.slotmat.bind(mat)                每隻怪物複製出自己的材質、寫好 onBeforeCompile 與 customProgramCacheKey 之後呼叫；不是合併材質就什麼都不做
  *   SG.slotmat.bindDepth(depth, mat)    有鏤空（alphaTest）的部位時，陰影材質也要接上
  *   SG.slotmat.slot(mat, '原材質名')    執行中改某一格：.color(r,g,b)  .emissive(r,g,b)（已乘上強度）  .glow(k)（原本的自發光 × k）  .rough(v)  .metal(v)；沒有這一格回傳 null
@@ -122,7 +123,7 @@
     if (S1.units.length + L1.units.length > UNITS) throw Error('slotmat：貼圖單元 ' + (S1.units.length + L1.units.length) + ' 個，超過 ' + UNITS + ' 個（手機會畫不出來）');
 
     const mat = new T.MeshStandardMaterial({ roughness: 1, metalness: 1, vertexColors: set.vc, side: cfg.double ? T.DoubleSide : T.FrontSide });
-    mat.name = 'Merged'; mat.userData.slotKey = key; mat.userData.slotMasked = set.masked; mat.userData.slotBlend = set.blend;
+    mat.name = 'Merged'; mat.userData.slotKey = key; mat.userData.slotMasked = set.masked && !cfg.solidShadow; mat.userData.slotBlend = set.blend;
     meshes.forEach(function (m) {
       const i = mats.indexOf(m.material), two = !cfg.double && m.material.side === T.DoubleSide;
       m.userData.noCast = !!(cast && !cast(m.material)) || thin(m);
@@ -297,7 +298,7 @@ if (sP.z > 0.0) {
   /* 陰影：不投影的部位縮到看不見；有鏤空的部位照貼圖挖洞。只有整隻自己投影（有鏤空）時才用得到 */
   S.bindDepth = function (depth, mat) {
     const set = S.sets[mat.userData && mat.userData.slotKey], u = mat.slotU;
-    if (!set || !set.masked) return depth;
+    if (!set || !mat.userData.slotMasked) return depth;
     const base = depth.onBeforeCompile, key = depth.customProgramCacheKey();
     depth.customProgramCacheKey = () => key + '|slot' + kindKey(set);
     depth.onBeforeCompile = function (sh, r) {
