@@ -10,7 +10,6 @@ module.exports = {
   scaffold: { size: 1024, normal: 1024, part: { scaffold: `(/blade/.test(w)?1.25:/basket|lun/.test(w)?1.1:/^dk|^sk/.test(w)?.8:1)*(${front})` }, mask: 'sCrk', ao: /^(?!blade|lunUp|paW|pbW|basket)/ },
   slots: { size: 1024, normal: 1024, cost: 24, bend: .35, pad: 1, part: { slots: `(a('aU',3)>.5&&a('aU',3)<3.5&&a('aU',2)>.5?.25:1)*(n[2]>.45?1.15:n[2]<-.45?.3:n[1]<-.6?.35:.6)` }, mask: 'sCg', ao: /^(?!reel|rl|r[0-2]$)/ },
   wheel: { size: 1024, normal: 1024, part: { 'wheel/frame': front, 'wheel/wedge': `1.35*(${front})`, 'wheel/arch': front, 'wheel/brakeL': front, 'wheel/brakeR': front, 'wheel/hanger': `1.5*(${front})`, 'wheel/mount': `2*(${front})` } },
-  dice: { size: 512, normal: 512, part: { 'dice/stone': 1, 'dice/gold': 1.25 } },
   hand: { size: 1024, normal: 1024, part: { hand: `[1.5,.9,1.5,.45,2,1.4,1.6][Math.round(a('aK',0))]` }, occ: 'vK.y', mask: 'clamp(dot(normalize(vRN), normalize(vec3(0.0, 0.0, -0.588) - vR)), 0.0, 1.0) * (0.45 + 0.55 * vK.y)' },
   vine: { size: 256, normal: 256, part: { 'vine/curl': 1, 'vine/tall': 1 }, mask: 'vM.z / 4.5' },
   rubble: { size: 256, normal: 256, part: { 'rubble/0': 1, 'rubble/1': 1 } }
