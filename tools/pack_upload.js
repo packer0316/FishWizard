@@ -39,7 +39,7 @@ async function tryOut(dir) {
   try {
     const watch = `window.__w = []; (function () { var o = console.warn; console.warn = function () { __w.push([].join.call(arguments, ' ')); o.apply(console, arguments); }; })();`;
     const warns = await openGame(site.url + 'index.html', watch, run => run('__w'));
-    const stale = warns.filter(w => /^\[(?:sdf|slim|portraits)\]/.test(w));
+    const stale = warns.filter(w => /^\[(?:sdf|slim|portraits|matcap)\]/.test(w));
     if (stale.length) throw new Error('預先做好的檔案過期了（玩家載入會變慢）：\n  ' + stale.join('\n  '));
   } finally { await site.close(); }
 }

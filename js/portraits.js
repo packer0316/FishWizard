@@ -66,9 +66,9 @@
         B.fromBufferAttribute(pos, i);
         if (si && sk) {
           B.applyMatrix4(o.bindMatrix);
-          var x = 0, y = 0, z = 0;
+          var x = 0, y = 0, z = 0, q = i * 4, all = sw.array[q] + sw.array[q + 1] + sw.array[q + 2] + sw.array[q + 3];      // 權重有的存小數、有的存整數，除以總和就都對
           for (var k = 0; k < 4; k++) {
-            var w = sw.array[i * 4 + k];
+            var w = sw.array[q + k] / all;
             if (!w) continue;
             var bi = si.array[i * 4 + k];
             M.multiplyMatrices(sk.bones[bi].matrixWorld, sk.boneInverses[bi]);
@@ -199,6 +199,7 @@
       // 去背頭像只拍燈芯和被照亮的手，避免加色光暈在圖示邊緣形成色塊。
       grp.traverse(function (o) { if (!v.hideHalo || o !== m.inst.halo) o.layers.enable(1); });
       qMat.uniforms.uExposure.value = v.exp || 1.3;
+      if (SG.mcap && SG.mcap.on) SG.mcap.shoot(env, scene.environment, pcam);      // 角色的光影查光球圖：照頭像的打光拍一張
       R.setRenderTarget(hdr); R.clear(); R.render(scene, pcam);
       R.setRenderTarget(ldr); R.clear(); R.render(qScene, qCam);
       R.readRenderTargetPixels(ldr, 0, 0, S, S, buf);

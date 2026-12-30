@@ -107,7 +107,7 @@ if (require.main === module) (async function () {
   const site = await startServer(), check = process.argv.includes('--check');
   try {
     if (!check) {
-      const list = await visit(site.url + 'index.html?bake=0', true), pack = {};
+      const list = await visit(site.url + 'index.html?bake=0&matcap=0', true), pack = {};
       if (!list.length) throw new Error('沒有收到任何模型');
       list.forEach(m => { pack[m.key] = encode(m); });
       const js = '/* 由 tools/bake_sculpts.js 產生，不要手改 */\nwindow.ASSETS=window.ASSETS||{};window.ASSETS.sculpt=' + JSON.stringify(pack) + ';\n';
@@ -116,7 +116,7 @@ if (require.main === module) (async function () {
       console.log(`烤好 ${list.length} 個模型（${sum('verts')} 頂點、${sum('tris')} 面）→ assets/pack_sculpt.js ${js.length} 位元組，gzip 後 ${zlib.gzipSync(js).length}`);
       console.log('  來源：' + tally(list));
     }
-    const seen = await visit(site.url + 'index.html', false), miss = seen.filter(m => !m.hit);
+    const seen = await visit(site.url + 'index.html?matcap=0', false), miss = seen.filter(m => !m.hit);
     if (miss.length) { console.error(`${miss.length}／${seen.length} 個模型沒有對應的烘焙檔：` + tally(miss)); process.exitCode = 1; }
     else console.log(`檢查通過：${seen.length} 個模型都讀到烤好的網格`);
   } finally { await site.close(); }

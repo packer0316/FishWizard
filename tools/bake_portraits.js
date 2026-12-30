@@ -24,9 +24,9 @@ const POSE = { book: 7, fairy: 2, owl: 7 };
 const SEED = `(function () { var s; window.SG_RESEED = function (key) { s = ${JSON.stringify(POSE)}[key] || 20261224; }; SG_RESEED(); Math.random = function () { s = s + 0x6D2B79F5 | 0; var t = Math.imul(s ^ s >>> 15, 1 | s);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();`;
 
-/* 現場拍一輪 → [{ key, name, sig, webp }] */
+/* 現場拍一輪 → [{ key, name, sig, webp }]。頭像是大特寫，用原本逐像素算光的畫法拍（matcap=0），細節比較多 */
 async function shoot(base) {
-  const list = await openGame(base + 'index.html?portraits=live', SEED, run =>
+  const list = await openGame(base + 'index.html?portraits=live&matcap=0', SEED, run =>
     run('SG.TYPES.filter(function (t) { return SG.portraits.url[t.key]; }).map(function (t) { return { key: t.key, name: t.name, sig: SG.portraits.sig(t.key), png: SG.portraits.url[t.key] }; })'));
   for (const p of list) p.webp = await sharp(Buffer.from(p.png.split(',')[1], 'base64')).webp(WEBP).toBuffer();
   return list;

@@ -319,7 +319,7 @@ if (require.main === module) (async function () {
   const site = await startServer();
   try {
     if (process.argv.includes('--check')) {
-      const parts = await collect(site.url + 'index.html', false), sandbox = {};
+      const parts = await collect(site.url + 'index.html?matcap=0', false), sandbox = {};
       new Function('window', fs.readFileSync(OUT, 'utf8'))(sandbox);
       const old = Object.keys(RECIPE).filter(k => !parts[k] || !sandbox.ASSETS.slim[k] || sandbox.ASSETS.slim[k].h !== parts[k].hash);
       if (old.length) { console.error('過期，請執行 node tools/bake_slim.js：' + old.join('、')); process.exitCode = 1; } else console.log(`檢查通過：${Object.keys(RECIPE).length} 塊都對得上`);
@@ -328,7 +328,7 @@ if (require.main === module) (async function () {
     const { MeshoptSimplifier } = await import('meshoptimizer');
     await MeshoptSimplifier.ready;
     MeshoptSimplifier.useExperimentalFeatures = true;
-    const parts = await collect(site.url + 'index.html', true), pack = {}, sum = {};
+    const parts = await collect(site.url + 'index.html?matcap=0', true), pack = {}, sum = {};
     for (const key in RECIPE) {
       if (!parts[key]) throw new Error('遊戲裡沒有這一塊：' + key);
       const r = reduce(MeshoptSimplifier, parts[key], RECIPE[key]), name = key.split('.')[0], k = RECIPE[key].times || 1;

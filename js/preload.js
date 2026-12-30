@@ -10,6 +10,7 @@
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
   var FILES = [['assets/pack_veilmoor.js', 2538816], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 741646], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187425], ['assets/pack_portraits.js', 654352], ['assets/pack_sculpt.js', 7232437], ['assets/pack_slim.js', 1042122]];
   FILES.push(['assets/pack_library.js', 139373]);
+  if (!/[?&]matcap=0/.test(location.search)) FILES.push(['assets/pack_matcap.js', 2832271]);      // 角色改查光球圖（js/matcap.js）
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;

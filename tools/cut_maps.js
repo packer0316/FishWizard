@@ -243,4 +243,5 @@ async function build(name) {
   console.log(`${name}：材質 ${parts.length} → ${mats.length}，貼圖 ${was.size} → ${pics.length} 張，${[...was.values()].reduce((s, t) => s + mb(t.w, t.h), 0).toFixed(1)} → ${mb(W, H).toFixed(1)} MB，${job.to}（${raw.length} → ${file.length} 位元組）`);
 }
 
+module.exports = { open, raster, resize, load };                             // tools/matcap 找回守財奴的法線圖時借用
 if (require.main === module) (async () => { const names = process.argv.slice(2); for (const n of names.length ? names : Object.keys(RECIPE)) await build(n); })().catch(e => { console.error(e); process.exitCode = 1; });
