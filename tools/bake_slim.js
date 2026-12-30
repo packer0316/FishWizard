@@ -129,7 +129,7 @@ const RECIPE = {
     } },
 
   // 對決的杖與手離鏡頭最近，形狀多留一點。石臺的石頭只有烘焙時要用，在 tools/lit_worlds/stones.js
-  'duel.hand': { faces: 1240, weight: { normal: 0.02, color: 0, ao: 0.02 } }
+  'duel.hand': { faces: 1700, weight: { normal: 0.02, color: 0, ao: 0.02 } }
 };
 
 const TYPES = { skinIndex: Uint16Array, index: Uint32Array };                       // 其餘的欄位都是 Float32Array

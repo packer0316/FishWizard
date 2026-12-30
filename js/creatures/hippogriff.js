@@ -7,17 +7,21 @@
  *   皮膚          羽毛、毛皮、鱗片、眼睛、刻紋、繡花全部在著色器裡逐點算（skinHook），太細的紋路在遠處用 fwidth 淡掉。每個頂點帶兩組資料：
  *                 aS = (三個自己的座標, 部位)、aU = 部位各自的參數。部位：0 身體、1 上半顆頭、2 下喙、3 爪、4 眼、5 口腔、6 羽片、7 鷹腳的鱗、8 馬尾、9 皮革、10 布、11 黃金、12 寶石、13 卷軸、14 粗布袋、15 金幣堆。
  *                 羽片的 aU.x：0 三級飛羽、1 次級、2 初級、3 覆羽、4 披在身上的長羽、5 冠羽。
+ *   眼睛          眼球不轉，虹膜看哪裡、瞳孔大小、瞬膜都在著色器裡（uEyeL／R、uEyeS）；上下眼皮是真的兩片殼，各有一根骨頭（luL／R、llL／R），排在所有雕塑用的骨頭後面，烤好的模型才對得上。
+ *   嘴            張嘴看得到的都是實體：舌頭、上顎、收成黑洞的喉嚨、嘴角一片會撐開的皮膜；下巴與喉囊跟著下喙走。最多張 0.70 弧度，再大嘴角就會裂開。
  *
  * 動作：每個 clip 是「時間 → 一包數字」（Pose），不碰骨頭；animate 每幀：
  *   目標姿勢（clip ＋ 站姿翅膀 wb ＋ 威嚇 mn）→ 換 clip 時把差距與速度記下來讓它自己衰減（從任何姿勢接都不會跳）→ 疊上呼吸、狂怒、疲累、迎風、看著目標 → 頭部穩定（steady）
- *   → 四隻腳釘在世界座標反解（feet：身體移動、倒退、斜走、轉彎都不滑；離太遠會自己抬腳重踩）→ 翅膀一節追一節 → 尾巴、袋子、流蘇用彈簧拖著走（尾巴碰到地會往後拖）。
+ *   → 四隻腳釘在世界座標反解（feet：身體移動、倒退、斜走、轉彎都不滑；離太遠會自己抬腳重踩）→ 眼睛先盯住、頭才跟過去（eyes）→ 翅膀一節追一節、羽尖被風推彎 → 尾巴、袋子、流蘇用彈簧拖著走（尾巴碰到地會往後拖）。
  *   一般玩法：走路、停步、m.act = 人立長嘯、m.dieK = 側倒。
  *
  * 表演介面：m.data.duel 存在時由表演接管姿勢，位置與朝向用 m.data.flight = { x, y, z, yaw, pitch, roll }。
  *   clip（def.clips 有每個的 dur、loop、at 關鍵秒數）、t 秒、mix 換動作的淡化秒數、k 強度、ph 步態相位（一個週期走 def.walkStride／gallopStride × size 公尺；可以倒著走）、
  *   flap 拍翅力道、bank 側傾、look 看哪裡（世界座標）、lookK、
  *   rage 0..1（< 0.3 高傲地抬頭，> 0.6 壓低身體、頭與肩同高瞪著你，不定時歪頭或假啄）、charge 聚雷的電光、hurt 疲累、gust 迎面強風、
+ *   pin 0..1 盯著獵物（瞳孔縮小、不眨眼、眼皮壓低）、hand 爪掃用哪一隻（-1 左、1 右）、
  *   scrolls 6→0（外側先消失）、bagL／bagR 1→0（變扁）。
+ *   近身的三招：strike 撲擊（俯衝的最後一刻）、peck 啄、claw 爪掃；at.grab／at.strike 是碰到人的那一刻。
  *   clips.fly.dur = 拍一次翅膀，t = 0 是往下拍的開始。storm 的 t 超過 dur 就一直維持噴吐。
  * 掛點：beak 喙尖、mouth 口、head、eyeL／R、chest 胸口、gem 胸甲寶石、saddle、scrollL／R 卷軸筒、bagL／R 袋口、clawL／R 中趾爪尖、hoofL／R 蹄尖、wingTipL／R、tail。 */
 (function () {
@@ -46,7 +50,7 @@
    * 比例（模型座標，公尺；右側 +x，左側鏡射）
    * ==================================================================== */
   var BP = { hips: [0, 1.55, -0.88], spine: [0, 1.60, -0.25], chest: [0, 1.60, 0.42], ribs: [0, 1.50, 0.35] };
-  var NK = [[0, 1.68, 0.80, 0.41], [0, 1.97, 1.04, 0.315], [0, 2.22, 1.19, 0.246], [0, 2.43, 1.29, 0.198]];        // 頸：三節 ＋ 頭頸關節 [x, y, z, 半徑]
+  var NK = [[0, 1.68, 0.80, 0.41], [0, 1.97, 1.04, 0.315], [0, 2.22, 1.19, 0.246], [0, 2.43, 1.29, 0.168]];        // 頸：三節 ＋ 頭頸關節 [x, y, z, 半徑]
   var HD = NK[3].slice(0, 3), JAW = [0, -0.022, 0.085], HS = 1.2;                                                      // 頭部局部座標：原點 = 頭頸關節、+z 喙、+y 頭頂
   var LF = [[0.32, 1.52, 0.90], [0.375, 0.98, 0.66], [0.36, 0.125, 0.90]];                                      // 肩、肘、腕（鷹爪）
   var LH = [[0.21, 1.46, -1.02], [0.30, 1.07, -0.79], [0.275, 0.70, -1.25], [0.275, 0.275, -1.26], [0.275, 0.105, -1.14]];   // 髖、膝、飛節、球節、蹄冠
@@ -285,7 +289,13 @@
   /* ==================================================================== 頭（局部座標：原點 = 頭頸關節、+z = 喙、+y = 頭頂）
    * 上半（顱骨＋上喙）與下喙各自封閉，張嘴時不會有面被拉長 */
   var EYE = [0.104, 0.092, 0.192], EYEN = norm([0.86, 0.10, 0.46]), EYER = 0.036, NOS = [0.046, 0.070, 0.338];
-  var CAVU = [[0, -0.050, 0.27], [0.042, 0.040, 0.180]], CAVL = [[0, -0.026, 0.25], [0.040, 0.030, 0.160]];
+  /* 眼睛的座標：N = 眼睛正對的方向、V = 上、U = 前後軸（fw = 往喙的那一側是 +U 還是 -U）；A、B = 眼裂的軸與上方，前低後高，斜 LTILT 弧度 */
+  var LTILT = 0.20, LUP = 0.40, LLO = -0.56, LWID = 1.44;                                                              // 上下眼皮平常停在離正對方向幾弧度、眼裂往前後各張多少
+  function eyeFrame(s) {
+    var N = [s * EYEN[0], EYEN[1], EYEN[2]], U = norm(cross(UP, N)), V = cross(N, U), fw = s > 0 ? -1 : 1, ct = Math.cos(LTILT), st = Math.sin(LTILT);
+    return { N: N, U: U, V: V, fw: fw, A: add(mul(U, ct), V, -fw * st), B: add(mul(V, ct), U, fw * st), c: [s * EYE[0], EYE[1], EYE[2]] };
+  }
+  var CAVU = [[0, -0.072, 0.285], [0.060, 0.066, 0.165]], CAVL = [[0, -0.022, 0.235], [0.046, 0.034, 0.180]];
   function headBase() {
     var H = new SG.SDF.Model({ cell: 0.0122, soft: 0.02, matSoft: 0.006, aoScale: 0.075, aoAmt: 1, dispMax: 0.004 });
     H.bone('head', null, [0, 0, 0]).bone('jaw', 'head', JAW);
@@ -293,15 +303,15 @@
   }
   function buildSkull() {
     var H = headBase(), A = function (p, k, o) { H.add(p, opt({ bone: 'head', mat: 'skin', k: k }, o || {})); };
-    A(P.sphere([0, 0, 0], 0.166), 0);                                                                       // 以關節為中心的球：頭怎麼轉都蓋得住脖子的末端
+    A(P.sphere([0, 0, 0], 0.150), 0);                                                                       // 以關節為中心的球：頭怎麼轉都蓋得住脖子的末端
     A(P.ellipsoid([0, 0.085, 0.075], [0.128, 0.130, 0.180]), 0.09);                                         // 顱骨
     A(P.ellipsoid([0, 0.140, 0.135], [0.098, 0.068, 0.165], [0.06, 0, 0]), 0.06);                           // 平的頭頂
     A(P.cone([0, 0.070, 0.16], [0, 0.058, 0.285], 0.108, 0.070), 0.05);                                     // 往喙收窄
-    A(P.ellipsoid([0, -0.045, 0.075], [0.105, 0.075, 0.125]), 0.07);                                        // 喉
+    A(P.ellipsoid([0, -0.050, 0.015], [0.108, 0.082, 0.105]), 0.06);                                        // 喉：停在口腔後面
     [-1, 1].forEach(function (s) {
       A(P.ellipsoid([s * 0.070, 0.020, 0.080], [0.070, 0.090, 0.120]), 0.05);                               // 頰
       A(P.chain([[s * 0.050, 0.112, 0.306, 0.017], [s * 0.096, 0.128, 0.254, 0.028], [s * 0.130, 0.137, 0.190, 0.030], [s * 0.125, 0.126, 0.085, 0.026]]), 0.028);   // 眉骨：壓在眼睛上，兇狠的眼神靠它
-      A(P.chain([[s * 0.080, -0.012, 0.150, 0.022], [s * 0.066, -0.010, 0.260, 0.018], [s * 0.052, -0.006, 0.340, 0.014]]), 0.022, { mat: 'beak' });     // 嘴角的蠟膜
+      A(P.chain([[s * 0.080, -0.012, 0.150, 0.022], [s * 0.066, -0.009, 0.255, 0.017], [s * 0.050, 0.000, 0.335, 0.009]]), 0.026, { mat: 'beak' });     // 嘴角的蠟膜
     });
     // 上喙：喙基高而窄，稜線先平後陡、末端勾下來超過下喙
     A(capsuleX([[0, 0.052, 0.290, 0.076], [0, 0.056, 0.350, 0.068], [0, 0.046, 0.414, 0.056], [0, 0.012, 0.466, 0.041], [0, -0.042, 0.494, 0.027], [0, -0.094, 0.496, 0.015], [0, -0.136, 0.484, 0.008], [0, -0.152, 0.477, 0.005]], 0.74), 0.022, { mat: 'beak' });
@@ -317,7 +327,7 @@
     var H = headBase(), J = function (p, k, o) { H.add(p, opt({ bone: 'jaw', mat: 'beak', k: k }, o || {})); };
     [-1, 1].forEach(function (s) { J(P.chain([[s * 0.074, -0.044, 0.100, 0.026], [s * 0.055, -0.042, 0.240, 0.021], [s * 0.028, -0.036, 0.370, 0.016], [0, -0.034, 0.428, 0.013]]), 0.02); });
     J(P.ellipsoid([0, -0.060, 0.265], [0.052, 0.026, 0.165]), 0.025);
-    J(P.ellipsoid([0, -0.075, 0.120], [0.080, 0.045, 0.105]), 0.04, { mat: 'skin' });
+    J(P.ellipsoid([0, -0.082, 0.100], [0.088, 0.052, 0.125]), 0.04, { mat: 'skin' });                              // 下巴與喉囊：跟著下喙走，張嘴時才接得上脖子
     H.add(P.ellipsoid(CAVL[0], CAVL[1]), { bone: 'jaw', sub: true, k: 0.010, mat: 'skin', noSkin: true });
     H.build();
     return H;
@@ -589,13 +599,30 @@
   function headBits(X, BI, H) {
     var hB = [[BI.head, 1]], jB = [[BI.jaw, 1]], O = function (p) { return p; };
     [-1, 1].forEach(function (s) {
-      var N = [s * EYEN[0], EYEN[1], EYEN[2]], U = norm(cross(UP, N)), V = cross(N, U), sg = s > 0 ? -1 : 1, ce = [s * EYE[0], EYE[1], EYE[2]], ring = [], i;
-      var put = function (a, b) { var x = Math.sin(a) * Math.cos(b), y = Math.sin(a) * Math.sin(b), z = Math.cos(a), n = [U[0] * x + V[0] * y + N[0] * z, U[1] * x + V[1] * y + N[1] * z, U[2] * x + V[2] * y + N[2] * z]; return X.v({ p: O(add(ce, n, EYER)), n: n, b: hB, S: [x * sg, y, z, 4], U: [s, 0, 0, 0], m: [0.08, 0, 0, 0] }); };
+      var F = eyeFrame(s), k = s < 0 ? 'L' : 'R', ring = [], i, n = 8;
+      var put = function (a, b) { var x = Math.sin(a) * Math.cos(b), y = Math.sin(a) * Math.sin(b), z = Math.cos(a), q = add(add(mul(F.U, x), F.V, y), F.N, z); return X.v({ p: O(add(F.c, q, EYER)), n: q, b: hB, S: [x * F.fw, y, z, 4], U: [s, 0, 0, 0], m: [0.08, 0, 0, 0] }); };
       var c = put(0, 0);
-      [0.7, 1.35].forEach(function (a) { var r = []; for (i = 0; i < 7; i++) r.push(put(a, TAU * i / 7)); ring.push(r); });
-      for (i = 0; i < 7; i++) { var k = (i + 1) % 7; X.tri(c, ring[0][i], ring[0][k]); X.tri(ring[0][i], ring[1][i], ring[1][k]); X.tri(ring[0][i], ring[1][k], ring[0][k]); }
+      [0.62, 1.22].forEach(function (a) { var r = []; for (i = 0; i < n; i++) r.push(put(a, TAU * (i + 0.5) / n)); ring.push(r); });
+      for (i = 0; i < n; i++) { var j = (i + 1) % n; X.tri(c, ring[0][i], ring[0][j]); X.tri(ring[0][i], ring[1][i], ring[1][j]); X.tri(ring[0][i], ring[1][j], ring[0][j]); }
+      // 眼皮：兩片繞著 A 軸轉的殼，前後兩端收在同一點 → 眼裂是杏仁形。第一列貼著眼球（眼緣的厚度），最後一列埋進眼窩
+      [[1, 6, [[0, 1.035], [0.05, 1.17], [0.50, 1.24], [1.20, 1.06]], LUP], [-1, 6, [[0, 1.035], [0.07, 1.15], [0.80, 1.12]], LLO]].forEach(function (q) {
+        X.grid(q[1], q[2].length - 1, function (i, j) {
+          var ph = LWID * (i / q[1] * 2 - 1), th = q[3] + q[0] * q[2][j][0], r = EYER * lerp(1.02, q[2][j][1], 0.45 + 0.55 * Math.cos(ph)), d = add(mul(F.A, Math.sin(ph)), add(mul(F.N, Math.cos(th)), F.B, Math.sin(th)), Math.cos(ph));
+          return { p: O(add(F.c, d, r)), b: [[BI[(q[0] > 0 ? 'lu' : 'll') + k], 1]], S: [ph / LWID * F.fw, q[2][j][0], q[0], 4], U: [s, 1, 0, 0], m: [0.4, 0, 0, 0], ao: j ? 1 : 0.6 };
+        }, { out: function (p) { return sub(p, F.c); } });
+      });
     });
-    X.grid(2, 3, function (i, j) { var a = i - 1, z = [0.10, 0.20, 0.30, 0.355][j]; return { p: O([a * [0.030, 0.030, 0.021, 0.006][j], [-0.052, -0.040, -0.034, -0.030][j] + (a ? 0 : -0.006), z]), b: jB, S: [a, j / 3, 0, 5], m: [0.28, 0, 0, 0], ao: 0.4 + 0.2 * j }; }, { out: UP });
+    X.grid(4, 4, function (i, j) { var a = i / 2 - 1, z = [0.085, 0.16, 0.24, 0.31, 0.352][j]; return { p: O([a * [0.034, 0.033, 0.027, 0.017, 0.003][j], [-0.048, -0.037, -0.030, -0.023, -0.014][j] - 0.014 * a * a, z]), b: jB, S: [a, j / 4, 0, 5], m: [0.28, 0, 0, 0], ao: 0.45 + 0.14 * j }; }, { out: UP });
+    // 嘴角的皮膜：上緣跟著上喙、下緣跟著下喙，中間往嘴角收 → 張嘴時撐開成一片弧形的皮，閉嘴時折在裡面
+    var hj = function (k) { return [[BI.head, 1 - k], [BI.jaw, k]]; };
+    [-1, 1].forEach(function (s) {
+      X.grid(3, 4, function (i, j) {
+        var v = j / 4, m = Math.sin(PI * v), z = lerp([0.310, 0.245, 0.180, 0.105][i], [0.208, 0.180, 0.145, 0.098][i], m), x = lerp([0.052, 0.067, 0.080, 0.090][i], [0.064, 0.074, 0.084, 0.090][i], m), y = lerp(-0.012, -0.046, v);
+        return { p: O([s * x, y, z]), b: hj(sm(0, 1, v)), S: [i / 3, v, 1, 5], m: [0.4, 0, 0, 0], ao: 0.75 + 0.25 * (1 - m) };
+      }, { out: [s, 0, 0.2], back: function (v) { v.S = [v.S[0], v.S[1], 1.2, 5]; v.ao *= 0.7; return v; } });
+    });
+    // 喉嚨：上顎 → 往裡面收成一個黑洞 → 下喙底
+    X.grid(4, 4, function (i, j) { var a = i / 2 - 1, v = j / 4, m = Math.sin(PI * v); return { p: O([a * lerp(0.074, 0.030, m), lerp(-0.004, -0.066, v), lerp(0.200, 0.142, Math.sqrt(m))]), b: hj(v), S: [a, v, 2, 5], m: [0.4, 0, 0, 0], ao: 1 - 0.6 * m }; }, { out: [0, 0, 1] });
     // 額飾：沿著額頭的一片金葉、一顆小寶石；額帶繞過眼睛後面
     var W = new Wrap(H), surf = function (c, d, o) { return W.surf(c, norm(d), o, 0.5); };
     X.grid(4, 4, function (i, j) {
@@ -697,15 +724,16 @@
     var base = mat.onBeforeCompile, v3 = function (a) { return 'vec3(' + a.map(function (x) { return x.toFixed(4); }).join(',') + ')'; }, L = function (h) { return v3(SG.lin(h)); }, u = mat.userData.u;
     u.uFx = { value: new THREE.Vector4(0, 0, 0, 0) };        // 聚雷、狂怒、眨眼、時間
     u.uBag = { value: new THREE.Vector4(1, 1, 0, 0) };       // 左右袋的飽滿度
+    u.uEyeL = { value: new THREE.Vector4(0.4, 0, 0, 0) }; u.uEyeR = { value: new THREE.Vector4(0.4, 0, 0, 0) }; u.uEyeS = { value: new THREE.Vector4(0.3, 0.16, LUP, 0) };       // 眼睛（EYE_GLSL）
     mat.onBeforeCompile = function (sh) {
       base(sh);
-      sh.uniforms.uFx = u.uFx; sh.uniforms.uBag = u.uBag;
+      ['uFx', 'uBag', 'uEyeL', 'uEyeR', 'uEyeS'].forEach(function (n) { sh.uniforms[n] = u[n]; });
       var f = sh.fragmentShader, swap = function (a, b) { if (f.split(a).length !== 2) throw Error('鷹嘴獸皮膚：著色器對不上 ' + a); f = f.split(a).join(b); };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aS;\nattribute vec4 aU;\nvarying vec4 vS;\nvarying vec4 vU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS = aS; vU = aU;');
       swap('float gH = 0.5, gTone = 1.0, gRough = 0.0, gAO = 1.0;', `float gH = 0.5, gTone = 1.0, gRough = 0.0, gAO = 1.0;
 varying vec4 vS;
 varying vec4 vU;
-uniform vec4 uFx, uBag;
+uniform vec4 uFx, uBag, uEyeL, uEyeR, uEyeS;
 vec3 hpE = vec3(0.0);                      // 自發光
 float hpR = 0.8, hpM = 0.0, hpS = 1.0;     // 粗糙度、金屬、鏡面反射的倍率（羽毛幾乎沒有鏡面，不壓的話掠射角會一整排亮點）
 float h1(float n){ return fract(sin(n * 91.345) * 47453.5453); }
@@ -763,7 +791,12 @@ ${HEAD_GLSL(L, v3)}
     gH = 0.0; hpR = 0.30;
   } else if (id < 4.5) {
 ${EYE_GLSL(L)}
-  } else if (id < 5.5) { c = mix(${L(0x35181a)}, ${L(0x6b3a3a)}, vS.y); hpR = 0.30; gH = 0.0;
+  } else if (id < 5.5) {                                                                                   // 口腔：0 舌頭、1 嘴角的皮膜（1.2 = 裡面）、2 喉嚨
+    float k5 = vS.z, v = vS.y, w = nz(vec2(vS.x * 0.9 + k5, v * 0.8)), dp = 0.0; hpR = 0.24; gH = 0.0; hpS = 0.8;
+    if (k5 < 0.5) { c = mix(${L(0x3a1716)}, ${L(0x8b4d48)}, smoothstep(0.05, 0.85, v)) * (0.72 + 0.55 * w); c *= 1.0 - 0.45 * exp(-vS.x * vS.x * 40.0) * smoothstep(0.95, 0.6, v); c = mix(c, ${L(0x2a0f10)}, smoothstep(0.72, 1.0, abs(vS.x)) * 0.6); dp = 1.0 - v; }
+    else if (k5 < 1.5) { float e = abs(v - 0.5) * 2.0, fo = sin(vS.x * 26.0 + v * 7.0 + 4.0 * w); vec3 fl = mix(${L(0x4a1f1c)}, ${L(0x7c423a)}, w) * (1.0 + 0.14 * fo); c = k5 > 1.1 ? fl * 0.75 : mix(fl, mix(${L(0x5c4a26)}, ${L(0x94783f)}, w), smoothstep(0.42, 0.88, e)); c *= mix(0.55, 1.0, smoothstep(1.0, 0.6, vS.x)); dp = 0.35 * (1.0 - e); }
+    else { dp = sin(v * 3.1416); c = mix(${L(0x5e2c29)} * (0.7 + 0.5 * w), ${L(0x080203)}, smoothstep(0.25, 0.85, dp)); }
+    hpE = vec3(0.22, 0.48, 1.0) * uFx.x * uFx.x * dp * dp * (0.40 + 0.14 * sin(T * 31.0));
   } else if (id < 6.5) {
 ${FEATHER_GLSL(L)}
   } else if (id < 7.5) {
@@ -830,13 +863,14 @@ ${GEAR_GLSL(L)}
     vec3 cf = mix(${L(0x605c55)}, ${L(0xb0a38d)}, smoothstep(0.45, 1.9, th)); cf *= 0.72 + 0.5 * p.z * near + 0.12 * n1;
     float es = length((qh - ${v3([EYE[0], EYE[1], EYE[2]])}) * vec3(0.6, 1.25, 1.0));
     float streak = (1.0 - smoothstep(0.016, 0.040, abs(h.y - 0.075 + (0.19 - h.z) * 0.34))) * smoothstep(0.21, 0.17, h.z) * smoothstep(-0.09, 0.06, h.z);           // 過眼紋
-    cf = mix(cf, ${L(0x33363a)}, streak * 0.80 * step(0.06, ax));
-    cf = mix(cf, ${L(0x2a2a2b)}, (1.0 - smoothstep(0.040, 0.066, es)) * 0.9);
+    cf = mix(cf, ${L(0x2b2d30)}, streak * 0.88 * step(0.06, ax));
+    float brow = smoothstep(0.022, 0.0, abs(h.y - 0.158 + max(0.0, h.z - 0.17) * 0.42)) * smoothstep(0.045, 0.075, ax) * smoothstep(-0.02, 0.07, h.z) * smoothstep(0.31, 0.25, h.z); cf = mix(cf, ${L(0xc9bda6)}, brow * 0.62);      // 眉骨上緣一道淺色，襯出底下的眼睛
+    cf = mix(cf, ${L(0x232324)}, (1.0 - smoothstep(0.040, 0.074, es)) * 0.94);
     vec3 cd = cf * (0.66 + 0.5 * smoothstep(0.35, 1.0, p.y)); cd = mix(cd, cf * 0.45, (1.0 - smoothstep(0.03, 0.09, abs(p.x))) * smoothstep(0.35, 0.7, p.y) * 0.5); cd *= mix(0.5, 1.0, p.w); cf = mix(cf * 0.9, cd, near);
     gH = (0.0030 * p.y - 0.011 * p.x * p.x) * near * fade(px, 0.08, 0.32); hpR = 0.84; hpS = 0.35;
     // ---- 喙 ----
-    float cere = smoothstep(0.350, 0.318, h.z + (h.y - 0.03) * 0.30 + (n1 - 0.5) * 0.012), tip = smoothstep(0.34, 0.47, h.z + max(0.0, 0.03 - h.y) * 0.55 + (n1 - 0.5) * 0.05), gr = nz(vec2(h.y * 9.0 + h.z * 5.0, h.x * 4.0 + h.z * 0.7));
-    vec3 cb = mix(${L(0x75694c)}, ${L(0x131417)}, tip); cb *= 0.62 + 0.75 * gr; cb = mix(cb, ${L(0x98783a)} * (0.72 + 0.5 * n1), cere * (jaw ? 0.0 : 1.0));
+    float cz = h.z + (h.y - 0.03) * 0.42 + (n1 - 0.5) * 0.020, cere = mix(smoothstep(0.315, 0.165, h.z + (n1 - 0.5) * 0.03), smoothstep(0.392, 0.335, cz), smoothstep(-0.005, 0.045, h.y)), tip = smoothstep(0.34, 0.45, h.z + max(0.0, 0.03 - h.y) * 0.55 + (n1 - 0.5) * 0.05), gr = nz(vec2(h.y * 9.0 + h.z * 5.0, h.x * 4.0 + h.z * 0.7));
+    vec3 cb = mix(${L(0x4d4a45)}, ${L(0x101114)}, tip); cb *= 0.62 + 0.75 * gr; cb = mix(cb, mix(${L(0x7d6634)}, ${L(0xa98a4a)}, 0.3 + 0.7 * n1) * (0.66 + 0.45 * smoothstep(-0.05, 0.10, h.y)) * (0.80 + 0.3 * gr), cere * (jaw ? 0.0 : 1.0));      // 喙：基部是暗黃的蠟膜，往外石板灰，尖端黑
     if (jaw) cb = mix(cb, ${L(0x9b7d3c)}, smoothstep(0.24, 0.16, h.z) * 0.7);
     float bm = smoothstep(0.35, 0.65, bk); hpS = mix(hpS, 0.8, bm);
     float nos = length((qh - ${v3(NOS)}) * vec3(0.8, 1.2, 0.8)); cb *= mix(0.10, 1.0, smoothstep(0.009, 0.020, nos));
@@ -844,19 +878,41 @@ ${GEAR_GLSL(L)}
     c = mix(cf, cb, bm); hpR = mix(hpR, mix(0.52, 0.34, tip) + 0.22 * (gr - 0.5), bm); gH = mix(gH, 0.0012 * (gr - 0.5), bm);
     // ---- 口腔 ----
     vec3 e = jaw ? (h - ${v3(CAVL[0])}) / ${v3(CAVL[1])} : (h - ${v3(CAVU[0])}) / ${v3(CAVU[1])}; float inn = 1.0 - smoothstep(1.02, 1.12, length(e));
-    inn *= smoothstep(0.03, 0.09, h.z); c = mix(c, mix(${L(0x250e10)}, ${L(0x71403d)}, smoothstep(0.10, 0.34, h.z)), inn); hpR = mix(hpR, 0.32, inn); gH *= 1.0 - inn;
+    inn *= smoothstep(0.02, 0.06, h.z); c = mix(c, mix(${L(0x250e10)}, ${L(0x71403d)}, smoothstep(0.10, 0.34, h.z)), inn); hpR = mix(hpR, 0.32, inn); gH *= 1.0 - inn;
     hpE = vec3(0.22, 0.48, 1.0) * inn * uFx.x * uFx.x * pow(smoothstep(0.30, 0.04, h.z), 1.6) * (0.30 + 0.12 * sin(T * 31.0));                             // 聚雷：喉嚨深處透出電光`; }
 
-  /* 眼睛：橘金色的虹膜、圓瞳孔；上緣在眉骨的陰影裡；眨眼 = 瞬膜由前往後掃過 */
+  /* 眼睛。眼球：S.xyz = 從眼球中心往外的方向（x = 往喙、y = 上、z = 正對），虹膜的中心由 uEyeL／R.xy 決定（看哪裡），.zw = 鏡頭在哪個方向（虹膜在角膜後面，斜著看會錯開）；
+   * uEyeS = 瞳孔大小、發亮、上眼皮壓到幾弧度、瞬膜。眼皮（U.y = 1）：S = (前後, 離眼緣多遠, 上 1／下 -1) */
   function EYE_GLSL(L) { return `
-    vec2 e = vS.xy; e.y -= 0.12 * uFx.y; float r = length(e), a = fwidth(r) * 1.2, ir = 1.0 - smoothstep(0.74 - a, 0.86, r), pu = smoothstep(0.34 - 0.10 * uFx.y - a, 0.42 - 0.10 * uFx.y + a, r), an = atan(e.y, e.x), fb = 0.78 + 0.22 * sin(an * 23.0 + sin(an * 7.0) * 2.0);
-    vec3 ic = mix(${L(0xffb638)}, ${L(0xc04a08)}, smoothstep(0.40, 0.80, r)) * fb; float lid = mix(0.30, 1.0, smoothstep(0.70, 0.10, e.y));
-    c = mix(vec3(0.004), ic * 0.55 * lid, ir * pu); c = mix(c, ${L(0x1a1512)}, 1.0 - ir);
-    hpE = ic * ir * pu * lid * (0.16 + 0.9 * uFx.y * mix(1.0, 0.25, smoothstep(0.4, 0.8, r)));
-    c *= 1.0 - 0.6 * uFx.x * ir; hpE = mix(hpE, vec3(0.20, 0.50, 1.0) * ir * lid * (0.12 + 0.95 * exp(-r * r * 9.0)), uFx.x);              // 聚雷：瞳孔深處的藍白光，往外很快暗下去
-    float bl = smoothstep(-0.12, 0.0, uFx.z * 2.4 - 1.2 - e.x * vU.x * 0.6 - e.y * 0.8 + 0.2) * step(0.01, uFx.z); c = mix(c, ${L(0x6d6a62)}, bl); hpE *= 1.0 - bl;
-    float lc = 0.46 - 0.34 * e.x - 0.10 * uFx.y, ld = smoothstep(lc - a, lc + a, e.y); c = mix(c, ${L(0x1d1c1b)}, ld); hpE *= (1.0 - ld) * (1.0 - 0.75 * smoothstep(lc - 0.42, lc, e.y));                       // 上眼瞼壓低：靠喙的那一側更低，眼神才兇
-    gH = 0.0; hpR = mix(0.07, 0.55, max(bl, ld));`; }
+    if (vU.y > 0.5) {                                                                                      // 眼皮：深色的裸皮，順著眼緣一圈圈細皺，眼緣濕亮
+      float t = vS.y, w = nz(vec2(vS.x * 0.55, t * 1.7)), wr = sin(t * 62.0 + 5.0 * w), fw2 = fade(fwidth(t) * 10.0, 0.25, 0.7), rim = 1.0 - smoothstep(0.02, 0.075, t);
+      c = mix(${L(0x191817)}, ${L(0x393530)}, 0.25 + 0.6 * w) * (1.0 + 0.07 * wr * fw2); c = mix(c, ${L(0x0b0908)}, rim * 0.85); c = mix(c, ${L(0x242425)}, smoothstep(0.35, 0.8, t));
+      gH = 0.0004 * wr * fw2; hpR = mix(0.62, 0.22, rim); hpS = 0.7;
+    } else {
+      vec3 n = normalize(vS.xyz), g = vec3(0.0); vec4 eu = vU.x < 0.0 ? uEyeL : uEyeR; g.xy = eu.xy; g.z = sqrt(max(0.05, 1.0 - dot(g.xy, g.xy))); vec3 vd = vec3(eu.zw, 0.0); vd.z = sqrt(max(0.12, 1.0 - dot(vd.xy, vd.xy)));
+      vec3 e1 = normalize(cross(vec3(0.0, 1.0, 0.0), g)), e2 = cross(g, e1); vec2 e = vec2(dot(n, e1), dot(n, e2)), pv = vec2(dot(vd, e1), dot(vd, e2)) / max(0.35, dot(vd, g));
+      vec2 q = e - pv * 0.17 * (1.0 - dot(e, e));                                                          // 角膜後面 0.17 個半徑才是虹膜：斜著看，瞳孔往裡面陷
+      float r = length(q), a = fwidth(r) * 1.1, an = atan(q.y, q.x), P = uEyeS.x, IR = 0.90;
+      float f1 = nz(vec2(an * 0.955, r * 0.32)), f2 = nz(vec2(an * 2.86 + 0.3, r * 0.55 + 0.2)), fine = fade(a, 0.05, 0.16);
+      float k = clamp((r - P) / (IR - P), 0.0, 1.0), pu = smoothstep(P - a, P + a, r), ir = 1.0 - smoothstep(IR - a, IR + 0.05 + a, r);
+      // 虹膜：瞳孔邊一圈亮金 → 琥珀 → 外緣深橘褐，最外一圈黑；一絲一絲放射的纖維、幾塊深色的斑
+      vec3 ic = mix(${L(0xffd05a)}, ${L(0xf08a12)}, smoothstep(0.0, 0.42, k)); ic = mix(ic, ${L(0x9a3606)}, smoothstep(0.45, 1.0, k));
+      float fib = mix(1.0, 0.50 + 0.95 * mix(f1, f2, 0.6), fine); ic *= fib; ic *= 1.0 - 0.45 * smoothstep(0.58, 0.72, f1) * smoothstep(0.25, 0.7, k) * fine; ic *= 1.0 - 0.80 * smoothstep(0.80, 1.0, k); ic *= mix(0.45, 1.0, smoothstep(0.0, 0.07 + a, k));
+      // 眉骨與上眼皮的陰影：從上緣往下罩；光從上面進來，虹膜的下半最亮
+      float th = atan(n.y - 0.20 * n.x, n.z), sh = smoothstep(uEyeS.z + 0.06, uEyeS.z - 0.52, th), low = smoothstep(0.55, -0.60, q.y);
+      float lt = mix(0.16, 1.0, sh) * mix(0.62, 1.25, low);
+      c = mix(vec3(0.003), ic * 0.60 * lt, ir * pu); c = mix(c, ${L(0x1b120c)} * lt, 1.0 - ir);
+      hpE = ic * ir * pu * lt * uEyeS.y * mix(1.0, 0.30, smoothstep(0.25, 0.95, k));
+      // 聚雷：虹膜變成一絲絲藍白的電，瞳孔縮成一點、還是黑的；外緣照樣暗
+      float ch = uFx.x; if (ch > 0.01) { float bz = 0.55 + 0.75 * f2 + 0.5 * pow(nz(vec2(an * 0.955 + T * 1.7, r * 0.4 - T * 2.6)), 3.0) * 3.0; vec3 ec = mix(vec3(0.42, 0.74, 1.0), vec3(0.02, 0.13, 0.62), smoothstep(0.0, 0.62, k)) * bz * mix(1.0, 0.22, smoothstep(0.10, 0.85, k)); c *= 1.0 - 0.7 * ch * ir; hpE = mix(hpE, ec * ir * pu * mix(0.45, 1.0, sh) * 0.95, ch); }
+      // 角膜：一點銳利的反光（隨視角走，永遠有神）、上半圈淡淡的天光、下緣一線淚光
+      vec3 vn = normalize(vNormal), vv = normalize(vViewPosition), rf = reflect(-vv, vn); float sp = dot(rf, normalize(vec3(-0.34, 0.40, 0.85))), sw = max(fwidth(sp), 0.004);
+      float spot = smoothstep(0.981 - sw, 0.991 + sw, sp), fil = 0.35 * smoothstep(0.90, 1.0, dot(rf, normalize(vec3(0.55, -0.25, 0.80))));
+      float occ = smoothstep(uEyeS.z + 0.02, uEyeS.z - 0.16, th); hpE += (vec3(1.0, 0.95, 0.86) * spot * 1.5 + vec3(0.30, 0.38, 0.52) * (0.10 * smoothstep(0.1, 0.9, rf.y) + 0.10 * fil)) * occ;
+      // 瞬膜：灰藍半透明的薄膜，從前上角往後掃過，邊緣一線亮
+      float bl = uEyeS.w; if (bl > 0.01) { float x = -n.x * 0.8 - n.y * 0.55, ed = mix(-1.15, 1.15, bl), m = smoothstep(ed + 0.03 + a, ed - 0.03 - a, x), el = exp(-abs(x - ed) * 22.0); c = mix(c, ${L(0x8a8f92)} * (0.55 + 0.5 * f1) * lt, m * 0.88); hpE *= 1.0 - 0.80 * m; c += ${L(0xb9bcb8)} * el * 0.25 * step(0.02, bl); }
+      gH = 0.0; hpR = 0.06; hpS = 0.8;
+    }`; }
 
   /* 羽片：S = (橫向 -1..1, 沿羽軸 0..1, 亂數)、U = (0 三級 1 次級 2 初級 3 覆羽 4 身上的羽尖, 上面 +1／下面 -1, 長度, 由內到外 0..1) */
   function FEATHER_GLSL(L) { return `
@@ -983,6 +1039,7 @@ ${GOLD_GLSL(L)}
   function assemble(tm) {
     var t0 = performance.now(), lap = function (n) { var t = performance.now(); tm[n] = Math.round(t - t0); t0 = t; };
     var slim = SG.SDF.slim, M = buildBody(), BI = {}; lap('body');
+    [-1, 1].forEach(function (s) { var k = s < 0 ? 'L' : 'R', c = add(HD, mir(EYE, s), HS); M.bone('lu' + k, 'head', c).bone('ll' + k, 'head', c); });      // 上、下眼皮：繞著眼球中心開闔。身體雕好之後才加，烤好的模型才對得上
     M.bones.forEach(function (b, i) { BI[b.name] = i; });
     var F = buildFeet(), H = buildHoof(); lap('legs');
     var U = buildSkull(), J = buildJaw(); lap('head');
@@ -1067,8 +1124,8 @@ ${GOLD_GLSL(L)}
     return p;
   }
 
-  /* 對峙時的翅膀：像老鷹落地後還沒收緊：上臂往後上抬、手腕高過肩、手往下折，飛羽往後下方垂疊；從正面看是肩後兩座翅峰。各動作的翅膀都從這裡出發、回到這裡（wb = 這一刻還剩多少） */
-  var SW = { u: 0.84, f: 0.05, t: -0.44, e: -0.18, w: -0.84 };
+  /* 對峙時的翅膀：像老鷹護食（mantling）：肩聳起、手腕高過頭、翼面立起來對著你，飛羽像斗篷一樣往下披、手往外下方垂；從正面看是一整面羽毛。各動作的翅膀都從這裡出發、回到這裡（wb = 這一刻還剩多少） */
+  var SW = { u: 0.82, f: 0.14, t: -1.16, e: -0.02, w: -1.00 };
   function wingBase(p, k) { if (k <= 0) return; for (var a in SW) { p[a + 'L'] += SW[a] * k; p[a + 'R'] += SW[a] * k; } }
   /* 威嚇（rage 高的時候）：重心壓低、肩胛聳起，脖子往前壓成 S 形、頭與肩同高往前探；不定時快速歪一下頭，或往前一啄做假動作。k = 0（高傲地抬頭）..1；各動作用 mn 說這一刻容許多少 */
   function menace(p, k, N) {
@@ -1114,7 +1171,7 @@ ${GOLD_GLSL(L)}
     return G;
   }
   var WDUTY = 0.63, WOFF = [0.25, 0.75, 0, 0.5];
-  C.walk = { dur: 1.4, loop: true, at: {}, mn: function () { return 0.92; }, hs: 1, fn: function (p, t, d, N) {
+  C.walk = { dur: 1.4, loop: true, at: {}, wb: function (t, N) { return 0.55 * sm(0.35, 0.8, N.rg); }, mn: function () { return 0.92; }, hs: 1, fn: function (p, t, d, N) {
     var c = N.ph / TAU, a = N.ph, k = N.go, i;
     for (i = 0; i < 4; i++) gfoot(p, i, c, WOFF[i], WDUTY, N, i < 2 ? 0.20 : 0.15, k);
     // 四拍：臀部跟著後腳扭、胸跟著前腳扭，各差四分之一拍；每一步往下沉一點，脖子隨步伐點頭
@@ -1123,7 +1180,7 @@ ${GOLD_GLSL(L)}
     p.hy = -0.030 + (0.014 * Math.cos(2 * a - 0.9)) * k; p.hp = 0.012 * Math.cos(2 * a + 0.6) * k; p.cp = -0.012 * Math.cos(2 * a + 0.2) * k;
     p.n1 += 0.10 + 0.045 * Math.cos(2 * a - 2.2) * k; p.n2 += 0.05 + 0.02 * Math.cos(2 * a - 2.8) * k; p.n3 += -0.07 - 0.03 * Math.cos(2 * a - 2.2) * k; p.nw = -0.4 * (p.hw + p.cw);
     var w = 0.030 * Math.sin(a - 0.6) * k;
-    p.uL = 0.03 + w + 0.015 * Math.cos(2 * a) * k; p.uR = 0.03 - w + 0.015 * Math.cos(2 * a - 0.5) * k; p.fL = p.fR = 0.92; p.eL = 0.5 * w; p.eR = -0.5 * w;
+    p.uL = 0.03 + w + 0.015 * Math.cos(2 * a) * k; p.uR = 0.03 - w + 0.015 * Math.cos(2 * a - 0.5) * k; p.fL = p.fR = 0.92 - 0.42 * sm(0.35, 0.8, N.rg); p.eL = 0.5 * w; p.eR = -0.5 * w;
     p.tw = 0.10 * Math.sin(a - 1.2) * k; p.tp = 0.10 * k;
   } };
   /* 奔馳：後腿蹬（弓起的背打開）→ 前腳接 → 騰空收攏。翅膀後掠貼著，隨每一躍微微張開保持平衡 */
@@ -1179,30 +1236,36 @@ ${GOLD_GLSL(L)}
     var K = d.k === undefined ? 1 : clampK(d.k), a = sm(0, 0.52, t) * (1 - ein(0.60, 0.84, t)), b = eout(0.70, 0.90, t) * (1 - sm(1.06, 1.58, t)), hold = env(0.38, 0.56, 0.64, 0.72, t), q = hold * (Math.sin(N.t * 34) * 0.012 + Math.sin(N.t * 21 + 1) * 0.008), br = hold * Math.sin(N.t * 5.2), r = env(1.0, 1.2, 1.3, 1.6, t);
     p.hz = -0.24 * a + 0.18 * b - 0.4 * q; p.hy = -0.21 * a - 0.09 * b - 0.010 * br; p.hp = -0.13 * a + 0.09 * b; p.cp = 0.05 * a + 0.09 * b + 0.016 * br + 0.5 * q; p.sp = -0.03 * a + 0.03 * b; p.sh = a;
     p.n1 = 0.74 * a + 0.36 * b - 0.02 * br; p.n2 = 0.40 * a + 0.20 * b; p.n3 = -0.52 * a - 0.10 * b; p.hdp = 0.08 * a + 0.06 * b + 0.8 * q; p.hdr = 0.5 * q; p.jaw = 0.13 * a + 0.55 * b + 0.03 * br; p.ruff = 0.6 * a + 0.5 * b;
-    var u = 0.10 + (0.98 + 0.06 * K) * a - (0.42 + 0.10 * K) * b;
-    p.uL = u + q + 0.02 * wob(N.t * 2.1); p.uR = u - q + 0.02 * wob(N.t * 2.1 + 2); p.sL = p.sR = 0.16 * a - 0.62 * b; p.tL = p.tR = 0.05 - 0.30 * a - 0.45 * env(0.62, 0.72, 0.84, 1.1, t) + 0.10 * r; p.fL = p.fR = 0.70 * (1 - a) * (1 - b) * (1 - env(0.5, 0.6, 0.9, 1.2, t)) + 0.10 * r; p.nL = p.nR = 0.45 * a + 0.3 * b; p.eL = p.eR = 0.12 * a - 0.12 * b; p.wL = p.wR = 0.10 * a - 0.14 * b; p.cL = 0.03 + 0.05 * a + 0.16 * b + 0.05 * hold * Math.sin(N.t * 27); p.cR = 0.03 + 0.05 * a + 0.16 * b + 0.05 * hold * Math.sin(N.t * 24 + 2);
+    var u = 0.10 + (0.64 + 0.06 * K) * a - (0.40 + 0.10 * K) * b, b1 = eout(0.735, 0.92, t) * (1 - sm(1.10, 1.58, t)), b2 = eout(0.775, 0.95, t) * (1 - sm(1.14, 1.58, t)), wh = env(0.60, 0.70, 0.78, 0.92, t);      // b1、b2 = 肘、腕比肩晚一點；wh = 剛甩出去，後面的還拖著
+    p.uL = u + q + 0.02 * wob(N.t * 2.1); p.uR = u - q + 0.02 * wob(N.t * 2.1 + 2); p.sL = p.sR = 0.20 * a - 0.78 * b; p.tL = p.tR = 0.05 - 0.78 * a - 0.84 * b - 0.30 * wh + 0.10 * r; p.fL = p.fR = 0.70 * (1 - a) * (1 - b) * (1 - env(0.5, 0.6, 0.9, 1.2, t)) + 0.05 * a + 0.10 * r; p.nL = p.nR = 0.45 * a + 0.35 * b;
+    p.eL = p.eR = 0.14 * a + 0.05 * wh - 0.22 * b1; p.wL = p.wR = 0.16 * a + 0.06 * wh - 0.34 * b2; p.cL = 0.05 + 0.10 * a + 0.14 * wh - 0.10 * b2 + 0.05 * hold * Math.sin(N.t * 27); p.cR = 0.05 + 0.10 * a + 0.14 * wh - 0.10 * b2 + 0.05 * hold * Math.sin(N.t * 24 + 2);
     p.x0 = -0.07 * sm(0.09, 0.21, t) * (1 - sm(1.3, 1.5, t)); p.x1 = -p.x0; p.z0 = 0.16 * sm(0.09, 0.21, t) * (1 - sm(1.25, 1.5, t)); p.z1 = 0.05 * sm(0.20, 0.32, t) * (1 - sm(1.35, 1.55, t)); p.y0 = 0.05 * env(0.05, 0.14, 0.16, 0.25, t); p.y1 = 0.05 * env(0.16, 0.25, 0.27, 0.36, t); p.c0 = p.c1 = 0.35 * b; p.spl = 0.3 * (a + b);
     p.tp = 0.15 * a - 0.2 * b;
   } };
   /* 聚雷吐息：翅膀一節一節張滿、昂首吸氣（停在 at.fire 前）→ 頭往前甩出去張喙，之後一直撐著、用力得發抖 */
   C.storm = { dur: 1.3, at: { open: 0.45, fire: 1.12 }, wb: function (t) { return 1 - sm(0.02, 0.5, t); }, mn: function (t) { return 1 - sm(0, 0.5, t); }, fn: function (p, t, d, N) {
-    var a = sm(0, 0.55, t), a2 = sm(0.18, 0.80, t), b = eout(1.10, 1.28, t), q = Math.sin(N.t * 41) * 0.006 + Math.sin(N.t * 27 + 1) * 0.006, m = a * (1 - b), sh = sm(0.6, 1.1, t) * (1 - b);
-    p.hy = -0.03 * m - 0.12 * b + 0.3 * q * b; p.hz = -0.12 * m + 0.12 * b + 0.8 * q * b; p.hp = -0.13 * m + 0.05 * b; p.cp = -0.10 * m + 0.05 * b; p.sp = -0.03 * m;
-    p.n1 = -0.26 * m + 0.44 * b; p.n2 = -0.12 * m + 0.30 * b; p.n3 = 0.10 * m - 0.12 * b + 0.06 * (1 - a); p.hdp = -0.30 * m + 0.05 * b + q; p.hdr = q; p.jaw = 0.10 * a2 * (1 - b) + 0.80 * b + 1.5 * q * b; p.ruff = 0.7 * a2 + 0.3 * b; p.lk = 1 - 0.45 * m;
-    wings(p, 0.10 + 0.50 * a2 - 0.22 * b, 0.06 * a - 0.02 * b, 0.05 - 0.18 * a2 + 0.05 * b, 0.70 * (1 - sm(0.02, 0.62, t)), 0.40 * a2);
-    p.uL += q * 2 * (sh + b) + 0.03 * wob(N.t * 2.6) * a2; p.uR += -q * 2 * (sh + b) + 0.03 * wob(N.t * 2.6 + 1.7) * a2; p.eL = p.eR = 0.12 * a2 - 0.05 * b; p.wL = p.wR = 0.14 * sm(0.35, 0.95, t) - 0.05 * b; p.cL = p.cR = 0.03 + 0.12 * sm(0.45, 1.0, t);
+    var a = sm(0, 0.55, t), a2 = sm(0.18, 0.80, t), b = eout(1.10, 1.28, t), q = Math.sin(N.t * 41) * 0.006 + Math.sin(N.t * 27 + 1) * 0.006, m = a * (1 - b), sh = sm(0.6, 1.1, t) * (1 - b), aim = sm(0.55, 0.96, t) * (1 - b), up = m - aim * a;      // 先仰頭吸氣，聚雷的時候頭壓下來瞪著你
+    p.hy = -0.03 * m - 0.07 * aim - 0.12 * b + 0.3 * q * b; p.hz = -0.12 * m + 0.12 * b + 0.8 * q * b; p.hp = -0.13 * m + 0.05 * b; p.cp = -0.10 * m + 0.05 * b; p.sp = -0.03 * m;
+    p.n1 = -0.26 * up + 0.38 * aim + 0.44 * b; p.n2 = -0.12 * up + 0.20 * aim + 0.30 * b; p.n3 = 0.10 * up - 0.10 * aim - 0.12 * b + 0.06 * (1 - a); p.hdp = -0.30 * up + 0.05 * b + q; p.hdr = q; p.jaw = 0.10 * a2 * (1 - b) + 0.26 * aim + 0.80 * b + 1.5 * q * (b + 0.5 * aim); p.ruff = 0.7 * a2 + 0.3 * b; p.lk = 1 - 0.45 * up;
+    wings(p, 0.10 + 0.52 * a2 - 0.16 * b, 0.10 * a - 0.24 * b, 0.05 - 0.98 * a2 + 0.10 * b, 0.70 * (1 - sm(0.02, 0.62, t)), 0.45 * a2);
+    p.uL += q * 2 * (sh + b) + 0.03 * wob(N.t * 2.6) * a2; p.uR += -q * 2 * (sh + b) + 0.03 * wob(N.t * 2.6 + 1.7) * a2; p.eL = p.eR = -0.14 + 0.24 * sm(0.25, 0.8, t) - 0.05 * b; p.wL = p.wR = -0.45 + 0.62 * sm(0.40, 1.02, t) - 0.10 * b; p.cL = 0.03 + 0.16 * sm(0.55, 1.08, t) + 0.04 * sh * Math.sin(N.t * 25); p.cR = 0.03 + 0.16 * sm(0.55, 1.08, t) + 0.04 * sh * Math.sin(N.t * 22 + 2);
     p.x0 = -0.09 * sm(0.14, 0.26, t); p.x1 = 0.09 * sm(0.28, 0.40, t); p.y0 = 0.05 * env(0.10, 0.19, 0.21, 0.30, t); p.y1 = 0.05 * env(0.24, 0.33, 0.35, 0.44, t); p.z1 = 0.10 * sm(0.28, 0.40, t); p.c0 = p.c1 = 0.30 * b; p.spl = 0.35 * a;
     p.tp = 0.25 * a2 + 0.15 * b; p.tw = 0.10 * Math.sin(N.t * 2.2);
   } };
   /* 飛：t = 一次拍翅。往下拍佔六成（慢、翅膀打平往前掃、羽毛張開），往上收得快（肘腕先折、羽尖拖在後面）；身體跟翅膀反方向起伏 */
   function stroke(c) { c -= Math.floor(c); return c < 0.58 ? Math.cos(PI * c / 0.58) : -Math.cos(PI * (c - 0.58) / 0.42); }                 // +1 = 最高、-1 = 最低
-  C.fly = { dur: 0.74, loop: true, at: {}, fn: function (p, t, d, N) {
-    var K = d.flap === undefined ? 1 : c01(d.flap / 1.3) * 1.3, c = t / 0.74, h = stroke(c), v = stroke(c + 0.25), u = c - Math.floor(c), up = env(0.56, 0.72, 0.84, 1.0, u), dn = env(0.02, 0.2, 0.42, 0.6, u), bk = d.bank || 0;
-    p.uL = 0.14 + (0.20 + 0.42 * K) * h; p.uR = 0.14 + (0.20 + 0.42 * K) * stroke(c - 0.015); p.uL += 0.10 * bk; p.uR -= 0.10 * bk;
-    p.sL = p.sR = 0.10 * up - 0.16 * dn; p.tL = p.tR = 0.02 + 0.20 * dn * K - 0.24 * up; p.fL = p.fR = 0.04 + 0.30 * up; p.nL = p.nR = 0.30 * dn - 0.25 * up; p.eL = p.eR = -0.16 * up + 0.05 * dn; p.wL = p.wR = -0.36 * up + 0.10 * dn; p.cL = p.cR = 0.05 + 0.22 * dn * K - 0.12 * up;
-    p.hy = -0.10 * K * h; p.hp = 0.05 * K * v; p.cp = -0.04 * K * v; p.hw = -0.10 * bk; p.cw = -0.08 * bk;
-    p.n1 = 0.34 - 0.10 * h * K; p.n2 = 0.22; p.n3 = -0.06 + 0.06 * h * K; p.hdp = 0.10; p.lk = 0.9; tuck(p, 1, 0.05 * v);
-    p.tp = 1.05 + 0.10 * v; p.tw = -0.25 * bk;
+  C.fly = { dur: 0.74, loop: true, at: {}, hs: 0.6, fn: function (p, t, d, N) {
+    var K = d.flap === undefined ? 1 : c01(d.flap / 1.3) * 1.3, c = t / 0.74, u = c - Math.floor(c), bk = d.bank || 0, A = 0.22 + 0.42 * K, wv = 0.05 * wob(N.t * 1.7);
+    // 往下拍：手臂伸直、翼面前緣往下壓、往前掃、羽毛張開；到底以後手腕先折，手垂著被手臂帶上去，翼展縮掉一半；快到頂再把手甩開
+    var dn = env(0.0, 0.16, 0.42, 0.58, u), up = env(0.50, 0.68, 0.86, 1.0, u), fl = env(0.88, 0.97, 0.99, 1.0, u) + 1 - sm(0, 0.14, u); if (fl > 1) fl = 1;
+    p.uL = 0.18 + A * stroke(c + 0.05) * (1 + wv) + 0.12 * bk; p.uR = 0.18 + A * stroke(c + 0.03) * (1 - wv) - 0.12 * bk;
+    p.sL = p.sR = 0.16 * up - 0.24 * dn; p.tL = p.tR = 0.02 + 0.30 * dn * K - 0.46 * up; p.fL = 0.03 + 0.40 * up; p.fR = 0.03 + 0.37 * up; p.nL = p.nR = 0.36 * dn - 0.30 * up;
+    p.eL = p.eR = -0.32 * up + 0.05 * dn; p.wL = -0.50 * up + 0.12 * dn + 0.16 * fl; p.wR = -0.46 * up + 0.12 * dn + 0.16 * fl; p.cL = p.cR = 0.05 + 0.18 * dn * K - 0.20 * up;
+    // 身體跟翅膀真正的位置反方向起伏（翅膀有慣性，跟著骨頭走才會對上），頭盡量不動
+    var hb = N.first ? 0 : SG.clamp((N.wL[0] + N.wR[0]) * 0.5 - 0.18, -0.8, 0.8) / A, v = N.first ? 0 : SG.clamp(-(N.wL[1] + N.wR[1]) * 0.05, -1, 1);
+    p.hy = -0.13 * K * hb; p.hp = -0.05 * K * v; p.cp = 0.05 * K * v; p.hw = -0.10 * bk; p.cw = -0.08 * bk;
+    p.n1 = 0.34 - 0.06 * hb * K; p.n2 = 0.22; p.n3 = -0.06 + 0.05 * hb * K; p.hdp = 0.10; p.lk = 0.9; tuck(p, 1, 0.05 * v);
+    p.tp = 1.05 + 0.14 * v; p.tw = -0.25 * bk;
   } };
   function tuck(p, k, v) {                                 // 飛行時的腳：前爪收在胸下，後腿往後伸
     p.fa = p.ha = k; p.y0 = (0.66 + v) * k; p.y1 = (0.60 - v) * k; p.z0 = -0.16 * k; p.z1 = -0.24 * k; p.t0 = p.t1 = 1.15 * k; p.c0 = p.c1 = 0.80 * k;
@@ -1216,10 +1279,36 @@ ${GOLD_GLSL(L)}
   /* 俯衝：翅膀往後收成箭頭，前爪往前伸、張開 */
   C.dive = { dur: 1, loop: true, at: {}, fn: function (p, t, d, N) {
     var T = N.t, r = sm(0.05, 0.45, t), q = Math.sin(T * 19);
-    wings(p, 0.30 + 0.02 * q, 0.38, 0.10, 0.36, -0.2); p.uR += 0.02 * Math.sin(T * 17 + 1); p.eL = p.eR = 0.08; p.wL = p.wR = 0.05; p.cL = 0.05 + 0.03 * q; p.cR = 0.05 - 0.03 * q;
+    wings(p, 0.34 + 0.02 * q, 0.02, -0.10, 0.52, -0.3); p.uR += 0.02 * Math.sin(T * 17 + 1); p.eL = p.eR = -0.10; p.wL = p.wR = -0.20; p.cL = 0.05 + 0.03 * q; p.cR = 0.05 - 0.03 * q;
     p.n1 = 0.30; p.n2 = 0.16; p.n3 = 0.02; p.hdp = 0.02; p.jaw = 0.35 * r; p.ruff = 0.2; p.lk = 1;
     tuck(p, 1, 0); p.y0 = lerp(0.5, 0.52, r); p.y1 = lerp(0.5, 0.40, r); p.z0 = lerp(-0.05, 0.62, r); p.z1 = lerp(-0.1, 0.78, r); p.t0 = lerp(0.8, -0.65, r); p.t1 = lerp(0.8, -0.80, r); p.c0 = p.c1 = lerp(0.5, -0.18 + 0.05 * q, r); p.spl = r;
     p.hp = -0.05; p.tp = 1.25;
+  } };
+  /* 撲擊：俯衝的最後一刻：身體往後仰、兩翼往上張滿煞住、兩隻爪子伸到你面前抓 */
+  C.strike = { dur: 0.6, at: { grab: 0.20 }, fn: function (p, t, d, N) {
+    var a = eout(0, 0.20, t), g = env(0.12, 0.22, 0.30, 0.50, t), q = Math.sin(N.t * 23) * 0.02, b = eout(0.22, 0.42, t);
+    wings(p, 0.30 + 0.56 * a - 0.34 * b, 0.10 - 0.22 * a - 0.20 * b, -0.10 - 0.72 * a, 0.45 * (1 - a), 0.45 * a); p.uL += q; p.uR -= q; p.eL = p.eR = 0.14 * a; p.wL = p.wR = 0.16 * a - 0.10 * b; p.cL = p.cR = 0.06 + 0.24 * a;
+    p.hp = -0.20 * a; p.cp = -0.02 * a; p.n1 = 0.34 + 0.34 * a; p.n2 = 0.20 + 0.20 * a; p.n3 = 0.04; p.hdp = 0.10; p.jaw = 0.35 + 0.50 * a; p.ruff = 0.2 + 0.6 * a; p.lk = 1;
+    tuck(p, 1, 0); p.y0 = 0.56 + 0.12 * g; p.y1 = 0.44 - 0.06 * g; p.z0 = 0.66 + 0.16 * g; p.z1 = 0.82 + 0.10 * a - 0.10 * g; p.x0 = 0.10 * g; p.x1 = -0.10 * g; p.t0 = -0.70; p.t1 = -0.85; p.c0 = p.c1 = -0.20 + 0.95 * g; p.spl = 1 - 0.7 * g;
+    p.y2 = 0.30; p.y3 = 0.22; p.z2 = -0.30 + 0.35 * a; p.z3 = -0.20 + 0.35 * a; p.t2 = p.t3 = 0.7; p.tp = 0.9;
+  } };
+  /* 啄：脖子一縮 → 整個身體往前一衝、喙張開咬過來、「喀」地合上（at.strike）→ 立刻縮回去，翅膀往後甩保持平衡 */
+  C.peck = { dur: 0.74, at: { strike: 0.26 }, wb: function (t) { return 1 - 0.65 * env(0.10, 0.22, 0.34, 0.66, t); }, mn: function (t) { return 1 - env(0, 0.12, 0.36, 0.70, t); }, fn: function (p, t, d, N) {
+    var a = env(0, 0.10, 0.12, 0.22, t), b = eout(0.13, 0.26, t) * (1 - sm(0.34, 0.68, t)), s = N.side, st = env(0.12, 0.22, 0.24, 0.32, t);
+    p.hz = -0.16 * a + 0.34 * b; p.hy = -0.10 * a - 0.06 * b; p.hp = -0.06 * a + 0.06 * b; p.cp = -0.04 * a + 0.07 * b; p.cw = -0.06 * s * b; p.sh = b;
+    p.n1 = 0.30 * a + 0.66 * b; p.n2 = -0.10 * a + 0.34 * b; p.n3 = -0.50 * a - 0.12 * b + 0.06; p.nw = 0.10 * s * b; p.hdp = 0.10 * a - 0.04 * b; p.hdr = 0.30 * s * b - 0.12 * s * a; p.jaw = 0.75 * env(0.08, 0.18, 0.225, 0.262, t) + 0.10 * sm(0.4, 0.6, t); p.ruff = 0.4 * a + 0.7 * b; p.lk = 1 - 0.25 * b;
+    wings(p, 0.10 * a + 0.26 * b, 0.10 * a + 0.34 * b, 0.30 * b, 0.20 - 0.12 * b, 0.2 * b); p.uL += 0.10 * s * b; p.uR -= 0.10 * s * b; p.eL = p.eR = 0.16 * b; p.wL = p.wR = 0.20 * b; p.cL = p.cR = 0.05;
+    p.z0 = 0.26 * b; p.y0 = 0.07 * st; p.z1 = 0.10 * b; p.c0 = p.c1 = 0.35 * b; p.spl = 0.4 * b; p.tp = 0.35 * b; p.tw = 0.25 * s * a;
+  } };
+  /* 爪掃：重心往後、半人立，一隻前爪高舉到外側 → 橫著掃過你面前（at.strike）→ 落地。d.hand = 哪一隻（-1 左、1 右）；翅膀一邊高一邊低，跟著轉身 */
+  C.claw = { dur: 0.98, at: { strike: 0.40, land: 0.66 }, wb: function (t) { return 1 - env(0.04, 0.26, 0.56, 0.94, t); }, mn: function (t) { return 1 - env(0, 0.20, 0.62, 0.96, t); }, fn: function (p, t, d, N) {
+    var s = d.hand || 1, i = s > 0 ? 1 : 0, o = 1 - i, a = env(0, 0.22, 0.28, 0.42, t), b = eout(0.29, 0.44, t) * (1 - sm(0.56, 0.92, t)), on = env(0, 0.20, 0.50, 0.68, t), l = env(0.60, 0.68, 0.72, 0.95, t), sw = sm(0.28, 0.45, t);
+    p.hy = -0.10 * a - 0.05 * b - 0.12 * l; p.hz = -0.16 * a + 0.22 * b; p.hp = -0.34 * on + 0.08 * l; p.cp = -0.06 * a + 0.06 * b; p.hr = 0.08 * s * a - 0.05 * s * b; p.cw = 0.24 * s * a * -1 + 0.30 * s * b; p.hw = -0.08 * s * a + 0.12 * s * b;
+    p.n1 = 0.16 * a + 0.36 * b; p.n2 = 0.16 * a + 0.24 * b; p.n3 = 0.10; p.hdp = 0.04; p.hdr = -0.16 * s * a + 0.20 * s * b; p.jaw = 0.25 * a + 0.75 * b; p.ruff = 0.5 * a + 0.8 * b; p.lk = 1 - 0.2 * b;
+    p['g' + i] = on > 0.02 ? 0 : 1; p['y' + i] = 1.30 * env(0.02, 0.22, 0.40, 0.64, t) + 0.12 * b; p['z' + i] = 0.46 * a + 0.98 * b; p['x' + i] = s * (0.46 * a * (1 - sw) - 0.50 * sw * on); p['t' + i] = 0.5 * a - 0.75 * b; p['c' + i] = 0.2 * a - 0.15 * b + 0.8 * env(0.40, 0.48, 0.56, 0.70, t); p.spl = on;
+    p['z' + o] = -0.06 * on; p['c' + o] = 0.3 * b; p.z2 = 0.10 * on; p.z3 = 0.10 * on;
+    wings(p, 0.10 + 0.62 * a + 0.34 * b, 0.10 * a - 0.10 * b, -0.40 * a - 0.62 * b, 0.55 * (1 - on), 0.35 * on); p.uL += (s > 0 ? 0.22 : -0.26) * b + 0.10 * s * a; p.uR += (s > 0 ? -0.26 : 0.22) * b - 0.10 * s * a; p.eL = p.eR = 0.10 * on; p.wL = p.wR = 0.12 * a - 0.10 * b; p.cL = p.cR = 0.05 + 0.14 * on;
+    p.tp = 0.2 * on; p.tw = 0.4 * s * b;
   } };
   /* 蹬地起飛：蹲、翅膀高舉 → 後腿蹬直、翅膀拍下 → 腳收起 */
   C.leap = { dur: 0.8, at: { off: 0.46 }, wb: function (t) { return 1 - sm(0, 0.25, t); }, mn: function (t) { return 1 - sm(0, 0.30, t); }, fn: function (p, t, d, N) {
@@ -1394,7 +1483,7 @@ ${GOLD_GLSL(L)}
     N = D.hg = { t: (m.t || 0) + (m.seed || 0) * 40, last: m.t || 0, step: 0, seed: m.seed || 0, side: (m.seed || 0) < 0.5 ? -1 : 1, clip: null, ph: 0, go: 1, sx: 0, sz: 0, syw: 0, air: 0, first: true, mixT: 9, w: 10,
       cur: new Pose(), tgt: new Pose(), tmp: new Pose(), out: new Pose(), off: new Pose(), ofv: new Pose(), prev: new Pose(),
       F: [], wL: new Float32Array(8), wR: new Float32Array(8), tail: new Float32Array(20), hang: new Float32Array(24), sq: new Float32Array(4), look: { y: 0, p: 0, hy: 0, hp: 0, wait: 0, s: new Float32Array(4) },
-      px: m.x || 0, py: m.y || 0, pz: m.z || 0, lph: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, az: 0, yaw: m.yaw || 0, yr: 0, hv: new V3(), hp0: new V3(), blink: 0, bt: 2, breath: 0, rest: 0, rg: 0, tk: 0, tn: 1.2, ti: 0, ty: 1, ts: 1, hs: new V3(), hw: 0 };
+      px: m.x || 0, py: m.y || 0, pz: m.z || 0, lph: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, az: 0, yaw: m.yaw || 0, yr: 0, hv: new V3(), hp0: new V3(), blink: 0, bt: 2, breath: 0, eye: { L: new Float32Array(4), R: new Float32Array(4), p: new Float32Array(2), l: new Float32Array(6), wt: 0, n: 0, jx: 0, jy: 0 }, rest: 0, rg: 0, tk: 0, tn: 1.2, ti: 0, ty: 1, ts: 1, hs: new V3(), hw: 0 };
     for (i = 0; i < 4; i++) N.F.push({ ex: 0, ez: 0, ey: 0, h: 0, off: 0, st: 0, sd: 0.3, e0x: 0, e0z: 0, e0y: 0, lift: 0, att: 0, to: 0 });
     return N;
   }
@@ -1427,6 +1516,42 @@ ${GOLD_GLSL(L)}
     if (N.first || dt <= 0) { s[0] = K.hy; s[2] = K.hp; s[1] = s[3] = 0; }
     else { spring(s, 0, K.hy, 17, 0.78, dt); spring(s, 2, K.hp, 17, 0.82, dt); }
     K.y = s[0]; K.p = s[2]; K.k = k;
+  }
+
+  /* ---------- 眼神：眼球比頭先到（頭慢慢轉過去，眼睛早就盯住了），身體怎麼晃都鎖在同一點上，隔一下跳動一點點 ----------
+   * 瞳孔：生氣縮小，出手前縮成針尖（d.pin），受傷放大；眼皮：生氣時上眼皮壓低、前緣更低，受傷半閉，吃痛的瞬間瞪大。盯著獵物時不眨眼 */
+  var EF = { L: eyeFrame(-1), R: eyeFrame(1) }, EFV = {}, HP = new V3(), HQ = new Q4(), GD = new V3(), GC = new V3(), LQ = new Q4();
+  ['L', 'R'].forEach(function (k) { var F = EF[k]; EFV[k] = { N: new V3().fromArray(F.N), U: new V3().fromArray(F.U), V: new V3().fromArray(F.V), A: new V3().fromArray(F.A), c: new V3().fromArray(mul(F.c, HS)), fw: F.fw }; });
+  function eyes(inst, m, N, d, O, B, chg, rage, hurt, kick, u) {
+    var E = N.eye, dt = N.step, i, k, F, pp = S.chestP, pq = S.chestQ, key = N.key, first = N.first || dt <= 0, men = sm(0.30, 0.62, N.rg), T = N.ct;
+    for (i = 0; i < 4; i++) { fk(pp, pq, B[NB[i]], HP, HQ); pp = GC.copy(HP); pq = LQ.copy(HQ); }                          // 頭在模型座標裡的位置與朝向
+    var pin = d.pin || 0, dead = key === 'die' ? sm(0.9, 2.0, T) : 0, wide = Math.max(key === 'hit' ? env(0, 0.05, 0.22, 0.5, T) : 0, key === 'die' ? env(0, 0.05, 0.4, 0.9, T) : 0, c01(kick * 1.6)), calm = 1 - men;
+    // 小跳動：隔 0.3～1.2 秒換一點點方向；平靜的時候左右看的幅度大一些
+    E.wt -= dt; if (E.wt <= 0) { E.n++; E.wt = (0.25 + 0.9 * hsh(E.n * 1.7 + N.seed * 31)) * (1 + calm); E.jx = (hsh(E.n * 3.1) - 0.5) * lerp(0.05, 0.26, calm * (d.look ? 0.15 : 1)); E.jy = (hsh(E.n * 5.3 + 2) - 0.5) * lerp(0.03, 0.10, calm); }
+    var has = d.look && (d.lookK === undefined ? 1 : d.lookK) > 0.05 && !dead, cv = SG.cam.position;
+    QI.copy(inst.group.quaternion).invert(); LQ.copy(HQ).invert();
+    for (i = 0; i < 2; i++) {
+      k = i ? 'R' : 'L'; F = EFV[k]; var x, y, z, G = E[k];
+      if (has) GD.copy(d.look).sub(inst.group.position).applyQuaternion(QI).multiplyScalar(1 / (m.size || 1)); else { x = N.look.hy * N.look.k * 0.9; y = N.look.hp * N.look.k; GD.set(Math.sin(x) * Math.cos(y), -Math.sin(y), Math.cos(x) * Math.cos(y)).multiplyScalar(12).add(HP); }
+      GD.sub(HP).applyQuaternion(LQ).sub(F.c).normalize(); x = GD.dot(F.U) * F.fw; y = GD.dot(F.V); z = GD.dot(F.N);
+      if (z < -0.1) { x = 0.40; y = 0; }
+      x = SG.clamp(x * 0.86 + E.jx * F.fw * (i ? -1 : 1), -0.30, 0.44); y = SG.clamp(y - 0.09 * men + E.jy, -0.34, 0.26);
+      if (first) { G[0] = x; G[2] = y; G[1] = G[3] = 0; } else { spring(G, 0, x, 48, 0.85, dt); spring(G, 2, y, 48, 0.85, dt); }
+      GC.copy(cv).sub(inst.group.position).applyQuaternion(QI).multiplyScalar(1 / (m.size || 1)).sub(HP).applyQuaternion(LQ).sub(F.c).normalize();
+      var far = GC.dot(F.N) < 0.05; if (u.uEyeL) (i ? u.uEyeR : u.uEyeL).value.set(G[0], G[2], far ? 0 : SG.clamp(GC.dot(F.U) * F.fw, -0.9, 0.9), far ? 0 : SG.clamp(GC.dot(F.V), -0.9, 0.9));
+    }
+    // 眨眼：瞬膜掃過去，眼皮跟著垂一下；盯著獵物（pin）、怒視時幾乎不眨
+    N.bt -= dt * (pin > 0.2 ? 0.05 : 1 - 0.55 * men); if (N.bt < 0) N.bt = 2.2 + 3.4 * hsh(Math.floor(N.t * 7)); var bl = N.bt < 0.20 && dt > 0 ? Math.sin(PI * N.bt / 0.20) : 0;
+    var pr = 0.33 - 0.075 * rage - 0.14 * pin - 0.12 * chg + 0.12 * hurt + 0.10 * wide * (1 - chg) + 0.012 * wob(N.t * 2.3) + 0.14 * dead, up, tl, lo;
+    up = -0.04 * calm + 0.12 * men - 0.01 * pin + 0.34 * hurt - 0.42 * wide - 0.16 * chg + 0.30 * bl + 0.02 * wob(N.t * 1.3); tl = 0.05 + 0.15 * men + 0.05 * pin - 0.14 * hurt - 0.18 * wide; lo = 0.10 * men + 0.05 * pin + 0.12 * hurt - 0.12 * wide + 0.10 * bl;
+    if (dead) { up = lerp(up, 0.72, dead); lo = lerp(lo, 0.18, dead); }
+    if (first) { E.p[0] = pr; E.l[0] = up; E.l[2] = lo; E.l[4] = tl; E.p[1] = E.l[1] = E.l[3] = E.l[5] = 0; } else { spring(E.p, 0, pr, 13, 0.8, dt); spring(E.l, 0, up, bl > 0.02 ? 70 : 26, 0.85, dt); spring(E.l, 2, lo, bl > 0.02 ? 70 : 22, 0.9, dt); spring(E.l, 4, tl, 20, 0.9, dt); }
+    for (i = 0; i < 2; i++) {
+      k = i ? 'R' : 'L'; F = EFV[k]; var di = (i ? 1 : -1) * 0.02 * wob(N.t * 0.9 + i * 3);
+      B['lu' + k].quaternion.setFromAxisAngle(F.A, E.l[0] + di).premultiply(QT.setFromAxisAngle(F.N, -E.l[4] * F.fw)); B['ll' + k].quaternion.setFromAxisAngle(F.A, -E.l[2]);
+    }
+    if (u.uEyeS) u.uEyeS.value.set(SG.clamp(E.p[0], 0.10, 0.52), (0.13 + 0.42 * rage + 0.30 * pin) * (1 - 0.45 * hurt) * (1 - dead), LUP - E.l[0], Math.max(bl, dead * 0.7));
+    return bl;
   }
 
   /* ---------- 踩腳：每隻腳踩下去就釘在世界座標的那一點，身體怎麼移動、轉身都不滑；離目標太遠就抬起來重新踩一步 ----------
@@ -1482,17 +1607,20 @@ ${GOLD_GLSL(L)}
   var QAX = [-1, 1].map(function (s) { return [0, 1, 2].map(function (j) { var f = feather(NTER + NSEC + j * (NPRI - 1) / 2); return new V3(-f.dir[2], 0, s * f.dir[0]); }); }), PAX = [-1, 1].map(function (s) { return [0, 1, 2, 3, 4].map(function (j) { var b = lerp(71, 13, Math.pow(j / 4, 1.08)) * D2R; return new V3(Math.sin(b), 0, s * Math.cos(b)); }); });
   function wingPose(B, k, s, p, W, dt, first) {
     var u = p['u' + k], f = p['f' + k], n = p['n' + k], c = p['c' + k], j, fl = 1 - f, b;
-    // 肩 → 肘 → 腕 → 羽尖：一節追一節，揮動時自然彎成鞭子
+    // 肩 → 肘 → 腕：一節追一節，揮動時自然彎成鞭子；兩邊的快慢差一點點，不會像鏡子
+    var q = s < 0 ? 1 : 0.94;
     if (first || dt <= 0) { W[0] = W[2] = W[4] = u; W[1] = W[3] = W[5] = 0; W[6] = f; W[7] = 0; }
-    else { spring(W, 0, u, 30, 0.9, dt); spring(W, 2, W[0], 23, 0.8, dt); spring(W, 4, W[2], 19, 0.68, dt); spring(W, 6, f, 24, 0.9, dt); }
-    var e1 = SG.clamp((W[2] - W[0]) * 1.1, -0.45, 0.45), e2 = SG.clamp((W[4] - W[2]) * 1.1, -0.38, 0.38), fw = W[6] * 0.6 + f * 0.4, ft = W[6]; if (fw < 0) fw = 0;
+    else { spring(W, 0, u, 40 * q, 0.90, dt); spring(W, 2, W[0], 30 * q, 0.80, dt); spring(W, 4, W[2], 23 * q, 0.66, dt); spring(W, 6, f, 27 * q, 0.86, dt); }
+    var e1 = SG.clamp((W[2] - W[0]) * 1.25, -0.50, 0.50), e2 = SG.clamp((W[4] - W[2]) * 1.30, -0.55, 0.55), fw = W[6] * 0.6 + f * 0.4, ft = W[6]; if (fw < 0) fw = 0;
+    // 羽毛是軟的：往下拍，空氣把後緣與羽尖往上推；往上收，往下拖。越外側的羽毛越彎
+    var x1 = SG.clamp(-W[3] * 0.034, -0.30, 0.34) * fl, x2 = SG.clamp(-W[5] * 0.040, -0.42, 0.46) * fl;
     b = B['wa' + k]; b.rotation.set(p['t' + k] + 0.17 * f, s * (p['s' + k] + FA * f), s * (W[0] - 0.70 * f * f), 'ZXY'); b.position.x += s * 0.05 * f; b.position.y += 0.07 * p.sh - 0.03 * f; b.position.z += 0.03 * f;
     b = B['we' + k]; b.rotation.set(0.10 * f, s * FE * fw, s * ((p['e' + k] + e1) * (1 - 0.7 * f) + 0.10 * f)); b.position.y += 0.02 * f;
     b = B['ww' + k]; b.rotation.set(0.06 * ft, s * FW * ft, s * ((p['w' + k] + e2) * (1 - 0.8 * f) - 0.05 * f)); b.position.y -= 0.035 * ft;
-    B['ts' + k].rotation.y = s * (-68 * D2R * f);
+    B['ts' + k].rotation.set(0.6 * x1, s * (-68 * D2R * f), 0);
     var bd = (p['w' + k] + e2) * fl * fl;                 // 手腕往上折時，次級飛羽的外側跟著翹一點、初級飛羽的內側壓一點，兩組羽毛之間才不會裂開一道縫
-    for (j = 0; j < 4; j++) B['s' + j + k].rotation.set([0, 0.05, 0.20, 0.36][j] * bd, s * (SB[j] * fw + 0.05 * n * (j - 1.5) * fl), 0);
-    var cv = (c + SG.clamp(e2 * 0.8, -0.3, 0.3)) * fl;
+    for (j = 0; j < 4; j++) B['s' + j + k].rotation.set([0, 0.05, 0.20, 0.36][j] * bd + lerp(x1, x2, j / 3), s * (SB[j] * fw + 0.05 * n * (j - 1.5) * fl), 0);
+    var cv = (c + SG.clamp(e2 * 0.7, -0.3, 0.3)) * fl + 0.8 * x2;
     for (j = 0; j < 5; j++) { QT.setFromAxisAngle(PAX[s > 0 ? 1 : 0][j], cv * [0.05, 0.26, 0.45, 0.58, 0.62][j] - (j < 2 ? 0.34 - 0.18 * j : 0) * bd); B['p' + j + k].quaternion.setFromAxisAngle(UPV, s * (PB[j] * ft - n * (j - 1.0) * 0.075 * fl)).multiply(QT); }
     for (j = 0; j < 3; j++) B['q' + j + k].quaternion.setFromAxisAngle(QAX[s > 0 ? 1 : 0][j], cv * (0.9 + 0.35 * j));
   }
@@ -1575,10 +1703,10 @@ ${GOLD_GLSL(L)}
     var T = rest(N.tgt), cl = C[key], O = N.out, off = N.off, ofv = N.ofv, sw1 = false, v0;
     if (key !== N.clip && key === 'walk') N.go = N.clip === 'gallop' ? 1 : 0;
     N.rg = N.first ? d.rage || 0 : N.rg + ((d.rage || 0) - N.rg) * (1 - Math.exp(-4.5 * dt)); var men = sm(0.30, 0.62, N.rg); if (N.first) N.tk = N.t;
-    cl.fn(T, N.ct, d, N); if (cl.wb) wingBase(T, cl.wb(N.ct)); if (cl.mn) menace(T, men * cl.mn(N.ct), N);
+    cl.fn(T, N.ct, d, N); if (cl.wb) wingBase(T, cl.wb(N.ct, N)); if (cl.mn) menace(T, men * cl.mn(N.ct), N);
     if (N.first) { for (i = 0; i < NM.length; i++) off[NM[i]] = ofv[NM[i]] = 0; }
     else if (key !== N.clip) {                             // 差距從「照原來的速度再走這一幀」算起，這一幀就不再推進（否則會先往反方向跳一下）
-      sw1 = true; var P2 = rest(N.tmp), h = 1 / 60; cl.fn(P2, N.ct + h, d, N); if (cl.wb) wingBase(P2, cl.wb(N.ct + h)); if (cl.mn) menace(P2, men * cl.mn(N.ct + h), N);
+      sw1 = true; var P2 = rest(N.tmp), h = 1 / 60; cl.fn(P2, N.ct + h, d, N); if (cl.wb) wingBase(P2, cl.wb(N.ct + h, N)); if (cl.mn) menace(P2, men * cl.mn(N.ct + h), N);
       for (i = 0; i < MIX.length; i++) { n = MIX[i]; v0 = (N.cur[n] - N.prev[n]) / Math.max(N.pdt || h, 1e-3); off[n] = N.cur[n] + v0 * dt - T[n]; ofv[n] = SG.clamp(v0 - (P2[n] - T[n]) / h, -14, 14); }
       for (i = 0; i < 4; i++) {                             // 踩著的腳：高度差慢慢放下（位置由踩腳那一段接）；懸空的腳：跟身體一樣從現在的位置接過去
         var F = N.F[i], was = N.cur['y' + i] + F.off + (F.st > 0 ? F.lift : 0), aa = F.att, a1; F.off = Math.max(0, was - T['y' + i]) * (1 - aa); F.st = 0;
@@ -1597,7 +1725,7 @@ ${GOLD_GLSL(L)}
     if (kick && D.duel) kick *= 0.35;
     N.breath += dt * (1.7 + 1.9 * rage + 2.6 * hurt); var br = Math.sin(N.breath) * alive, ba = 0.016 + 0.012 * rage + 0.022 * hurt;
     O.cp += 0.35 * ba * br; O.n1 -= 0.5 * ba * br; O.hy -= 0.045 * hurt; O.n1 += 0.24 * hurt; O.n2 += 0.16 * hurt; O.hdp += 0.14 * hurt + 0.03 * hurt * br; O.jaw += (0.13 + 0.05 * br) * hurt * alive; O.uL -= 0.20 * hurt; O.uR -= 0.24 * hurt; O.fL -= 0.10 * hurt; O.fR -= 0.12 * hurt; O.eL -= 0.10 * hurt; O.eR -= 0.10 * hurt;
-    O.ruff += 0.75 * rage + 0.4 * chg - 0.45 * gust; var rw = rage * (cl.wb ? cl.wb(N.ct) : 0); O.uL += 0.08 * rw; O.uR += 0.08 * rw; O.fL -= 0.08 * rw; O.fR -= 0.08 * rw; O.n1 += 0.05 * rage; O.hdp += 0.03 * rage;
+    O.ruff += 0.42 * rage + 0.3 * chg - 0.45 * gust; var rw = rage * (cl.wb ? cl.wb(N.ct, N) : 0); O.uL += 0.08 * rw; O.uR += 0.08 * rw; O.fL -= 0.08 * rw; O.fR -= 0.08 * rw; O.n1 += 0.05 * rage; O.hdp += 0.03 * rage;
     O.cp += 0.05 * gust; O.hz += 0.05 * gust; O.uL += 0.02 * gust * Math.sin(N.t * 8.3); O.uR += 0.02 * gust * Math.sin(N.t * 7.7 + 1); O.cL += gust * (0.05 + 0.05 * Math.sin(N.t * 21)); O.cR += gust * (0.05 + 0.05 * Math.sin(N.t * 19 + 2)); O.jaw += 0.10 * chg;
     if (kick) { O.hz -= 0.30 * kick; O.n1 -= 0.8 * kick; O.n2 -= 0.5 * kick; O.hdp -= 0.6 * kick; O.jaw += 0.9 * kick; O.ruff += 1.6 * kick; O.uL += 0.5 * kick; O.uR += 0.5 * kick; O.fL -= 0.5 * kick; O.fR -= 0.5 * kick; }
     lookAt(m, N, d, inst);
@@ -1616,9 +1744,9 @@ ${GOLD_GLSL(L)}
     var sp = O.hp + O.sp + O.cp + O.n1 + O.n2 + O.n3, sw = O.hw + O.sw + O.cw + O.nw, sr = O.hr + O.sr + O.cr + O.nr;
     if (key === 'die') { sp *= 1 - sm(0.7, 1.4, N.ct) * 0.8; sw *= 0.3; sr *= 1 - sm(0.6, 1.4, N.ct); }
     B.head.rotation.set(SG.clamp(O.hdp - sp, -1.25, 1.05), SG.clamp(O.hdw - sw, -0.85, 0.85), SG.clamp(O.hdr - sr * 0.8, -0.6, 0.6), 'YXZ');
-    B.jaw.rotation.x = SG.clamp(O.jaw - 0.045, -0.045, 0.95);
+    var jw = O.jaw - 0.045; if (jw > 0.34) jw = 0.34 + (jw - 0.34) * 0.62; B.jaw.rotation.x = SG.clamp(jw, -0.045, 0.70);
     var rf = SG.clamp(O.ruff, -0.5, 1.3), fr = 0.02 * Math.sin(N.t * 27) * (0.4 * rage + gust);
-    B.rf1.scale.setScalar(1 + 0.10 * rf); B.rf2.scale.set(1 + 0.24 * rf + fr, 1 + 0.08 * rf, 1 + 0.24 * rf); B.rf3.scale.set(1 + 0.34 * rf - fr, 1 + 0.10 * rf, 1 + 0.34 * rf); B.rf3.rotation.x = -0.05 * rf - 0.10 * gust; B.crest.rotation.x = -0.05 + 0.55 * rf - 0.35 * gust + 0.05 * Math.sin(N.t * 13) * gust;
+    B.rf1.scale.setScalar(1 + 0.10 * rf); B.rf2.scale.set(1 + 0.20 * rf + fr, 1 + 0.08 * rf, 1 + 0.20 * rf); B.rf3.scale.set(1 + 0.26 * rf - fr, 1 + 0.10 * rf, 1 + 0.22 * rf); B.rf3.rotation.x = -0.05 * rf - 0.10 * gust; B.crest.rotation.x = -0.05 + 0.55 * rf - 0.35 * gust + 0.05 * Math.sin(N.t * 13) * gust;
 
     N.yr += ((dt > 0 ? wrap(N.yaw - (N.pyaw === undefined ? N.yaw : N.pyaw)) / dt : 0) - N.yr) * (1 - Math.exp(-10 * dt)); N.pyaw = N.yaw;
     if (N.first) { N.lx = m.x || 0; N.lz = m.z || 0; N.lyaw = N.yaw; }
@@ -1627,8 +1755,8 @@ ${GOLD_GLSL(L)}
     dangle(B, m, N, O, d, inst);
     var sc = d.scrolls === undefined ? 6 : d.scrolls; for (i = 0; i < 6; i++) { k = c01(sc - ORD[i]); if (k < 1) B['sc' + (i % 3) + (i < 3 ? 'L' : 'R')].scale.setScalar(Math.max(0.001, k)); }
     // ---- 皮膚的狀態 ----
-    var u = inst.mesh.material.userData.u; N.bt -= dt; if (N.bt < 0) N.bt = 1.8 + 3.6 * hsh(Math.floor(N.t * 7)); var bl = N.bt < 0.17 && dt > 0 ? Math.sin(PI * N.bt / 0.17) : 0; if (key === 'die') bl = Math.max(bl, 0.9 * sm(1.6, 2.1, N.ct));
-    if (u.uFx) { u.uFx.value.set(chg, c01(rage), Math.max(bl, 0.28 * hurt), N.t % 1000); u.uBag.value.set(d.bagL === undefined ? 1 : d.bagL, d.bagR === undefined ? 1 : d.bagR, 0, 0); }
+    var u = inst.mesh.material.userData.u, bl = eyes(inst, m, N, d, O, B, chg, c01(rage), hurt, kick, u);
+    if (u.uFx) { u.uFx.value.set(chg, c01(rage), bl, N.t % 1000); u.uBag.value.set(d.bagL === undefined ? 1 : d.bagL, d.bagR === undefined ? 1 : d.bagR, 0, 0); }
     N.first = false;
   }
 

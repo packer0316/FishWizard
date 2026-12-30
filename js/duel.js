@@ -18,6 +18,7 @@
  *   雲海    同一個著色器裡，往下看的視線走 10 層高度找出雲面（沒有實體面，也不用可見的抖動顆粒）；岩石的下緣用同一張高度圖沒入雲裡
  *   石面    岩石是 SDF 雕塑，紋理、青苔、水痕、刻紋逐點算；中央的符文環是刻痕，缺角、錯位、亮度各自呼吸
  *   財寶    每個只有一張面向鏡頭的方片，著色器裡對真正的立體形狀求交點（錢幣、寶石、戒指、金杯、珠鍊、金塊），所以面數很少、輪廓卻是準的
+ *   握杖        照真人拿魔杖的樣子：拇指貼在杖的左側、指甲朝外，食指從右上方往前伸、指尖搭在拇指對面，杖夾在兩指與虎口之間，其餘三指往掌心收；手腕打直，杖與前臂夾 35～40 度。關節座標在 HAND，改了要重烤（tools/bake_sculpts.js、bake_slim.js）
  *   第一人稱手  骨架在鏡頭座標裡算，畫的當下才乘上鏡頭矩陣，鏡頭怎麼晃都不會慢一幀；深度壓到最前面一小段，不會被近裁切面切掉、也不會插進場景 */
 (function () {
   'use strict';
@@ -737,46 +738,60 @@ ${floor ? `
    * 模型座標：魔杖沿著 -z 穿過原點（握住的地方），+y 是手背，+x 是小指那一側，+z 往手腕、往玩家自己。單位是公尺。
    * 骨頭不用 THREE.Skeleton：十一個矩陣直接送進著色器，全部是「鏡頭座標」，畫的當下再乘鏡頭的矩陣。 */
   const B_FORE = 0, B_HAND = 1, B_I1 = 2, B_I2 = 3, B_T1 = 4, B_T2 = 5, B_F1 = 6, B_F2 = 7, B_WAND = 8, B_HEM = 9, BONES = 10;
+  /* 拿法（照實拍的握杖照片）：杖夾在拇指與食指中間——拇指貼在左側、指甲朝外，食指從右上方往前伸、指尖搭在拇指對面，虎口是一個 V 字；
+   * 其餘三指往掌心收、包住握把，尾端從小指側的掌根露出來。手腕幾乎打直，杖跟前臂夾大約三十幾度，不是一直線。
+   * 關節照真人的骨長排，每根手指只在自己的平面裡彎：FA = 那個平面離杖幾度 */
+  const FA = { mid: 38, rng: 42, pky: 47 }, FU = n => n === 'idx' ? new V3(.77, -.52, .37).normalize() : new V3(Math.cos(FA[n] * Math.PI / 180), 0, Math.sin(FA[n] * Math.PI / 180));      // 手指彎曲的轉軸
   const HAND = {
-    wrist: [-.013, .026, .088], fore: new V3(.17, -.32, .93).normalize(),
-    idx: [[-.004, .030, 0, .0106], [.001, .0285, -.044, .0092], [-.001, .0198, -.068, .0080], [-.002, .0143, -.0855, .0070]],
-    mid: [[.019, .032, .005, .0109], [.0235, .003, -.030, .0095], [.0045, -.0195, -.020, .0083], [-.0135, -.0140, -.010, .0073]],
-    rng: [[.036, .030, .019, .0104], [.033, -.003, -.005, .0091], [.0110, -.0200, .003, .0079], [-.0085, -.0170, .012, .0070]],
-    pky: [[.050, .024, .034, .0094], [.044, -.004, .016, .0081], [.0265, -.0145, .022, .0071], [.0100, -.0170, .030, .0063]],
-    thb: [[-.022, .008, .066, .0148], [-.035, .000, .030, .0116], [-.026, .0065, -.002, .0099], [-.0175, .0105, -.027, .0083]],
+    wrist: [-.044, .024, .074], fore: new V3(-.32, -.27, .91).normalize(),
+    idx: [[-.0020, .0285, -.0080, .0112], [.0150, .0245, -.0480, .0094], [.0202, .0090, -.0690, .0083], [.0163, .0000, -.0840, .0073]],
+    mid: [[0.0055, 0.03, 0.004, 0.0116], [0.0261, -0.0058, -0.0223, 0.0098], [0.0102, -0.0201, -0.002, 0.0086], [-0.0012, -0.0185, 0.0125, 0.0076]],
+    rng: [[0.019, 0.0285, 0.0195, 0.0109], [0.0341, -0.0105, 0.0028, 0.0092], [0.017, -0.0208, 0.0217, 0.0081], [0.0051, -0.0176, 0.0349, 0.0072]],
+    pky: [[0.031, 0.024, 0.035, 0.0097], [0.0442, -0.0072, 0.0227, 0.008], [0.0307, -0.0162, 0.0353, 0.007], [0.0191, -0.0139, 0.0461, 0.0063]],
+    thb: [[-.0350, .0030, .0090, .0124], [-.0238, .0050, -.0240, .0102], [-.0172, .0042, -.0540, .0085]], cmc: [-.0517, .0150, .0467],
     tip: [0, 0, -.338]
   };
   function handGeo() {
-    const H = HAND, M = new SG.SDF.Model({ fixed: true, cell: .0031, soft: .005, matSoft: .003, aoScale: .016, aoAmt: .9, dispMax: .003 }), P = SG.SDF.P;
+    const H = HAND, M = new SG.SDF.Model({ fixed: true, cell: .0027, soft: .004, matSoft: .003, aoScale: .016, aoAmt: .9, dispMax: .003 }), P = SG.SDF.P;
     M.bone('fore', null, [0, 0, 0]);['hand', 'i1', 'i2', 't1', 't2', 'f1', 'f2'].forEach(n => M.bone(n, 'fore', [0, 0, 0])); M.mat('s', { color: [.5, .5, .5] });
-    const add = (p, bone, k, o) => M.add(p, Object.assign({ bone: bone, mat: 's', k: k }, o)), at = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t), W = H.wrist;
-    const far = [W[0] + H.fore.x * .13, W[1] + H.fore.y * .13, W[2] + H.fore.z * .13];
-    // 手腕：橫切面是扁的（兩根骨頭並排）
-    [-1, 1].forEach(s => add(P.cone([W[0] + s * .0115, W[1] - .002, W[2] - .004], [far[0] + s * .014, far[1], far[2]], .0172, .024), 'fore', .012));
-    add(P.ellipsoid([.004, .0265, .079], [.030, .0165, .026], [0, .2, 0]), 'hand', .014);
-    // 掌骨：一根一根扇開，手背才有起伏
-    [['idx', .0125, -.010], ['mid', .0128, .000], ['rng', .0118, .010], ['pky', .0105, .019]].forEach(([n, r, dx]) => { const m = H[n][0]; add(P.cone([W[0] + .010 + dx, W[1] - .003, W[2] - .012], [m[0], m[1] - .0035, m[2] + .004], r + .002, r), 'hand', .011); });
-    add(P.ellipsoid([-.022, .012, .048], [.0165, .0135, .030], [.25, -.28, .1]), 'hand', .012);      // 拇指根部的肉
-    add(P.ellipsoid([.037, .006, .054], [.0135, .0145, .029], [.1, .25, 0]), 'hand', .012);          // 小指側的掌緣
-    add(P.ellipsoid([-.012, .019, .016], [.013, .0085, .019], [.2, -.4, .3]), 'hand', .010);         // 虎口的皮
+    const add = (p, bone, k, o) => M.add(p, Object.assign({ bone: bone, mat: 's', k: k }, o)), W = H.wrist, mv = (p, v, s) => p.map((x, i) => x + v.getComponent(i) * s), at = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t).slice(0, 3);
+    const fw = new V3(.574, 0, -.819), ra = new V3(-.819, 0, -.574), up = new V3(0, 1, 0);          // 掌骨往前、往拇指側、往手背
+    const far = mv(W, H.fore, .13), side = new V3().crossVectors(H.fore, up).normalize();
+    // 手腕：橫切面是扁的（兩根骨頭並排），小指側有一顆突起的尺骨頭
+    [-1, 1].forEach(s => add(P.cone(mv(W, side, s * .0115), mv(far, side, s * .014), .0165, .024), 'fore', .012));
+    add(P.sphere(mv(mv(mv(W, ra, -.019), up, .0065), H.fore, .010), .0088), 'fore', .010);
+    // 掌骨：從手腕扇開，指根那一排拱起來
+    [['idx', .0130, .0120], ['mid', .0040, .0122], ['rng', -.0050, .0112], ['pky', -.0135, .0100]].forEach(([n, r, w]) => { const m = H[n][0]; add(P.cone(mv(mv(W, ra, r), fw, .012), [m[0], m[1] - .0035, m[2]], w + .0025, w), 'hand', .010); });
+    add(P.cone([-.032, .0195, .056], [.004, .0205, .012], .0135, .0120), 'hand', .012);              // 掌心的厚度
+    add(P.cone([-.022, .0185, .080], [.023, .0180, .046], .0145, .0118), 'hand', .011);              // 小指側的掌緣：握把的尾端就靠在這裡
+    // 拇指根部：大魚際包著掌骨，跟食指之間拉著一片虎口的皮
+    add(P.cone(H.cmc, H.thb[0], .0158, .0122), 'hand', .010); add(P.sphere([-.0440, .0080, .0350], .0150), 'hand', .012);
+    add(P.cone([-.0400, .0225, .0350], [-.0170, .0225, .0070], .0125, .0088), 'hand', .010); add(P.cone([-.0315, .0110, .0180], [-.0120, .0200, .0020], .0088, .0062), 'hand', .008);
     const digit = (n, b1, b2, k) => {
-      const j = H[n], pad = n === 'thb' ? 1 : .8;
-      add(P.cone(j[0], j[1], j[0][3], j[1][3] * .97), b1, .006); add(P.cone(j[1], j[2], j[1][3] * .99, j[2][3]), b2, k); add(P.cone(j[2], j[3], j[2][3], j[3][3]), b2, k);
-      add(P.sphere(at(j[1], j[1], 0), j[1][3] * 1.07), b2, .003); add(P.sphere(j[2], j[2][3] * 1.05), b2, .003); if (n !== 'thb') add(P.sphere([j[0][0], j[0][1] + .0015, j[0][2]], j[0][3] * 1.03), 'hand', .006);
-      const m = at(j[2], j[3], .72); add(P.ellipsoid([m[0], m[1] - .0012, m[2]], [j[3][3] * 1.08 * pad + .0008, j[3][3] * 1.0, j[3][3] * 1.25]), b2, .003);      // 指腹
+      const j = H[n], th = n === 'thb', u = th ? new V3(.10, .99, 0).normalize() : FU(n), L = j.length - 1, pal = i => new V3(...at(j[i], j[i + 1], 1)).sub(new V3(...j[i])).normalize().cross(u);      // 這一節的指腹朝哪
+      for (let i = 0; i < L; i++) {
+        const b = i ? b2 : b1, a = j[i], c = j[i + 1], q = pal(i), last = i === L - 1;
+        add(P.cone(a, at(a, c, last ? .82 : 1), a[3] * (i ? .97 : 1), c[3] * (last ? 1 : .95)), b, i ? k : .006);
+        if (!th || i) add(P.sphere(a, a[3] * (i ? 1.05 : 1)), i ? b2 : 'hand', i ? .003 : .005);                                                      // 關節比骨幹粗一點
+        if (!last) add(P.ellipsoid(mv(at(a, c, .52), q, a[3] * .22), [a[3] * .84, a[3] * .84, a[3] * .84]), b, .005);                                  // 指節之間的肉墊
+        else { add(P.sphere(mv(at(a, c, .74), q, c[3] * .16), c[3] * 1.05), b, .004); add(P.sphere(mv(at(a, c, .97), q, -c[3] * .02), c[3] * .86), b, .004); }      // 指腹飽滿、指尖收小
+      }
+      if (!th) add(P.sphere([j[0][0], j[0][1] + .0024, j[0][2]], j[0][3] * .98), 'hand', .006);                                                       // 握拳時突起來的指根關節
     };
-    digit('idx', 'i1', 'i2', .003); digit('mid', 'f1', 'f2', .0022); digit('rng', 'f1', 'f2', .0022); digit('pky', 'f1', 'f2', .0022); digit('thb', 't1', 't2', .003);
-    // 肌腱
-    ['idx', 'mid', 'rng', 'pky'].forEach((n, i) => { const m = H[n][0]; add(P.chain([[W[0] + .004 + i * .006, W[1] + .0125, W[2] - .004, .0024], [(W[0] + m[0]) / 2 + .003, m[1] + .0088, (W[2] + m[2]) / 2, .0026], [m[0], m[1] + .0082, m[2] + .006, .0030]]), 'hand', .007); });
+    digit('idx', 'i1', 'i2', .0026); digit('mid', 'f1', 'f2', .0020); digit('rng', 'f1', 'f2', .0020); digit('pky', 'f1', 'f2', .0020); digit('thb', 't1', 't2', .003);
+    // 肌腱：從手腕中央散開，到指根關節
+    ['idx', 'mid', 'rng', 'pky'].forEach((n, i) => { const m = H[n][0], b = mv(mv(mv(W, ra, .006 - i * .004), fw, .006), up, .0125); add(P.chain([[...b, .0022], [(b[0] + m[0]) / 2, m[1] + .0095 - i * .0006, (b[2] + m[2]) / 2, .0024], [m[0] - fw.x * .006, m[1] + .0105, m[2] - fw.z * .006, .0030]]), 'hand', .006); });
     M.build(); return SG.SDF.slim(M.geometry, 'duel', 'hand');
   }
   /* 指甲：中心、法線（朝外）、往指尖的方向、半寬、半長 */
   const NAILS = ['idx', 'mid', 'rng', 'pky', 'thb'].map(n => {
-    const j = HAND[n], a = new V3(...j[2]), b = new V3(...j[3]), d = b.clone().sub(a).normalize(), out = n === 'thb' ? new V3(-.80, .58, -.1) : n === 'idx' ? new V3(-.12, 1, -.2) : new V3(-.62, -.76, -.12), N = out.addScaledVector(d, -out.dot(d)).normalize(), r = j[3][3];
-    return { c: b.clone().addScaledVector(d, r * .12).addScaledVector(N, r * .92), n: N, d: d, w: r * (n === 'thb' ? .86 : .80), l: r * (n === 'thb' ? 1.12 : 1.08) };
+    const j = HAND[n], L = j.length - 1, a = new V3(...j[L - 1]), b = new V3(...j[L]), d = b.clone().sub(a).normalize(), N = n === 'thb' ? new V3(-.96, .28, 0) : new V3().crossVectors(FU(n), d), r = j[L][3]; N.addScaledVector(d, -N.dot(d)).normalize();
+    return { c: b.clone().addScaledVector(d, r * .05).addScaledVector(N, r * .88), n: N, d: d, w: r * (n === 'thb' ? .80 : .74), l: r * (n === 'thb' ? 1.02 : .96) };
   });
   /* 指節的皺紋：中心、沿著手指的方向、寬度 */
-  const CREASE = [['idx', 1, 1], ['idx', 2, .8], ['thb', 2, 1], ['mid', 1, .9]].map(([n, i, k]) => { const j = HAND[n], a = new V3(...j[i - 1]), b = new V3(...j[i + 1]); return { c: new V3(...j[i]), d: b.sub(a).normalize(), k: k }; });
+  const CREASE = [['idx', 1, 1], ['mid', 1, 1], ['rng', 1, .8], ['idx', 2, .7], ['thb', 1, 1]].map(([n, i, k]) => { const j = HAND[n], a = new V3(...j[i - 1]), b = new V3(...j[i + 1]); const d = b.sub(a).normalize(), o = n === 'thb' ? new V3(-.96, .28, 0) : new V3().crossVectors(FU(n), d); return { c: new V3(...j[i]), d: d, o: o.normalize(), k: k }; });
+  /* 皮膚下血色比較重的地方：指根與指節的骨頭 */
+  const RUDDY = [['idx', 0], ['mid', 0], ['rng', 0], ['pky', 0], ['idx', 1], ['mid', 1], ['rng', 1], ['thb', 1]].map(([n, i]) => new V3(...HAND[n][i]));
 
   /* 袖子、襯衫袖口、魔杖：參數曲面。kind：1 羊毛外層、2 銀灰滾邊、3 內裡、4 襯衫、5 木頭、6 銀 */
   function handParts() {
@@ -790,11 +805,11 @@ ${floor ? `
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; back ? G.i.push(a, c, b, b, c, d) : G.i.push(a, b, c, b, d, c); }
     };
     // 前臂的座標系：F 往手肘，S 往右，Q 往上（扣掉手的側傾，重力才會往下拉）
-    const down = new V3(.42, -.906, 0), Q = down.clone().negate().addScaledVector(F, down.dot(F)).normalize(), S = new V3().crossVectors(Q, F).normalize(), axis = t => [W[0] + F.x * t, W[1] + F.y * t, W[2] + F.z * t];
+    const down = new V3(.50, -.866, 0), Q = down.clone().negate().addScaledVector(F, down.dot(F)).normalize(), S = new V3().crossVectors(Q, F).normalize(), axis = t => [W[0] + F.x * t, W[1] + F.y * t, W[2] + F.z * t];
     const ring = (t, a, r, sag) => { const c = axis(t), x = Math.cos(a), y = Math.sin(a); return [0, 1, 2].map(q => { const f = q === 0 ? 'x' : q === 1 ? 'y' : 'z'; return c[q] + S[f] * x * r + Q[f] * (y * r - sag); }); };
     /* 寬袖：袖口往外撐、下緣垂得最低；越往手肘越合身。斜斜的大皺褶加上細皺褶 */
     const sleeve = (u, v, off) => {
-      const a = u * TAU, t = .020 + .34 * v, low = Math.pow(Math.max(0, -Math.sin(a)), 1.4), flare = Math.pow(1 - v, 1.8);
+      const a = u * TAU, t = .040 + .32 * v, low = Math.pow(Math.max(0, -Math.sin(a)), 1.4), flare = Math.pow(1 - v, 1.8);
       const fold = Math.sin(a * 5 + v * 5.5 + .6) * .55 + Math.sin(a * 8 - v * 9 + 2.1) * .30 + Math.sin(a * 2 + v * 19) * .55;
       const r = .043 + .010 * v + flare * (.018 + .034 * low) + fold * (.0034 + .0050 * flare + .0060 * Math.sin(Math.PI * v)) + (off || 0);
       return ring(t - .016 * flare * low - .004 * Math.sin(a * 5 + .6) * flare, a, r, flare * .006);
@@ -803,10 +818,10 @@ ${floor ? `
     tube(26, 9, (u, v) => { const x = v < .112 ? v / .112 * .062 : .062 + (v - .112) / .888 * .938; return { p: sleeve(u, x), k: [v < .1112 ? 2 : 1, .72 + .28 * smooth(-1, .3, Math.sin(u * TAU)), u, x], w: hemW(x) }; }, false);
     tube(26, 3, (u, v) => ({ p: v < .34 ? sleeve(u, v * .02, -.0035 * v / .34) : sleeve(u, .02 + (v - .333) * .55, -.006), k: [3, .75 - .62 * v, u, v], w: hemW(v * .35) }), true);
     // 襯衫袖口：從袖子裡露出一截，包著手腕
-    tube(16, 3, (u, v) => { const a = u * TAU, r = v < .34 ? .0315 + .004 * v / .34 : .0355 + .006 * (v - .33); const p = ring(v < .34 ? .006 : .006 + (v - .333) * .10, a, r + Math.sin(a * 6 + v * 3) * .0009, 0); return { p: p, k: [4, .95 - .6 * Math.max(0, v - .34), u, v], w: [[B_FORE, 1]] }; }, false);
+    tube(16, 3, (u, v) => { const a = u * TAU, r = v < .34 ? .0315 + .004 * v / .34 : .0355 + .006 * (v - .33); const p = ring(v < .34 ? .022 : .022 + (v - .333) * .10, a, r + Math.sin(a * 6 + v * 3) * .0009, 0); return { p: p, k: [4, .95 - .6 * Math.max(0, v - .34), u, v], w: [[B_FORE, 1]] }; }, false);
     // 魔杖：手削的木頭，不是正圓、有一點彎；握把刻螺紋，兩道銀箍
-    const R = [[.0815, .0004, 6], [.0800, .0062, 6], [.0745, .0086, 6], [.0680, .0074, 6], [.0665, .0092, 5], [.050, .0104, 5], [.022, .0101, 5], [-.004, .0096, 5], [-.0355, .0098, 5], [-.0375, .0118, 6], [-.0465, .0118, 6], [-.0485, .0086, 5], [-.080, .0078, 5], [-.104, .0084, 5], [-.122, .0070, 5], [-.170, .0062, 5], [-.206, .0060, 5], [-.226, .0049, 5], [-.285, .0038, 5], [-.332, .0027, 5], [-.338, .0003, 5]];
-    tube(8, R.length - 1, (u, v) => { const x = clamp(v, 0, 1) * (R.length - 1), i = Math.min(R.length - 2, x | 0), q = x - i, z = mix(R[i][0], R[i + 1][0], q), r = mix(R[i][1], R[i + 1][1], q), a = u * TAU, far = smooth(-.05, -.34, z), rr = r * (1 + (R[Math.round(x)][2] === 5 ? .07 * Math.sin(a * 3 + z * 60) : 0)); return { p: [Math.cos(a) * rr + far * .0052 * Math.sin(z * 17), Math.sin(a) * rr + far * .0045 * Math.sin(z * 23 + 1) - .0028 * far, z], k: [R[Math.round(x)][2], .62 + .38 * smooth(-.02, -.10, z), u, z], w: [[B_WAND, 1]] }; }, true);
+    const R = [[.0815, .0004, 6], [.0800, .0062, 6], [.0745, .0086, 6], [.0680, .0074, 6], [.0665, .0092, 5], [.050, .0104, 5], [.022, .0101, 5], [-.004, .0096, 5], [-.0860, .0088, 5], [-.0880, .0110, 6], [-.0970, .0110, 6], [-.0990, .0080, 5], [-.118, .0074, 5], [-.132, .0079, 5], [-.146, .0068, 5], [-.170, .0062, 5], [-.206, .0060, 5], [-.226, .0049, 5], [-.285, .0038, 5], [-.332, .0027, 5], [-.338, .0003, 5]];
+    tube(8, R.length - 1, (u, v) => { const x = clamp(v, 0, 1) * (R.length - 1), i = Math.min(R.length - 2, x | 0), q = x - i, z = mix(R[i][0], R[i + 1][0], q), r = mix(R[i][1], R[i + 1][1], q), a = u * TAU, far = smooth(-.05, -.34, z), rr = r * (1 + (R[Math.round(x)][2] === 5 ? .07 * Math.sin(a * 3 + z * 60) : 0)); return { p: [Math.cos(a) * rr + far * .0052 * Math.sin(z * 17), Math.sin(a) * rr + far * .0045 * Math.sin(z * 23 + 1) - .0028 * far, z], k: [R[Math.round(x)][2], .62 + .38 * smooth(-.05, -.13, z), u, z], w: [[B_WAND, 1]] }; }, true);
     return G;
   }
   function buildHand() {
@@ -834,10 +849,10 @@ vec3 tri(sampler2D t, vec3 p, vec3 w){ return texture2D(t, p.zy).rgb * w.x + tex
 void nail(vec3 c, vec3 n, vec3 d, float w, float l, inout vec3 col){
   vec3 q = vR - c, s = cross(n, d); float u = dot(q, s) / w, v = dot(q, d) / l, h = dot(q, n) / w; if (h < -1.1 || abs(v) > 1.7 || abs(u) > 1.5) return;
   float e = pow(abs(u), 2.6) + pow(abs(v + 0.05), 2.8 - 0.8 * step(0.0, v)), a = smoothstep(1.04, 0.90, e) * smoothstep(-0.95, -0.55, h), rim = smoothstep(1.55, 1.05, e) * (1.0 - a) * smoothstep(-0.95, -0.4, h);
-  vec3 plate = mix(vec3(0.52, 0.315, 0.245), vec3(0.60, 0.42, 0.34), smoothstep(-0.55, -0.85, v)); plate = mix(plate, vec3(0.62, 0.53, 0.43), smoothstep(0.62, 0.76, v)); plate *= 0.96 + 0.05 * sin(u * 34.0);
+  vec3 plate = mix(vec3(0.435, 0.262, 0.205), vec3(0.49, 0.335, 0.27), smoothstep(-0.55, -0.85, v)); plate = mix(plate, vec3(0.50, 0.405, 0.32), smoothstep(0.66, 0.80, v)); plate *= 0.96 + 0.05 * sin(u * 34.0);
   col = mix(col, plate, a); col *= 1.0 - 0.52 * rim; gR = mix(gR, 0.38, a); gH += a * 0.00045 - rim * 0.0006; gSub *= 1.0 - a * 0.7;
 }
-float crease(vec3 c, vec3 d, float k){ vec3 q = vR - c; float v = dot(q, d); if (length(q) > 0.016) return 0.0; float n = texture2D(tNoise, q.xy * 22.0).r - 0.5; float l = abs(v + n * 0.0040), l2 = abs(v - 0.0026 + n * 0.0052); return k * (0.95 * smoothstep(0.00075, 0.0001, l) + 0.62 * smoothstep(0.00055, 0.0001, l2) * step(0.45, n + 0.7) + 0.38 * exp(-v * v * 60000.0)); }`)
+float crease(vec3 c, vec3 d, vec3 o, float k){ vec3 q = vR - c; k *= smoothstep(0.05, 0.75, dot(normalize(vRN), o)); float v = dot(q, d); if (length(q) > 0.016) return 0.0; float n = texture2D(tNoise, q.xy * 22.0).r - 0.5; float l = abs(v + n * 0.0040), l2 = abs(v - 0.0026 + n * 0.0052); return k * (0.55 * smoothstep(0.0010, 0.0001, l) + 0.40 * smoothstep(0.0008, 0.0001, l2) * step(0.45, n + 0.7) + 0.45 * exp(-v * v * 45000.0)); }`)
         .replace('#include <map_fragment>', `
 {
   vec3 n = normalize(vRN), w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z; vec3 c; float kd = vK.x;
@@ -845,8 +860,9 @@ float crease(vec3 c, vec3 d, float k){ vec3 q = vR - c; float v = dot(q, d); if 
     vec3 a = tri(tSkin, vR * 21.0, w), b = tri(tNoise, vR * 14.0, w), b2 = tri(tNoise, vR * 46.0 + 0.3, w);
     c = vec3(0.345, 0.218, 0.160) * (0.84 + 0.32 * a.g); c = mix(c, vec3(0.360, 0.160, 0.115), smoothstep(0.45, 0.72, b.r) * 0.36);
     c = mix(c, vec3(0.24, 0.17, 0.155), smoothstep(0.58, 0.70, b.g) * 0.22 * smoothstep(0.02, 0.06, vR.z));                       // 手背透出來的青筋
+    float rd = ${RUDDY.map(q => `exp(-dot(vR - ${v(q)}, vR - ${v(q)}) * 9000.0)`).join(' + ')}; c = mix(c, c * vec3(1.16, 0.80, 0.72), min(rd, 1.0) * 0.55);                  // 骨節泛紅
     c *= 0.92 + 0.16 * b2.r; gR = 0.60 + 0.20 * (a.b - 0.5) + 0.10 * b2.g; gH = (a.r - 0.5) * 0.00024 + (b2.r - 0.5) * 0.00042 + (b.g - 0.5) * 0.0012; gSub = vec3(0.30, 0.070, 0.030);
-    float cr = ${CREASE.map(q => `crease(${v(q.c)}, ${v(q.d)}, ${f(q.k)})`).join(' + ')}; cr *= smoothstep(0.0, 0.5, vRN.y + 0.4); c *= 1.0 - 0.34 * cr; c = mix(c, c * vec3(1.10, 0.86, 0.80), smoothstep(0.02, 0.4, cr)); gH -= cr * 0.00055;
+    float cr = ${CREASE.map(q => `crease(${v(q.c)}, ${v(q.d)}, ${v(q.o)}, ${f(q.k)})`).join(' + ')}; c *= 1.0 - 0.30 * cr; c = mix(c, c * vec3(1.10, 0.86, 0.80), smoothstep(0.02, 0.4, cr)); gH -= cr * 0.00055;
     ${NAILS.map(q => `nail(${v(q.c)}, ${v(q.n)}, ${v(q.d)}, ${f(q.w)}, ${f(q.l)}, c);`).join('\n    ')}
     c *= mix(vec3(1.0, 0.72, 0.62), vec3(1.0), smoothstep(0.25, 0.9, vK.y));                                                      // 指縫：光在皮膚裡繞一圈，陰影偏紅
   } else if (kd < 4.5) {
@@ -861,12 +877,12 @@ float crease(vec3 c, vec3 d, float k){ vec3 q = vR - c; float v = dot(q, d); if 
   } else if (kd < 5.5) {
     float z = vK.w; vec3 a = texture2D(tBark, vec2(vK.z * 0.5, z * 3.2)).rgb, b = texture2D(tNoise, vec2(vK.z * 2.0, z * 1.6)).rgb, g2 = texture2D(tNoise, vec2(vK.z * 7.0, z * 2.6)).rgb;
     c = mix(vec3(0.030, 0.0135, 0.0075), vec3(0.108, 0.050, 0.024), smoothstep(0.30, 0.72, b.r * 0.55 + g2.g * 0.5)) * (0.66 + 0.6 * a.g); gR = 0.52 + 0.22 * (g2.r - 0.3); gH = (g2.r - 0.5) * 0.00045 + (a.r - 0.5) * 0.0005;
-    float grip = smoothstep(-0.034, -0.030, z) * smoothstep(0.066, 0.062, z), sp = abs(fract(vK.z * 2.0 + z * 46.0) - 0.5), cut = smoothstep(0.13, 0.05, sp) * grip; gH -= cut * 0.0012; c *= 1.0 - 0.62 * cut;      // 握把的螺旋刻痕
-    float rg = smoothstep(0.0011, 0.0004, min(abs(z + 0.107), min(abs(z + 0.100), abs(z + 0.209)))); gH -= rg * 0.0008; c *= 1.0 - 0.55 * rg;
+    float grip = smoothstep(-0.085, -0.081, z) * smoothstep(0.066, 0.062, z), sp = abs(fract(vK.z * 2.0 + z * 46.0) - 0.5), cut = smoothstep(0.13, 0.05, sp) * grip; gH -= cut * 0.0012; c *= 1.0 - 0.62 * cut;      // 握把的螺旋刻痕
+    float rg = smoothstep(0.0011, 0.0004, min(abs(z + 0.129), min(abs(z + 0.122), abs(z + 0.209)))); gH -= rg * 0.0008; c *= 1.0 - 0.55 * rg;
     gE = smoothstep(-0.300, -0.338, z) * uGlow.w; gE = max(gE, uGlow.w * 0.30 * smoothstep(0.62, 0.72, g2.r + 0.12 * sin(uTime * 7.0 + z * 40.0)) * smoothstep(-0.14, -0.33, z));                 // 蓄力時木紋從杖尖往回透光
   } else {
     float z = vK.w; vec3 b = texture2D(tNoise, vec2(vK.z * 3.0, z * 24.0)).rgb; c = mix(vec3(0.34, 0.335, 0.32), vec3(0.66, 0.65, 0.61), smoothstep(0.3, 0.65, b.r)); gM = 1.0; gR = 0.30 + 0.25 * b.g;
-    float dk = smoothstep(0.0009, 0.0003, min(abs(z + 0.0395), abs(z + 0.0445))) * step(z, 0.0) + 0.6 * smoothstep(0.16, 0.06, abs(fract(vK.z * 9.0 + (z + 0.042) * 60.0) - 0.5)) * smoothstep(0.0024, 0.0018, abs(z + 0.042)); gH -= dk * 0.0004; c *= 1.0 - 0.55 * dk;
+    float dk = smoothstep(0.0009, 0.0003, min(abs(z + 0.0900), abs(z + 0.0950))) * step(z, 0.0) + 0.6 * smoothstep(0.16, 0.06, abs(fract(vK.z * 9.0 + (z + 0.0925) * 60.0) - 0.5)) * smoothstep(0.0024, 0.0018, abs(z + 0.0925)); gH -= dk * 0.0004; c *= 1.0 - 0.55 * dk;
   }
   diffuseColor.rgb = c;
 }`)
@@ -896,17 +912,19 @@ float crease(vec3 c, vec3 d, float k){ vec3 q = vR - c; float v = dot(q, d); if 
    * f = 彈簧的快慢、z = 阻尼（小於 1 會甩過頭再回來）、e = 手肘；keys = 分段的中繼目標 [到第幾秒為止, 覆寫]，揮杖的預備、甩出、收勢就靠它 */
   const POSE = {
     hide: { g: [.34, -.52, -.50], w: [-.10, .35, -.93], d: [.42, .85, .2], f: 9, z: 1 },
-    rest: { g: [.300, -.232, -.58], w: [-.34, .06, -.94], d: [.46, .88, 0], f: 9, z: .9 },
-    salute: { g: [.050, -.196, -.545], w: [-.02, 1, -.10], d: [.62, .05, -.78], e: [.30, -.60, -.28], f: 11, z: .82, keys: [[.20, { g: [.22, -.20, -.56], w: [-.22, .55, -.80], d: [.5, .7, -.45] }]] },
+    rest: { g: [.285, -.222, -.57], w: [-.62, .12, -.77], d: [.46, .84, .28], f: 9, z: .9 },
+    salute: { g: [.050, -.196, -.545], w: [-.02, 1, -.10], d: [.78, .05, -.45], e: [.30, -.60, -.28], f: 11, z: .82, keys: [[.20, { g: [.22, -.20, -.56], w: [-.30, .55, -.78], d: [.6, .75, .1] }]] },
     // flick 甩到右邊收住：杖要跟視線錯開，不然會縮成一個點
-    flick: { g: [.268, -.166, -.60], w: [-.04, .20, -.98], d: [.46, .88, 0], e: [.46, -.66, -.20], f: 12, z: .70, keys: [[.13, { g: [.055, -.140, -.49], w: [-.12, .96, .22], d: [.62, .2, -.75], f: 17, z: 1 }], [.32, { g: [.205, -.170, -.60], w: [.90, .10, -.42], d: [.10, .96, .15], f: 24, z: .72 }]] },
-    ready: { g: [.264, -.158, -.60], w: [-.10, .22, -.97], d: [.45, .89, 0], a: .85, up: .13, f: 11, z: .74 },
-    charge: { g: [.268, -.138, -.55], w: [-.14, .40, -.91], d: [.50, .86, 0], a: .70, up: .25, f: 9, z: .85 },
-    cast: { g: [.236, -.142, -.64], w: [-.10, .14, -.98], d: [.45, .89, 0], a: 1, up: .06, f: 13, z: .66, keys: [[.075, { g: [.290, -.085, -.47], up: .60, f: 30, z: 1 }], [.20, { g: [.180, -.120, -.79], up: -.02, f: 38, z: .75 }]] },
-    hold: { g: [.238, -.142, -.645], w: [-.10, .14, -.98], d: [.47, .88, 0], a: 1, up: .06, f: 17, z: .72 },
-    guard: { g: [.245, -.070, -.54], w: [-.95, .26, -.16], d: [.12, .42, -.90], e: [.56, -.38, -.30], f: 21, z: .72 },
-    hurt: { g: [.335, -.225, -.50], w: [.22, .52, -.83], d: [.72, .62, .1], f: 15, z: .52, keys: [[.10, { g: [.36, -.12, -.43], w: [.45, .75, -.48], f: 30, z: .8 }]] },
-    lower: { g: [.300, -.290, -.58], w: [-.20, -.55, -.80], d: [.50, .72, -.46], f: 6, z: 1 }
+    flick: { g: [.268, -.166, -.60], w: [-.38, .34, -.86], d: [.50, .80, .30], e: [.40, -.60, -.14], f: 12, z: .70, keys: [[.13, { g: [.055, -.140, -.49], w: [-.12, .96, .22], d: [.72, .2, -.66], f: 17, z: 1 }], [.32, { g: [.205, -.170, -.60], w: [.90, .10, -.42], d: [.10, .96, .15], f: 24, z: .72 }]] },
+    ready: { g: [.262, -.165, -.575], w: [-.54, .34, -.77], d: [.50, .80, .30], a: .25, up: .30, f: 11, z: .74 },
+    charge: { g: [.268, -.150, -.53], w: [-.44, .60, -.67], d: [.52, .70, .48], a: .20, up: .36, f: 9, z: .85 },
+    // cock 往右後方收住：牠撲到眼前時用，杖尖的光讓開牠的臉，接著順勢甩出去
+    cock: { g: [.310, -.130, -.52], w: [.10, .80, -.59], d: [.62, .55, .56], a: .05, up: .36, f: 13, z: .80 },
+    cast: { g: [.238, -.150, -.62], w: [-.42, .26, -.87], d: [.50, .82, .26], e: [.42, -.48, -.16], a: .40, up: .20, f: 13, z: .66, keys: [[.075, { g: [.290, -.085, -.47], up: .60, f: 30, z: 1 }], [.20, { g: [.180, -.120, -.79], up: .02, f: 38, z: .75 }]] },
+    hold: { g: [.250, -.155, -.58], w: [-.46, .28, -.84], d: [.50, .82, .28], e: [.42, -.48, -.14], a: .35, up: .22, f: 17, z: .72 },
+    guard: { g: [.245, -.090, -.53], w: [-.93, .32, -.18], d: [.22, .80, .52], e: [.58, -.42, -.36], f: 21, z: .72 },
+    hurt: { g: [.330, -.215, -.50], w: [-.06, .62, -.78], d: [.60, .62, .50], f: 15, z: .52, keys: [[.10, { g: [.36, -.12, -.43], w: [.25, .82, -.48], f: 30, z: .8 }]] },
+    lower: { g: [.290, -.270, -.56], w: [-.48, -.42, -.77], d: [.40, .90, -.10], f: 6, z: 1 }
   };
   const Q1 = new T.Quaternion(), Q2 = new T.Quaternion(), Q3 = new T.Quaternion(), M1 = new T.Matrix4(), M2 = new T.Matrix4(), M3 = new T.Matrix4(), a1 = new V3(), a2 = new V3(), a3 = new V3(), a4 = new V3(), a5 = new V3(), ONE = new V3(1, 1, 1), REF = Math.tan(27.5 * Math.PI / 180);
   const hand = duel.hand = {
@@ -956,19 +974,20 @@ float crease(vec3 c, vec3 d, float k){ vec3 q = vR - c; float v = dot(q, d); if 
     build(wind, t, fk, dt); hand.sync(cam); H.glow.w = S.ch * S.ch * 1.0 + S.st * .25;
   };
   const M1q = new T.Quaternion();                                        // 單位四元數（別改它）
-  const at0 = new V3(), P3 = p => at0.set(p[0], p[1], p[2]), AX = { i: new V3(1, .02, 0), t: new V3(.35, .2, .9).normalize(), f: new V3(-.35, .2, -.9).normalize() };
+  const at0 = new V3(), P3 = p => at0.set(p[0], p[1], p[2]), AX = { i: FU('idx'), t: new V3(.08, .99, 0).normalize(), f: FU('rng') };      // 負的角度 = 握緊
   function pivot(out, base, p, axis, ang) { M2.makeTranslation(p[0], p[1], p[2]); M3.makeRotationAxis(axis, ang); out.multiplyMatrices(base, M2).multiply(M3); M2.makeTranslation(-p[0], -p[1], -p[2]); out.multiply(M2); return out; }
   function build(wind, t, fk, dt) {
     const S = S0, B = H.uB, hm = B[B_HAND]; Q2.copy(S.lagQ).multiply(S.q); a1.copy(S.p).applyQuaternion(S.lagQ); hm.compose(a1, Q2, ONE);
     // 手肘大致固定在畫面外的右下方：手腕轉、前臂只跟一部分
-    const wr = P3(HAND.wrist).applyMatrix4(hm), e = (POSE[hand.pose].e || [.56, -.50, -.20]); elbow.lerp(a2.set(e[0] * fk, e[1] * fk, e[2]), stand ? 1 : 1 - Math.exp(-dt * 7.7)); stand = false; a2.copy(HAND.fore).applyQuaternion(Q2); a3.subVectors(elbow, wr).normalize();
+    const wr = P3(HAND.wrist).applyMatrix4(hm), e = (POSE[hand.pose].e || [.36, -.50, -.10]); elbow.lerp(a2.set(e[0] * fk, e[1] * fk, e[2]), stand ? 1 : 1 - Math.exp(-dt * 7.7)); stand = false; a2.copy(HAND.fore).applyQuaternion(Q2); a3.subVectors(elbow, wr).normalize();
     Q3.setFromUnitVectors(a2, a3); const an = 2 * Math.acos(Math.min(1, Math.abs(Q3.w))), lim = .75; Q1.identity(); Q1.slerp(Q3, an > lim ? lim / an : 1); Q1.multiply(Q2);
     a4.set(...HAND.wrist).applyQuaternion(Q1); a5.subVectors(wr, a4); B[B_FORE].compose(a5, Q1, ONE);
     a5.add(S.hem); a5.x += .0030 * wind * Math.sin(t * 6.1); a5.y += .0022 * Math.sin(t * 1.55 - .7) + .003 * wind * Math.sin(t * 8.3 + 1); B[B_HEM].compose(a5, Q1, ONE);
-    const s = S.sq, J = HAND;
-    pivot(B[B_I1], hm, J.idx[0], AX.i, -.035 * s); pivot(B[B_I2], B[B_I1], J.idx[1], AX.i, -.09 * s + .02 * Math.sin(t * 1.3));
-    pivot(B[B_T1], hm, J.thb[1], AX.t, .04 * s); pivot(B[B_T2], B[B_T1], J.thb[2], AX.t, .06 * s);
-    pivot(B[B_F1], hm, J.mid[0], AX.f, .02 * s); pivot(B[B_F2], B[B_F1], J.mid[1], AX.f, .04 * s);
+    // 沒用力的時候手指鬆鬆地搭著，偶爾重新握一下；蓄力、出手時收緊
+    const s = S.sq, J = HAND, r = 1 - s, g1 = .5 + .5 * Math.sin(t * .83), g2 = .5 + .5 * Math.sin(t * .83 - .9);
+    pivot(B[B_I1], hm, J.idx[0], AX.i, .050 * r * g1 - .012 * s); pivot(B[B_I2], B[B_I1], J.idx[1], AX.i, .10 * r * g1 - .030 * s);
+    pivot(B[B_T1], hm, J.thb[0], AX.t, .030 * r - .010 * s); pivot(B[B_T2], B[B_T1], J.thb[1], AX.t, .045 * r - .050 * s);
+    pivot(B[B_F1], hm, J.mid[0], AX.f, .035 * r * g2 - .010 * s); pivot(B[B_F2], B[B_F1], J.mid[1], AX.f, .075 * r * g2 - .025 * s);
     M3.makeRotationFromEuler(E1.set(S.wx, S.wy, 0)); B[B_WAND].multiplyMatrices(hm, M3);
   }
   const E1 = new T.Euler();

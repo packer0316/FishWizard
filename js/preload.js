@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_veilmoor.js', 2538816], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 741646], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187425], ['assets/pack_portraits.js', 659004], ['assets/pack_sculpt.js', 7148630], ['assets/pack_slim.js', 1037838]];
+  var FILES = [['assets/pack_veilmoor.js', 2538816], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 741646], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187425], ['assets/pack_portraits.js', 654352], ['assets/pack_sculpt.js', 7232437], ['assets/pack_slim.js', 1042122]];
   FILES.push(['assets/pack_library.js', 139373]);
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
@@ -61,7 +61,7 @@
     { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v3.glb', size: 1378540, loaded: 0 },
     { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v4.glb', size: 2335424, loaded: 0 },
     { key: 'library', name: '皇家魔法圖書館', path: 'assets/worlds/RoyalLibrary_v3.glb', size: 987228, loaded: 0 },
-    { key: 'duel', name: '雲巔石臺', path: 'assets/worlds/CloudTerrace_v1.glb', size: 2597240, loaded: 0 },
+    { key: 'duel', name: '雲巔石臺', path: 'assets/worlds/CloudTerrace_v1.glb', size: 2608232, loaded: 0 },
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v13.glb', size: 6118480, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v5.glb', size: 2859056, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v5.glb', size: 1489176, loaded: 0 },
