@@ -2598,8 +2598,6 @@ if (vBle.g + vBle.b > 0.0) {
     if (!plan || !WL || !WL.on || sh.T - sh.paid !== plan.total) return null;      // 對不上（不該發生）：不轉了，照一般的方式結算
     var w = { plan: plan, i: 0, st: 0, t0: sh.t, tStart: sh.t, acc: 0, accT: -9, left: 3, pop: null, cast: false };
     G.noFire = true;                                        // 轉盤期間不能施法（cleanup 會還原）
-    if (SG.overlay) SG.overlay.banner('星輝命輪', '大獎轉盤', '#9fc8ff');
-    sfx.play('fanfare');
     sh.camK = 0;                                            // 鏡頭回到平常的位置：石輪是照這個視角擺的
     sh.grade = [0.84, 0.9, 1.1, 0.4];
     sh.draw = function (g) { wheelHud(sh, g); };
@@ -2654,6 +2652,11 @@ if (vBle.g + vBle.b > 0.0) {
         } else { w.left++; sfx.play('res.spin'); w.pop = { text: '再轉一次', t: sh.t, c: '#a8ffd0', zh: true }; }
         w.st = 3; w.t0 = sh.t;
       }
+      if (!w.hail && sh.t - w.tStart >= HY_FALL - 0.9) {      // 標題與號角等牠後半身快落地才出來，不搶倒地的戲；開轉之前剛好淡出
+        w.hail = true;
+        if (SG.overlay) SG.overlay.banner('星輝命輪', '大獎轉盤', '#9fc8ff');
+        sfx.play('fanfare');
+      }
     } else if (w.st === 3) {
       if (t >= WH.SHOW) {
         if (w.left > 0 && w.i + 1 < w.plan.seq.length) { WL.light(-1); w.i++; w.st = 1; }
@@ -2672,7 +2675,7 @@ if (vBle.g + vBle.b > 0.0) {
     } else if (t >= WH.OUTRO) {
       G.noFire = false;
       sh.draw = null;
-      finish(sh);
+      finish(sh); sh.m.dieDur = 3;                          // 早就倒在地上了，只剩化成灰，不用等平常死亡那段倒地的時間
       return true;
     }
     return false;
@@ -2721,7 +2724,7 @@ if (vBle.g + vBle.b > 0.0) {
    *   5 命輪成形  九頭蛇倒下，鏡頭收回巫師背後的平常視角，接著轉盤（以巫師為中心）
    * 沒有轉盤（剩下的倍率太少）就不運鏡，照舊用平常的推拉。 */
   var HY_OPEN = 1.5, HY_T0 = 4.5;                             // 石輪的框架幾秒升起、第一顆頭幾秒出手（石輪升到定位、停一拍之後）
-  var HY_FALL = 1.15;                                         // 爆發之後鏡頭留多久才回到巫師背後：看著牠前膝一軟、整隻垮下來
+  var HY_FALL = 2.9;                                          // 爆發之後鏡頭留多久才回到巫師背後：看著牠前膝撐不住、胸口著地、後半身倒下，尾巴落地時才離開
   var HY_FLY = [2.1], HY_BACK = 0.85, HY_NEXT = 0.35;         // 跟拍的那幾顆頭（現在只有第一顆）：石板各飛多久；嵌好之後多久斬下一顆跟拍的頭；最後一顆跟拍的嵌好之後多久斬下一顆
   var HY_DUR = 0.66, HY_GAP = 0.34, HY_LAST = 0.3;            // 其餘的快速帶過：每顆從竄出到斬落的一輪幾秒、相隔幾秒出手（比一輪短：互相重疊）、最後那顆最大的之前多停幾秒
   function hydraFly(j) { return j < HY_FLY.length ? HY_FLY[j] : Math.max(0.72, 0.92 - 0.03 * j); }     // 第 j 顆頭的石板飛多久

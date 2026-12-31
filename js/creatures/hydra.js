@@ -29,7 +29,7 @@
  *   m.data.hs[i]  0..1  第 i 顆頭的攻擊進度（0→0.35 往後收、0.35→0.5 往前下方竄出並張大嘴、0.5→1 停住再收回）
  *   m.data.hy[i]  弧度  第 i 顆頭額外的水平轉向（約 ±0.9；分配到脖子各節與頭，加起來剛好是這個角度；正值 = 轉向 +x，也就是偶數編號那一側）
  *                       要讓第 i 顆頭對準世界座標的目標：hy = 繞回 ±π( atan2(tx - m.x, tz - m.z) - m.yaw ) - def.headYaw[i]
- *   m.data.fallT  秒    從最後一顆頭被斬落起算的時間：踉蹌 → 前膝一軟、胸口著地 → 後半身垮下來 → 尾巴甩落（fallPose；跟死亡的倒地是同一套，但還沒化成灰）。
+ *   m.data.fallT  秒    從最後一顆頭被斬落起算的時間：踉蹌 → 前膝撐不住、胸口著地 → 後半身垮下來 → 尾巴落地 → 完全不動（fallPose；跟死亡的倒地是同一套，但還沒化成灰）。
  *                       def.fallAt = [胸口, 臀部, 尾巴] 著地的秒數（表演照著放聲音與塵土）
  *   m.data.hk[i]  0..1  第 i 顆頭被斬落之後的進度，0 → 1 走 def.hkDur 秒：> 0 頭就消失、露出斷面，脖子往後一仰、抽打翻捲、越來越弱，最後癱軟垂下；
  *                       到 1 之後偶爾還會抽搐一下。旁邊的頭會嚇一跳（startle）
@@ -807,11 +807,11 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
     margin: 6.8,
     meander: 0.3,
     zBand: [0.1, 0.46],
-    dieDur: 3.0,
+    dieDur: 5.0,
     actEvery: [7, 11],
     actDur: 3.0,
     actHit: 0.4,
-    fallAt: [1.47, 1.95, 2.55],                              // 倒地時胸口、臀部、尾巴著地的時間（秒，從 0 = 最後一顆頭被斬落起算）
+    fallAt: [2.55, 3.4, 4.0],                                // 倒地時胸口、臀部、尾巴著地的時間（秒，從 0 = 最後一顆頭被斬落起算）
     hkDur: 1.7,                                              // 斬落一顆頭之後，斷頸掙扎到癱軟幾秒（表演用：hk 從 0 走到 1 的時間）
 
     build: function () {
@@ -885,22 +885,22 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
       var actK = m.act === 1 ? m.actT : -1, back = 0, push = 0, L, T;
       if (actK >= 0) { back = sm(0, 0.26, actK) * (1 - sm(0.28, 0.4, actK)); push = sm(0.29, 0.4, actK) * (1 - sm(0.78, 0.98, actK)); }      // 齊嘯：重心先往後坐，再往前頂
       // ---- 身體：像蜥蜴一樣左右扭動（伸出去的那隻腳，同一側的肩、髖往前送），重心移到踩著的那一側，每一步下沉；呼吸時胸腔起伏；站著時重心也慢慢晃 ----
-      var N = nerves(inst, m, dt), Tm = N.t, st = 1 - go;
+      var N = nerves(inst, m, dt), Tm = N.t, calm = 1 - sm(0, 1.1, tf), st = (1 - go) * calm;                   // calm：平常的小動作還剩多少。一開始倒下就慢慢停掉，著地時已經是 0，屍體才不會自己搖、自己抽
       var sF = Math.sin(ph - 0.6), sH = Math.sin(ph - 0.6 + HLEAD), yF = 0.095 * sF * go, yH = 0.1 * sH * go;
       B.root.position.set(0.045 * Math.cos(ph - 0.6) * go + 0.05 * Math.sin(Tm * 0.8) * st, -0.05 * (0.5 - 0.5 * Math.cos(2 * ph)) * go - 0.05 * back - 0.05 * push - 0.02 * (0.5 + 0.5 * Math.sin(Tm * 1.15)) * st, -0.16 * back + 0.12 * push - 0.9 * kick);
       B.root.rotation.x = -0.05 * back + 0.03 * push - 0.3 * kick;
       B.hips.rotation.y = yH + 0.02 * Math.sin(Tm * 0.62) * st; B.hips.rotation.z = -0.03 * Math.cos(ph - 0.6 + HLEAD) * go;
       B.spine.rotation.y = (yF - yH) * 0.4;
       B.chest.rotation.y = (yF - yH) * 0.6 + 0.045 * Math.sin(Tm * 0.71 + 1.1) * st; B.chest.rotation.z = -0.03 * Math.cos(ph - 0.6) * go - B.hips.rotation.z;
-      var br = Math.sin(t * 1.35);
+      var br = Math.sin(t * 1.35) * (1 - sm(1.0, def.fallAt[1], tf));                                            // 呼吸越來越弱，倒下之後只剩最後一口氣（P.sigh）
       B.ribs.scale.set(1 + 0.026 * br + 0.03 * back, 1 + 0.03 * br + 0.03 * back, 1 + 0.014 * br);
       // ---- 尾巴：拖在地上左右掃，波動往尾端傳、越往尾端甩得越開；偶爾抽一鞭，齊嘯時翹起來甩 ----
       for (i = 1; i <= 5; i++) {
         var bt = B['tail' + i], fl = Math.pow(Math.max(0, Math.sin(Tm * 0.83 - i * 0.2)), 7) * Math.sin(Tm * 5.2 - i * 0.8);
-        bt.rotation.y = -(0.08 + 0.04 * i) * Math.sin(ph - 0.6 + HLEAD - i * 0.7) * go + (0.03 + 0.03 * i) * Math.sin(Tm * 0.95 - i * 0.75) * (1 - 0.5 * go) + 0.05 * i * fl + 0.045 * i * push * Math.sin(Tm * 6 - i * 0.7);
-        bt.rotation.x = 0.012 * Math.sin(t * 0.6 - i * 0.5) + (i < 3 ? 0.02 : 0.05) * push;
+        bt.rotation.y = -(0.08 + 0.04 * i) * Math.sin(ph - 0.6 + HLEAD - i * 0.7) * go + ((0.03 + 0.03 * i) * Math.sin(Tm * 0.95 - i * 0.75) * (1 - 0.5 * go) + 0.05 * i * fl) * calm + 0.045 * i * push * Math.sin(Tm * 6 - i * 0.7);
+        bt.rotation.x = 0.012 * Math.sin(t * 0.6 - i * 0.5) * calm + (i < 3 ? 0.02 : 0.05) * push;
       }
-      // ---- 死亡：踉蹌 → 前膝一軟、胸口砸在地上 → 後半身垮下來、往一側歪 → 尾巴甩落、吐出最後一口氣（fallPose）。腳留在地上往外滑，腿跟著摺起來 ----
+      // ---- 死亡：踉蹌 → 前膝撐不住、胸口著地 → 後半身垮下來、往一側歪 → 尾巴落地、吐出最後一口氣（fallPose）。腳留在地上往外滑，腿跟著摺起來 ----
       var P = null, fall = 0;
       if (tf > 0) {
         P = fallPose(tf); fall = P.f; var sd = seed < 0.5 ? -1 : 1, pitch = (0.62 * P.f - 0.54 * P.h) / 2.8;                             // 前、後各自往下掉：胸口在 z = 1.6、臀部在 z = -1.2
@@ -909,9 +909,9 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
         B.chest.rotation.y += sd * P.twist; B.hips.rotation.y -= sd * 0.7 * P.twist; B.chest.rotation.x += 0.4 * P.nod;
         for (i = 1; i <= 5; i++) { B['tail' + i].rotation.x += -pitch * (i === 1 ? 0.62 : i < 4 ? 0.14 : 0) + (i === 1 ? 0.1 : i === 2 ? -0.06 : 0) * P.h + P.tail[i - 1]; B['tail' + i].rotation.y += sd * P.whip * (0.03 + 0.035 * i); }
         B.ribs.scale.x *= 1 - 0.05 * P.sigh; B.ribs.scale.y *= 1 - 0.09 * P.sigh;
-        if (N.step > 0) def.fallAt.forEach(function (at, n) { if (N.fallT < at && tf >= at) thump(N, [1, 0.7, 0.25][n]); });               // 著地的震動傳到每一條脖子
+        if (N.step > 0) def.fallAt.forEach(function (at, n) { if (N.fallT < at && tf >= at) thump(N, [0.16, 0.1, 0][n]); });                // 著地的震動傳到每一條脖子：只要微微一震，九條同時彈起來會像木偶
       }
-      N.fallT = tf;
+      N.fallT = tf; N.rest = sm(def.fallAt[1], def.fallAt[2] + 0.5, tf);                                       // rest：1 = 全身都落地了，脖子不再調整
 
       // ---- 四條腿：先決定每隻腳踩在哪、腳掌與腳趾的姿勢，再反推關節 ----
       fk(B.root.position, B.root.quaternion, B.hips, S.hipsP, S.hipsQ); fk(S.hipsP, S.hipsQ, B.spine, S.spineP, S.spineQ); fk(S.spineP, S.spineQ, B.chest, S.chestP, S.chestQ);
@@ -920,7 +920,7 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
       else if (D.gdir) { vx = D.gdir[0]; vz = D.gdir[1]; }                                                     // 停著：腳留在剛剛踩的地方，步伐方向不能跳掉
       for (j = 0; j < 4; j++) {
         L = LEG[j]; T = TG;
-        stepT(T, L, ph + LPH[j], go * (1 - sm(0, 0.3, dk)), stS, vx, vz);                                        // 倒下時正抬著的腳也放回地上
+        stepT(T, L, ph + LPH[j], go * (1 - Math.max(sm(0, 0.3, m.dieK > 0 ? m.dieK : 0), sm(0, 0.9, tf))), stS, vx, vz);                                        // 倒下時正抬著的腳也放回地上
         // 齊嘯：腳趾一根一根扣進地面，撐住往前頂的身體；平常站著時偶爾動一動
         var br4 = Math.max(0.5 * back, push);
         for (i = 0; i < 4; i++) {
@@ -941,7 +941,7 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
 
       // ---- 九條脖子：先算每一節「想去」的角度，再用彈簧追過去（neckSpring）：根部先動、頭慢半拍，停下來會多甩一點 ----
       var look = lookAngle(m), X = TGT;
-      N.sink = P ? 0.62 * Math.max(0, fallPose(tf + 0.16).f - P.f) : 0; if (P) P = fallPose(tf);
+      N.sink = P ? 0.62 * Math.max(0, fallPose(tf + 0.16).f - P.f) : 0; if (P) P = fallPose(tf);          // fallPose 每次都寫在同一個物件上，算完「等一下」要再算回現在
       for (i = 0; i < HEADS; i++) {
         var K = NECK[i], rk = K.rank, s = K.side, H = N.H[i], p0 = K.p0, fast = 0;
         var dead = hkA ? c01(hkA[i] || 0) : 0, tc = dead * HKDUR;                                          // tc = 斬落之後幾秒
@@ -949,11 +949,11 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
         if (dead >= 1) H.cut += N.step;
         var h = hsA ? c01(hsA[i] || 0) : 0, yx = hyA ? (hyA[i] || 0) : 0;
         var coil = sm(0, 0.3, h) * (1 - sm(0.35, 0.46, h)), lunge = sm(0.35, 0.48, h) * (1 - sm(0.62, 1, h));
-        var pull = 0, roar = 0, fold = dk > 0 ? sm(K.dieT, K.dieT + 0.32, dk) : 0;
+        var pull = 0, roar = 0, fold = dk > 0 ? sm(K.dieT, K.dieT + 0.32, c01(tf / 3)) : 0;
         if (actK >= 0) { var dl = K.delay + 0.016 * rk; pull = sm(0, 0.26, actK) * (1 - sm(0.27 + dl, 0.36 + dl, actK)); roar = sm(0.28 + dl, 0.38 + dl, actK) * (1 - sm(0.8, 0.96, actK)); }   // 齊嘯：中間的先，往兩側傳
         // 斷頸：猛地往後一仰（rec）→ 像被砍斷的蛇身一樣抽打、翻捲，越來越弱（thr）→ 沒了力氣，整條垂下來（gone）
         var rec = 0, thr = 0, gone = 0;
-        if (dead > 0) { rec = sm(0, 0.07, tc) * (1 - sm(0.16, 0.4, tc)); thr = sm(0.04, 0.16, tc) * (1 - sm(0.62, 1.5, tc)); gone = c01((tc - 0.7) / 0.72); gone *= gone * (2 - gone); }
+        if (dead > 0) { rec = sm(0, 0.07, tc) * (1 - sm(0.16, 0.4, tc)); thr = sm(0.04, 0.16, tc) * (1 - sm(0.62, 1.5, tc)); gone = c01((tc - 0.62) / 1.0); gone *= gone * (2 - gone); }
         var limp = Math.max(gone, fold), live = 1 - limp;
         thr = Math.max(thr, dk > 0 && !dead ? 0.55 * sm(0, 0.05, dk) * (1 - fold) : 0);                       // 整隻死亡時，還活著的頭也掙扎
         var busy = Math.max(coil, lunge, pull, roar), idle = dead > 0 || dk > 0 ? 0 : 1 - 0.8 * busy;
@@ -963,7 +963,7 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
         if (H.ev === 1) hiss = sm(0, 0.22, e) * (1 - sm(0.72, 1, e)) * idle;
         else if (H.ev === 2) { ec = sm(0, 0.3, e) * (1 - sm(0.38, 0.5, e)) * idle; el = sm(0.38, 0.5, e) * (1 - sm(0.58, 0.95, e)) * idle; bite = sm(0.12, 0.42, e) * (1 - sm(0.52, 0.56, e)) * idle; }
         else if (H.ev === 3) shake = Math.sin(PI * e) * Math.sin(e * 21) * idle;
-        var w = H.ph, ht = Math.sin(w * 0.23 + p0 * 3.1) * idle, sy = 0, sp = 0, f1 = 11.5 + (i * 5 % 9) * 0.45, tw = dead >= 1 ? 0.2 * Math.exp(-H.cut / 2.6) * Math.pow(Math.max(0, Math.sin(Tm * 2.3 + p0)), 5) : 0;
+        var w = H.ph, ht = Math.sin(w * 0.23 + p0 * 3.1) * idle, sy = 0, sp = 0, f1 = 11.5 + (i * 5 % 9) * 0.45, tw = dead >= 1 ? calm * 0.2 * Math.exp(-H.cut / 2.6) * Math.pow(Math.max(0, Math.sin(Tm * 2.3 + p0)), 5) : 0;
         var lie = P && limp > 0 ? sm(0.1, 0.75, P.f) : 0; if (lie > 0) drape(K, K.ctl[0][1] - 0.6 * P.f + K.ctl[0][0] * sd * P.roll + N.H[i].off);
         for (j = 0; j < 4; j++) {
           // 蛇行的波從脖根往頭傳；頭的高低另外慢慢起伏；走路時跟著腳步晃
@@ -982,7 +982,7 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
         X[10] = (H.gr * idle + 0.2 * shake - 0.35 * sy) * live;
         X[11] = 0.045 + 0.02 * Math.sin(Tm * 1.4 + i * 1.3) * live + ((0.6 + 0.05 * Math.sin(Tm * 31 + i)) * hiss + 0.55 * bite + 0.3 * coil + 0.95 * lunge + 0.18 * pull + (0.84 + 0.05 * Math.sin(Tm * 33 + i * 2)) * roar) * live + 0.32 * limp;
         fast = Math.max(coil, lunge, 0.7 * pull, 0.6 * roar, ec, el, 1.2 * thr, rec);
-        neckSpring(H, X, N.step, fast, limp);
+        neckSpring(H, X, N.step, fast, limp, N.rest);
         X = H.x;
         for (j = 0; j < 4; j++) rv(B[K.b[j]], K.A[0] * X[j * 2] + K.O[0] * X[12 + j], X[j * 2 + 1], K.A[1] * X[j * 2] + K.O[1] * X[12 + j]);
         rv(B[K.hd], K.X[0] * X[8] + K.d[0] * X[10], K.X[1] * X[8] + X[9] + K.d[1] * X[10], K.X[2] * X[8] + K.d[2] * X[10]);
@@ -1005,7 +1005,7 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
   function nerves(inst, m, dt) {
     var D = m.data || (m.data = {}), N = D.nerve, i, H;
     if (!N) {
-      N = D.nerve = { t: m.t || 0, last: m.t || 0, step: 0, heat: 0, sink: 0, fallT: 0, H: [] };                // sink：身體正在倒下、馬上會再往下多少（脖子要先知道，才不會插進地面）
+      N = D.nerve = { t: m.t || 0, last: m.t || 0, step: 0, heat: 0, sink: 0, fallT: 0, rest: 0, H: [] };                // sink：身體正在倒下、馬上會再往下多少（脖子要先知道，才不會插進地面）
       for (i = 0; i < HEADS; i++) N.H.push({ x: new Float32Array(ND), v: new Float32Array(ND), on: false, ph: (m.t || 0) * NECK[i].w, r: 1 + Math.floor(((m.seed || 0) * 977 + i * 131.7) * 7919) % 2147483000, gy: 0, gp: 0, gr: 0, ny: 0, np: 0, wait: 0.3 + 0.37 * ((i * 7) % 9), ev: 0, et: 0, el: 1, cut: 0, ay: 0, ap: 0, lift: 0, off: 0 });
     }
     // 自己的時鐘：表演的主角照真的時間走（全場放慢時牠不跟著慢）；平常跟著 m.t（被定身就停）
@@ -1019,29 +1019,31 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
     return N;
   }
   /* 倒地：t = 從斬落最後一顆頭起算幾秒。f、h = 胸口、臀部往下掉了多少（1 = 貼地），roll、x、twist = 往一側歪，nod = 前後點頭，step、set = 搶著撐住的那隻前腳，tail = 尾巴每節的俯仰，sigh = 最後一口氣。
-   * 往下掉的那段是越來越快（重力），著地彈一下，前後不同時：這是「倒下」跟「慢慢沉下去」的差別 */
+   * 節奏：腿不是突然消失，是越來越撐不住。前膝先彎、想再站起來、撐不住，才慢慢跪下去；後腿多撐一會兒，被前半身拖著往一側倒。
+   *   兩段下沉互相重疊（胸口還沒著地，臀部已經開始往下），中間沒有整隻停住的空檔。每段都是起頭慢、後面快，全長約一秒：這麼大的東西一瞬間就貼地，會像斷線的木偶。
+   *   身體是軟的，著地時往下壓一點、慢慢攤平，不會彈起來。尾巴落地之後所有數值都停住 */
   var FP = { f: 0, h: 0, roll: 0, x: 0, z: 0, twist: 0, nod: 0, step: 0, set: 0, whip: 0, sigh: 0, tail: [0, 0, 0, 0, 0] };
   function bump(a, b, x) { var u = c01((x - a) / (b - a)), q = Math.sin(PI * u); return q * q; }
   function ring(t, w, k) { return t <= 0 ? 0 : Math.sin(t * w) * Math.exp(-t * k); }
-  function drop(t, t0, t1, d0, b) {                                                 // t0 開始掉、t1 著地（d0 → 1），之後彈起 b、再彈一次小的
+  function drop(t, t0, t1, d0, b) {                                                 // t0 開始往下、t1 著地（d0 → 1），著地後身體的肉往下壓 b、0.7 秒內鬆開
     if (t <= t0) return d0;
-    if (t < t1) { t = (t - t0) / (t1 - t0); return d0 + (1 - d0) * t * t * (0.7 + 0.3 * t); }
-    t -= t1; return 1 - (t < 0.26 ? b * Math.sin(PI * t / 0.26) : t < 0.42 ? 0.3 * b * Math.sin(PI * (t - 0.26) / 0.16) : 0);
+    if (t < t1) { t = (t - t0) / (t1 - t0); return d0 + (1 - d0) * Math.pow(t, 2.1); }
+    return 1 + b * bump(0, 0.7, t - t1);
   }
   function fallPose(t) {
     var A = def.fallAt, p = FP, i, u;
-    var sagF = 0.34 * sm(0.26, 0.56, t) - 0.22 * sm(0.62, 0.94, t), sagH = 0.1 * sm(0.08, 0.4, t) + 0.06 * sm(0.75, 1.0, t);             // 踉蹌：前膝彎下去、又撐起來一點
-    p.f = drop(t, 1.02, A[0], sagF, 0.085); p.h = drop(t, A[0] + 0.05, A[1], sagH, 0.05);
-    p.step = bump(0.36, 0.72, t); p.set = sm(0.38, 0.7, t);
-    p.nod = -0.09 * bump(0, 0.5, t) + 0.05 * bump(0.45, 1.0, t) + 0.035 * ring(t - A[0], 15, 6);
-    p.roll = -0.09 * bump(0.02, 0.62, t) + 0.1 * sm(0.36, 0.82, t) - 0.03 * sm(0.84, 1.05, t) + 0.04 * sm(1.05, A[0], t) + 0.11 * sm(A[0] + 0.08, A[1] + 0.02, t) - 0.03 * sm(A[1], A[1] + 0.5, t) + 0.04 * ring(t - A[1], 9, 4);
-    p.x = -0.16 * bump(0, 0.6, t) + 0.27 * sm(0.33, 0.85, t) - 0.05 * sm(0.85, 1.05, t) + 0.1 * sm(1.0, A[0], t);
-    p.z = -0.07 * bump(0, 0.5, t) + 0.16 * sm(0.95, A[0] + 0.12, t);
-    p.twist = -0.1 * bump(0.05, 0.65, t) + 0.13 * sm(0.4, 0.95, t) - 0.03 * sm(A[1], A[1] + 0.6, t);
-    p.whip = sm(0.3, 0.9, t) * Math.sin((t - 0.3) * 5.2) * Math.exp(-1.1 * Math.max(0, t - A[1]));
-    p.sigh = sm(A[1] - 0.05, A[1] + 0.35, t) * (1 - 0.45 * sm(A[2] + 0.1, A[2] + 1.1, t)) + 0.25 * bump(A[2] + 1.3, A[2] + 2.1, t);
-    for (i = 0; i < 5; i++) {                                                       // 前半身砸下去時尾巴翹起來，一節比一節慢，臀部著地後才啪一聲甩落
-      u = t - 0.07 * i; p.tail[i] = 0.075 * sm(1.1, A[0] + 0.1, u) * (1 - Math.pow(c01((u - A[1] + 0.05) / (A[2] - 0.28 - A[1] + 0.05)), 2)) + (i > 2 ? 0.02 * ring(u - A[2] + 0.28, 16, 7) : 0);
+    var sagF = 0.3 * sm(0.22, 0.88, t) - 0.13 * sm(0.95, 1.5, t), sagH = 0.1 * sm(0.1, 0.65, t) + 0.12 * sm(1.35, 2.3, t);               // 踉蹌：前膝彎下去、想撐起來
+    p.f = drop(t, 1.3, A[0], sagF, 0.035); p.h = drop(t, A[0] - 0.4, A[1], sagH, 0.03);
+    p.step = bump(0.42, 0.95, t); p.set = sm(0.45, 0.92, t);
+    p.nod = -0.08 * bump(0, 0.75, t) + 0.045 * bump(0.6, 1.6, t) + 0.03 * bump(A[0] - 0.45, A[0] + 0.5, t);
+    p.roll = -0.08 * bump(0.02, 0.9, t) + 0.09 * sm(0.45, 1.2, t) - 0.03 * sm(1.1, 1.6, t) + 0.05 * sm(1.5, A[0], t) + 0.1 * sm(A[0] - 0.3, A[1] + 0.05, t) - 0.02 * sm(A[1], A[1] + 0.7, t);
+    p.x = -0.14 * bump(0, 0.85, t) + 0.25 * sm(0.42, 1.2, t) - 0.05 * sm(1.1, 1.6, t) + 0.12 * sm(1.4, A[0] + 0.1, t);
+    p.z = -0.07 * bump(0, 0.75, t) + 0.17 * sm(1.3, A[0] + 0.2, t);
+    p.twist = -0.1 * bump(0.05, 0.95, t) + 0.13 * sm(0.5, 1.4, t) - 0.03 * sm(A[1], A[1] + 0.8, t);
+    p.whip = sm(0.3, 1.1, t) * Math.sin((t - 0.3) * 3.1) * (1 - sm(A[0], A[2], t));
+    p.sigh = 0.6 * sm(A[0] - 0.05, A[0] + 0.5, t) - 0.35 * sm(A[1] - 0.3, A[1] + 0.35, t) + 0.6 * sm(A[2], A[2] + 1.0, t);                 // 著地時胸腔被壓扁 → 吸最後一口氣 → 慢慢吐完，不再起伏
+    for (i = 0; i < 5; i++) {                                                       // 前半身跪下去時尾巴翹起來，臀部著地後一節接一節放下
+      u = t - 0.06 * i; p.tail[i] = 0.06 * sm(1.4, A[0], u) * (1 - Math.pow(c01((u - A[1] + 0.15) / (A[2] - 0.24 - A[1] + 0.15)), 1.8));
     }
     return p;
   }
@@ -1060,7 +1062,22 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
       for (j = 0; j < 4; j++) { H.v[12 + j] -= k * (1.1 + 0.5 * j) * (0.7 + 0.6 * ((i * 5 % 9) / 8)); H.v[j * 2 + 1] += k * 0.9 * (i % 2 ? 1 : -1) * (0.4 + 0.3 * j); }
     }
   }
-  /* 頭跟頭太近就互相讓開；癱在地上的脖子碰到地面就不再往下（用上一幀的位置算） */
+  /* 癱軟的脖子碰到地面：gap = 最低的一點離地多高（用上一幀的位置算；body 正在往下掉的話先扣掉）。
+   * 插進去多少就抬回多少 —— 抬多少角度剛好夠，要看每一節離末端多遠（arm）；修過頭的話會彈起來、再掉下去，看起來就是一直抽搐 */
+  function land(inst, sz, N, H, K) {
+    var B = inst.bones, e = B[K.hd].matrixWorld.elements, x = e[12], z = e[14], gap = e[13] / sz - 0.26 * K.hs, fell = N.fallT > 0, near = gap, arm = 0, fix = N.step * (1 - N.rest), j, p;
+    if (fell) for (j = 2; j < 4; j++) near = Math.min(near, B[K.b[j]].matrixWorld.elements[13] / sz - 0.85 * K.ctl[j][3]);
+    gap = near - N.sink;
+    H.lift = SG.clamp(H.lift - gap * (gap < 0 ? 12 : fell ? 2.5 : 0.2) * fix, 0, 0.6);
+    H.off = N.fallT > def.fallAt[0] - 0.12 ? SG.clamp(H.off + gap * 3.5 * fix, 0, 0.9) : 0;
+    if (near > 0.12) return;
+    var brake = Math.exp(-28 * (1 - Math.max(near, 0) / 0.12) * N.step), rub = Math.exp(-7 * N.step);          // 快碰到了：先煞住；貼著地：左右滑動也被磨掉
+    for (j = 0; j < 4; j++) { p = B[K.b[j]].matrixWorld.elements; arm += H.x[12 + j] * Math.hypot(x - p[12], z - p[14]) / sz; }
+    for (j = 12; j < 16; j++) if (H.v[j] > 0) H.v[j] = near < 0 ? 0 : H.v[j] * brake;
+    for (j = 0; j < 8; j++) H.v[j] *= rub;
+    if (near < 0) for (p = Math.max(0.85, 1 + 0.8 * near / Math.max(arm, 0.8)), j = 12; j < 16; j++) H.x[j] *= p;
+  }
+  /* 頭跟頭太近就互相讓開 */
   var HC = new Float32Array(HEADS * 3), PX = new Float32Array(HEADS), PZ = new Float32Array(HEADS);
   function apart(inst, m, N) {
     var sz = m.size || 1, cy = Math.cos(m.yaw || 0), sy = Math.sin(m.yaw || 0), kd = 1 - Math.exp(-10 * N.step), i, j, H, K, e;
@@ -1068,7 +1085,7 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
       K = NECK[i]; H = N.H[i]; e = inst.bones[K.hd].matrixWorld.elements; PX[i] = PZ[i] = 0;
       var f = H.cut ? 0 : 0.42 * K.hs;                                                                        // 頭的中心：從頭頸關節往吻端
       HC[i * 3] = e[12] + (e[0] * K.d[0] + e[4] * K.d[1] + e[8] * K.d[2]) * f; HC[i * 3 + 1] = e[13] + (e[1] * K.d[0] + e[5] * K.d[1] + e[9] * K.d[2]) * f; HC[i * 3 + 2] = e[14] + (e[2] * K.d[0] + e[6] * K.d[1] + e[10] * K.d[2]) * f;
-      if (H.x[12] > 0.3) { var gap = e[13] / sz - 0.26 * K.hs - N.sink; if (N.fallT > 0) for (j = 2; j < 4; j++) gap = Math.min(gap, inst.bones[K.b[j]].matrixWorld.elements[13] / sz - 0.85 * K.ctl[j][3] - N.sink); H.lift = SG.clamp(H.lift - gap * (gap < 0 ? 12 : N.fallT > 0 ? 2.5 : 0.2) * N.step, 0, 0.6); H.off = N.fallT > def.fallAt[0] - 0.12 ? SG.clamp(H.off + gap * 3.5 * N.step, 0, 0.9) : 0; gap += N.sink; if (gap < 0) for (j = 12; j < 16; j++) { H.x[j] *= Math.max(0.8, 1 + gap * 45 * N.step); if (H.v[j] > 0) H.v[j] = 0; } }
+      if (H.x[12] > 0.3 && N.rest < 1) land(inst, sz, N, H, K);
     }
     for (i = 0; i < HEADS; i++) for (j = 0; j < i; j++) {
       if (N.H[i].cut || N.H[j].cut) continue;
@@ -1110,15 +1127,15 @@ float hyLine(float x, float w){ float e = abs(fract(x) - 0.5) * 2.0, a = fwidth(
       if (k > 0.4) act(H, 1, 0.8);
     }
   }
-  /* 阻尼彈簧，一步最多 1/90 秒。fast = 動作有多猛（跟得比較緊）；limp = 癱軟：癱軟的角度不可以甩過頭太多（會插進地面） */
-  function neckSpring(H, X, dt, fast, limp) {
-    var q, k, n, x = H.x, v = H.v, w, z, dx;
+  /* 阻尼彈簧，一步最多 1/90 秒。fast = 動作有多猛（跟得比較緊）；limp = 癱軟：癱軟的角度不可以甩過頭太多（會插進地面）；rest = 全身落地了：不再被拉往任何姿勢，停在當下的位置 */
+  function neckSpring(H, X, dt, fast, limp, rest) {
+    var q, k, n, x = H.x, v = H.v, w, z, dx, pull = 1 - rest;
     if (!H.on) { H.on = true; x.set(X); return; }
     if (dt <= 0) return;
     n = Math.ceil(dt * 90); dt /= n;
     for (q = 0; q < ND; q++) {
-      w = SW[q]; z = SZ[q]; if (q < 11) { w *= 1 + 0.9 * fast; z = lerp(z, 0.8, limp); }
-      for (k = 0; k < n; k++) { dx = X[q] - x[q]; v[q] += (w * w * dx - 2 * z * w * v[q]) * dt; x[q] += v[q] * dt; }
+      w = SW[q]; z = SZ[q]; if (q < 11) { w *= 1 + 0.9 * fast; z = lerp(z, 0.8, limp); } z = lerp(z, 1.3, rest);
+      for (k = 0; k < n; k++) { dx = (X[q] - x[q]) * pull; v[q] += (w * w * dx - 2 * z * w * v[q]) * dt; x[q] += v[q] * dt; }
       if (q > 11 && x[q] > X[q] * 1.06 + 0.002 && v[q] > 0) v[q] *= -0.25;                                       // 垂到底：碰到地，輕輕彈一下
     }
   }

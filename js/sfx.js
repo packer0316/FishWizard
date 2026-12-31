@@ -524,7 +524,7 @@
     var o = at(m), k = m.def.key, f = FALL[k];
     X.play('kill.' + Math.min(3, m.def.tier), o);
     X.play('die.' + k, o);
-    if (f) X.play(f[0], { x: m.x, y: 0, z: m.z, delay: f[1] * (m.dieDur || 1.5), gain: Math.min(1.2, 0.7 + 0.3 * m.size) });
+    if (f && !(m.data && m.data.fallT > 0)) X.play(f[0], { x: m.x, y: 0, z: m.z, delay: f[1] * (m.dieDur || 1.5), gain: Math.min(1.2, 0.7 + 0.3 * m.size) });
     if (k === 'clown') {                         // 照 creatures/clown.js 的 clips.die：b0～b4 五顆球砸頭、sit 坐倒（秒 ÷ 3.6）
       [0.111, 0.172, 0.228, 0.278, 0.322].forEach(function (u, i) { X.play('clown.bonk', { x: o.x, y: o.y, z: o.z, delay: u * (m.dieDur || 3.6), gain: 0.7, pitch: 1 - i * 0.03 }); });
       X.play('clown.flop', { x: m.x, y: 0, z: m.z, delay: 0.589 * (m.dieDur || 3.6), gain: 0.7 });
