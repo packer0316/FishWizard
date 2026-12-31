@@ -2611,6 +2611,11 @@ if (vBle.g + vBle.b > 0.0) {
   function wheelStep(sh, dt) {
     var G = SG.game, WL = SG.wheel, fx = SG.fx, w = sh.data.w, t = sh.t - w.t0, L = SG.env.hitLight, r, c;
     if (w.st === 0) {
+      if (!w.hail && sh.t - w.tStart >= HY_FALL - 0.9) {      // 標題與號角等牠後半身快落地才出來，不搶倒地的戲；開轉之前剛好淡出
+        w.hail = true;
+        if (SG.overlay) SG.overlay.banner('星輝命輪', '大獎轉盤', '#9fc8ff');
+        sfx.play('fanfare');
+      }
       if (t >= WH.INTRO && WL.full() && !WL.busy) { w.st = 1; w.t0 = sh.t; sfx.play('shimmer', { gain: 0.6 }); }       // 等九格都嵌好、鏡頭也回到巫師背後
     } else if (w.st === 1) {
       // ---- 巫師揮杖，一道光打在輪轂上，石輪轉起來 ----
@@ -2651,11 +2656,6 @@ if (vBle.g + vBle.b > 0.0) {
           sfx.play('res.mul', { pitch: r.v >= 3 ? 1.12 : 1 }); sfx.play('stamp', { delay: 0.3 });
         } else { w.left++; sfx.play('res.spin'); w.pop = { text: '再轉一次', t: sh.t, c: '#a8ffd0', zh: true }; }
         w.st = 3; w.t0 = sh.t;
-      }
-      if (!w.hail && sh.t - w.tStart >= HY_FALL - 0.9) {      // 標題與號角等牠後半身快落地才出來，不搶倒地的戲；開轉之前剛好淡出
-        w.hail = true;
-        if (SG.overlay) SG.overlay.banner('星輝命輪', '大獎轉盤', '#9fc8ff');
-        sfx.play('fanfare');
       }
     } else if (w.st === 3) {
       if (t >= WH.SHOW) {
