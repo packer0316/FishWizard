@@ -134,7 +134,7 @@ const RECIPE = {
 
   // 對決的杖與手離鏡頭最近，形狀多留一點。石臺的石頭只有烘焙時要用，在 tools/lit_worlds/stones.js
   // 飛鏢酒吧的手、橡皮雞
-  'darts.hand': { faces: 1700, weight: { normal: 0.02, color: 0, ao: 0.02 } },
+  'darts.hand': { faces: 1420, weight: { normal: 0.02, color: 0, ao: 0.02 } },
   'darts.chicken': { faces: 2100, weight: { normal: 0.02, color: 0.3, ao: 0.02 } },
   'duel.hand': { faces: 1700, weight: { normal: 0.02, color: 0, ao: 0.02 } }
 };

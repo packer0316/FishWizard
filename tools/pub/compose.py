@@ -1,7 +1,7 @@
-"""四組光照 → 兩種圖：主圖（全部燈的顏色，立方根編碼；alpha = 壁爐佔幾成）、比例圖（一半解析度：rgb = 霓虹佔幾成、alpha = 吧檯佔幾成）"""
+"""（先跑 slim.js）四組光照 → 兩種圖：主圖（全部燈的顏色，立方根編碼；alpha = 壁爐佔幾成）、比例圖（一半解析度：rgb = 霓虹佔幾成、alpha = 吧檯佔幾成）"""
 import numpy as np, json, os
 def srgb(c): return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
-TILE = 768                                                  # 地板木紋圖的邊長
+TILE = 512                                                  # 地板木紋圖的邊長
 def wood(OUT, w, h):
     """地板木紋：平均調成 1 的重複圖（開根號存），以及它在光照貼圖每一格的平均值"""
     import bpy; J = json.load(open(os.path.join(OUT, 'wood.json'))); im = bpy.data.images.load(J['tile']); W, H = im.size; a = np.empty(W * H * 4, 'f'); im.pixels.foreach_get(a); a = a.reshape(H, W, 4)[..., :3]
@@ -16,7 +16,7 @@ def wood(OUT, w, h):
         u, v = (wp[..., 1] / J['size']) % 1 * n - .5, (wp[..., 0] / J['size']) % 1 * n - .5; i, j = np.floor(u).astype(int), np.floor(v).astype(int); fu, fv = (u - i)[..., None], (v - j)[..., None]; g = lambda i, j: T[j % n, i % n]
         out[Y, X] = (g(i, j) * (1 - fu) + g(i + 1, j) * fu) * (1 - fv) + (g(i, j + 1) * (1 - fu) + g(i + 1, j + 1) * fu) * fv
     return out, top
-BRICKS = 832                                                # 靶牆磚紋圖的邊長
+BRICKS = 640                                                # 靶牆磚紋圖的邊長
 def brick_albedo(d, tint):
     import bpy; im = bpy.data.images.load(os.path.join(d, 'diff.jpg'), check_existing=True); W, H = im.size; a = np.empty(W * H * 4, 'f'); im.pixels.foreach_get(a); return srgb(a.reshape(H, W, 4)[..., :3]) * np.array(tint, 'f')
 def refit(a, n):
@@ -28,11 +28,27 @@ def brick(OUT, J):
     l = lum(a) / lum(np.ones(3)); c = a / l[..., None]; m = c.reshape(-1, 3).mean(0); u, s, v = np.linalg.svd((c - m).reshape(-1, 3)[::37], full_matrices=False); ax = v[0]; t = (c - m) @ ax; lo, hi = (float(x) for x in np.quantile(t, (.01, .99))); top = float(np.quantile(l, .9995))
     q = np.concatenate([np.sqrt(np.clip(l / top, 0, 1))[..., None], n, np.clip((t - lo) / (hi - lo), 0, 1)[..., None]], -1); np.clip(q[::-1] * 255 + .5, 0, 255).astype('u1').tofile(os.path.join(OUT, 'brick.rgba'))
     J['bricks'] = {'tile': BRICKS, 'size': B['size'], 'top': top, 'c0': (m + ax * lo).tolist(), 'c1': (m + ax * hi).tolist()}
+def move(OUT, Z, J, S):
+    """照 slim.js 排的新位置把第 0 頁搬過去：維持原密度的整格照搬，縮小的在自己那一塊裡面取平均（不會混到隔壁），空白往外補滿"""
+    W, H = J['pages'][0]; n = S['page']; M = np.fromfile(os.path.join(OUT, 'map.bin'), '<f4').reshape(-1, 3); who = np.fromfile(os.path.join(OUT, 'who.bin'), '<i4'); own = np.fromfile(os.path.join(OUT, 'own.bin'), '<i4'); at = np.nonzero(who >= 0)[0]; M = M[at]; who = who[at]
+    src = np.concatenate([Z[f'{g}0'].astype('f').reshape(-1, 3) for g in J['groups']], 1); acc = np.zeros((len(at), src.shape[1]), 'f'); wt = np.zeros(len(at), 'f'); same = M[:, 2] < 1.001
+    def add(sel, x, y): i = np.clip(np.floor(y), 0, H - 1).astype(int) * W + np.clip(np.floor(x), 0, W - 1).astype(int); ok = own[i] == who[sel]; t = sel[ok]; acc[t] += src[i[ok]]; wt[t] += 1
+    a = np.nonzero(same)[0]; add(a, M[a, 0], M[a, 1]); b = np.nonzero(~same)[0]
+    for dy in (-.375, -.125, .125, .375):
+        for dx in (-.375, -.125, .125, .375): add(b, M[b, 0] + dx * M[b, 2], M[b, 1] + dy * M[b, 2])
+    ok = wt > 0; out = np.zeros((n * n, src.shape[1]), 'f'); mask = np.zeros(n * n, bool); out[at[ok]] = acc[ok] / wt[ok][:, None]; mask[at[ok]] = True; out = out.reshape(n, n, -1); mask = mask.reshape(n, n); av = out[mask].mean(0)
+    for _ in range(6):                                      # 往外補六圈，邊緣取樣才不會吃到黑；再外面填平均色
+        s = np.zeros_like(out); c = np.zeros((n, n), 'f')
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)): mm = np.roll(mask, (dy, dx), (0, 1)); s += np.roll(out, (dy, dx), (0, 1)) * mm[..., None]; c += mm
+        q = (~mask) & (c > 0); out[q] = s[q] / c[q][:, None]; mask |= q
+    out[~mask] = av; print('搬好第 0 頁', n, flush=True); return {g: out[..., i * 3:i * 3 + 3] for i, g in enumerate(J['groups'])}
 def lum(c): return c @ np.array([.2126, .7152, .0722], 'f')
 def run(OUT):
     J = json.load(open(os.path.join(OUT, 'bake.json'))); Z = np.load(os.path.join(OUT, 'raw.npz')); R = J['range']; k = J['neon0']
+    S = json.load(open(os.path.join(OUT, 'slim.json'))); J['page0'] = [S['page']] * 2
     for i, (w, h) in enumerate(J['pages']):
-        q = {g: Z[f'{g}{i}'].astype('f') for g in J['groups']}
+        if i == 0: w, h = J['page0']; q = move(OUT, Z, J, S)
+        else: q = {g: Z[f'{g}{i}'].astype('f') for g in J['groups']}
         if i == 1: T, J['wood'] = wood(OUT, w, h); q = {g: c / np.maximum(T, .15) for g, c in q.items()}; J['tile'] = TILE; json.dump(J, open(os.path.join(OUT, 'bake.json'), 'w'), indent=1)
         all_ = q['fire'] + q['bar'] + q['rest'] + q['neon'] * k + 1e-6; lum_ = lum(all_)
         fire = np.clip(lum(q['fire']) / lum_, 0, 1); bar = np.clip(lum(q['bar']) / lum_, 0, 1); neon = np.clip(q['neon'] * k / all_, 0, 1)

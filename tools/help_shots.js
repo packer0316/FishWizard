@@ -21,7 +21,7 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 /* key：種類；T：總倍率；extra：補在 BOSS 附近的怪；z：BOSS 站的縱深；t：表演開始後第幾秒拍；crop：裁切框；
  * seed：亂數種子（場上其他怪物的站位跟著變；BOSS 被擋住時換一個）。渲染倍率、出怪規則改了，同樣的秒數拍出來也會不一樣，要重挑。 */
 const SHOTS = [
-  { key: 'clown', T: 120, extra: ['book', 'fairy', 'brownie', 'owl'], z: -8, t: 22, crop: [0, 0, 1280, 720] },   // 紅心豪賭：第一人稱舉鏢對著霓虹鏢靶，小丑站在旁邊看
+  { key: 'clown', T: 120, extra: ['book', 'fairy', 'brownie', 'owl'], z: -8, t: 22.5, crop: [0, 0, 1280, 720] },   // 紅心豪賭：第一人稱舉鏢對著霓虹鏢靶，五秒倒數，小丑站在旁邊看
   { key: 'hippogriff', T: 150, extra: ['book', 'fairy', 'brownie', 'owl'], z: -8, t: 47.5, crop: [0, 0, 1280, 720] },   // 雲巔鬥法：最後一回合，兩道光在中間對撞
   { key: 'hydra', T: 300, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -10, t: 21.6, crop: [0, 0, 1280, 720] },
   { key: 'dragon', T: 150, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -10, t: 34.9, crop: [0, 0, 1280, 720] },   // 龍焰拉霸：最後一轉開出三個烈焰七

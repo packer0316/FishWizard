@@ -8,10 +8,10 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_veilmoor.js', 1285680], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 741646], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187427], ['assets/pack_portraits.js', 694977], ['assets/pack_sculpt.js', 8309949], ['assets/pack_slim.js', 1123313]];
+  var FILES = [['assets/pack_veilmoor.js', 1285680], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 741646], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187427], ['assets/pack_portraits.js', 694009], ['assets/pack_sculpt.js', 8309949], ['assets/pack_slim.js', 1120681]];
   FILES.push(['assets/pack_library.js', 139373]);
   FILES.push(['assets/pack_sfx_clown.js', 2171870]);      // 胖小丑「紅心豪賭」的音效（tools/sfx_clown.py）；js/sfx.js 會自動跟 pack_sfx.js 一起解碼
-  if (!/[?&]matcap=0/.test(location.search)) FILES.push(['assets/pack_matcap.js', 5570618], ['assets/pack_props.js', 3427345]);      // 角色、大獎道具改查光球圖（js/matcap.js、js/propcap.js）
+  if (!/[?&]matcap=0/.test(location.search)) FILES.push(['assets/pack_matcap.js', 5613730], ['assets/pack_props.js', 4203166]);      // 角色、大獎道具改查光球圖（js/matcap.js、js/propcap.js）
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
@@ -76,7 +76,7 @@
     { key: 'wizard', name: '玩家巫師', path: 'assets/models/wizard/PlayerWizard_v6.glb', size: 2053272, loaded: 0 },
     { key: 'brownie', name: '布朗尼家精', path: 'assets/models/brownie/Brownie_v5.glb', size: 516880, loaded: 0 },
     { key: 'cockatrice', name: '雞蛇', path: 'assets/models/cockatrice/Cockatrice_v4.glb', size: 867676, loaded: 0 },
-    { key: 'pub', name: '紅心酒館', path: 'assets/worlds/DartPub_v1.glb', size: 3353632, loaded: 0 }
+    { key: 'pub', name: '紅心酒館', path: 'assets/worlds/DartPub_v1.glb', size: 2613100, loaded: 0 }
   ];
   // ?lit=0：光影還沒烘進貼圖的原始場景（烘焙工具與對照用，見 js/lit.js），只有本機的 tools/serve.js 找得到
   if (/[?&]lit=0(?:&|$)/.test(location.search)) {

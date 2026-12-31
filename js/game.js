@@ -119,8 +119,9 @@
     kit.uniforms(m.inst, 0, 0, 0, 1, HIT_COL, DISS_COL);      // 實例是重複使用的：上一隻留下的閃光、溶解顏色要還原
     m.data = {};
     if (C.init) C.init(m);
-    place(m, 0);
-    m.yaw = Math.atan2(m.vx || dir, m.vz || 0);
+    // 一出來就面向自己要走的方向：位子是重複使用的，m.vx、m.vz 還留著上一隻的方向，不能直接拿來用（召喚直接放在場中，轉身會被看到）
+    place(m, 0); m.u += m.du / 60; place(m, 1 / 60); m.u -= m.du / 60; place(m, 0);
+    m.yaw = Math.atan2(m.vx, m.vz + Math.hypot(m.vx, m.vz) * (C.faceCam !== undefined ? C.faceCam : 0.35));
     G.count[def.id]++;
     return m;
   }

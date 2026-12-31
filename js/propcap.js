@@ -12,6 +12,7 @@
  *
  * 用法（在各道具的程式裡，網格建好之後）：SG.pcap.use('scaffold', mesh, { … })
  *   名字是 '貼圖/零件'：同一張貼圖可以放好幾個零件（wheel/frame、wheel/wedge…）；o.flat = 不用花紋貼圖，只換光；
+ *   o.uv = 貼圖座標直接用算式算（本來就有參數座標的東西：飛鏢、皮袋），不用攤平，也不用另外存網格資料
  *   o.fine = 近看的細紋（石頭的顆粒）不烘，另外疊一張細節貼圖，特寫才不會糊（o.deep = 凹凸加深幾倍）
  * 著色器裡的兩個記號：#ifndef PC_BAKED = 已經畫進貼圖、不用再算；#ifndef PC_BAKING = 會動的，烘的時候跳過 */
 (function () {
@@ -135,12 +136,12 @@ vec3 totalDiffuse = propLight(diffuseColor.rgb, roughnessFactor, metalnessFactor
       if (o.patch) f = o.patch(f);
       sh.fragmentShader = OFF + '#define PC_DULL ' + (o.dull === undefined ? 1 : o.dull).toFixed(2) + '\n' + M.LIGHT + SHINE + 'vec4 pcT = vec4(0.0), pcN = vec4(0.5, 0.5, 0.8, 0.2); float pcMask = 0.0;\n' + (baked ? 'varying vec2 vPcUv; uniform sampler2D uPcMap, uPcNor;\n' : '') + f;
       if (baked) v = v.replace('vM = aM; vD = aD;', o.fine ? 'vM = vec4(0.0); vD = aD;' : 'vM = vec4(0.0); vD = vec4(0.0, 0.0, 0.0, 1.0);');
-      sh.vertexShader = OFF + M.LAMP + (o.vhead || '') + '\n' + (baked ? 'attribute vec2 aPcUv; varying vec2 vPcUv;\n' : '') + put(v, '#include <project_vertex>', `#include <project_vertex>
+      sh.vertexShader = OFF + M.LAMP + (o.vhead || '') + '\n' + (baked ? (o.uv ? '' : 'attribute vec2 aPcUv; ') + 'varying vec2 vPcUv;\n' : '') + put(v, '#include <project_vertex>', `#include <project_vertex>
 vec3 pcN0 = normalize(transformedNormal);
 #ifdef DOUBLE_SIDED
 if (dot(pcN0, mvPosition.xyz) > 0.0) pcN0 = -pcN0;
 #endif
-vLamp = ${o.tip ? 'vec3(0.0)' : 'lamps(mvPosition.xyz, pcN0)'}; ${baked ? 'vPcUv = aPcUv;' : ''} ${o.vert || ''}`);
+vLamp = ${o.tip ? 'vec3(0.0)' : 'lamps(mvPosition.xyz, pcN0)'}; ${baked ? 'vPcUv = ' + (o.uv || 'aPcUv') + ';' : ''} ${o.vert || ''}`);
     };
     mat.needsUpdate = true;
   }
@@ -167,7 +168,7 @@ vLamp = ${o.tip ? 'vec3(0.0)' : 'lamps(mvPosition.xyz, pcN0)'}; ${baked ? 'vPcUv
     if (!P.on) return mesh;
     const page = key.split('/')[0], X = SG.assets.tex, tex = !o.flat && X['tex_pc_' + page + '_col'];
     let baked = null;
-    if (tex) { const k = mesh.geometry.uuid + key; let g = done.get(k); if (g === undefined) { g = geometry(key, mesh.geometry, o.fine); done.set(k, g); } if (g) { mesh.geometry = g; baked = { uPcMap: { value: tex }, uPcNor: { value: X['tex_pc_' + page + '_nor'] } }; } }
+    if (tex) { const k = mesh.geometry.uuid + key; let g = o.uv ? mesh.geometry : done.get(k); if (g === undefined) { g = geometry(key, mesh.geometry, o.fine); done.set(k, g); } if (g) { mesh.geometry = g; baked = { uPcMap: { value: tex }, uPcNor: { value: X['tex_pc_' + page + '_nor'] } }; } }
     const m = mesh.material; mesh.receiveShadow = false;
     if (m.userData.pc) return mesh;                           // 好幾個網格共用同一份材質
     if (baked && m.userData.u) (o.fine ? ['uDetB'] : ['uDetA', 'uDetB']).forEach(n => { if (m.userData.u[n]) m.userData.u[n].value = null; });

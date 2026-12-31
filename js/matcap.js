@@ -200,6 +200,10 @@ varying vec3 vNormal, vViewPosition, vRest;
 #ifdef MC_LIVE
 attribute vec4 aLive;
 varying vec4 vLive;
+varying vec4 vElb;
+/* 手肘的皺褶（胖小丑的袖子）：從上臂、前臂兩根骨頭算出彎了多少、往哪一邊彎。內側上下各擠出一坨、正中間陷下去，兩側往外撐；摺線是像素上畫的 */
+const vec3 EA = vec3(0.74104, -0.67094, 0.02003), EF = vec3(0.70219, -0.70219, 0.12038), ED = vec3(0.72363, -0.68855, 0.07040), EP = vec3(0.57954, 1.16359, -0.00839);
+float elbowBulge(float s, float co) { float a = abs(s), i = smoothstep(-0.5, 0.9, co); return 0.034 * i * exp(-pow((a - 0.064) / 0.034, 2.0)) - 0.018 * i * exp(-pow(s / 0.020, 2.0)) + 0.018 * (1.0 - co * co) * exp(-pow(s / 0.060, 2.0)); }
 #endif
 #ifdef MC_EYE
 attribute vec4 aEye;
@@ -214,11 +218,25 @@ void main() {
   vec3 objectNormal = normal;
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
+#ifdef MC_LIVE
+  vElb = vec4(0.0);
+  if (aLive.z > 0.5 && abs(aLive.w) < 0.1) {
+    vec3 f = vec3(position.x < 0.0 ? -1.0 : 1.0, 1.0, 1.0), A = EA * f, F = EF * f, D = ED * f, q = position - EP * f; mat3 X = mat3(boneMatX), Y = mat3(boneMatY);
+    vec3 u = normalize(X * A), v = normalize(Y * F); float s = aLive.y * 0.4, k = smoothstep(0.35, 1.75, acos(clamp(dot(u, v), -1.0, 1.0)));
+    if (k > 0.002) {
+      vec3 c1 = v * X, c2 = -u * Y; c1 -= A * dot(c1, A); c2 -= F * dot(c2, F); q -= D * dot(q, D);
+      vElb = vec4(k, s, dot(normalize(q), normalize(mix(normalize(c1), normalize(c2), smoothstep(-0.05, 0.05, s)))), 0.0);
+    }
+  }
+#endif
 #ifdef MC_PLEAT
   { mat3 pm = mat3(skinMatrix); objectNormal = mat3(cross(pm[1], pm[2]), cross(pm[2], pm[0]), cross(pm[0], pm[1])) * normal; }
 #endif
   vNormal = normalize(normalMatrix * objectNormal);
   vec3 transformed = position;
+#ifdef MC_LIVE
+  if (vElb.x > 0.0) transformed += normal * (vElb.x * elbowBulge(vElb.y, vElb.z));
+#endif
   #include <skinning_vertex>
   #include <project_vertex>
 #ifdef MC_LIFT
@@ -266,6 +284,7 @@ float nz(vec2 p){ return texture2D(uNoiseT, p).r; }
 float fade(float px, float a, float b){ return 1.0 - smoothstep(a, b, px); }
 #endif
 #ifdef MC_LIVE                            // 胖小丑：頭髮、眼睛、荷葉邊即時算，近看才利
+varying vec4 vElb;                        // 手肘：彎多少、離手肘多遠、朝內側多少
 varying vec4 vLive;                       // 著色器要的座標、哪一種（0 查圖、0.25 髮根那一團、0.5 髮片、0.75 荷葉邊、1 眼睛，負的 = 左眼）
 float h1(float n){ return fract(sin(n * 91.345) * 47453.5453); }
 float nz(vec2 p){ return texture2D(uNoiseT, p).r; }
@@ -335,6 +354,14 @@ ${thin}
 #ifdef MC_LIVE
   if (lk > 0.1) {
 ${live}
+  } else if (vElb.x > 0.01) {              // 手肘的皺褶：摺線從彎進去的那一點放射出去，越靠內側越深；袖子被擠在一起，摺縫裡暗
+    float d = (1.0 - vElb.z) * 0.066, s = vElb.y, r = length(vec2(s, d)), n = nz(vec2(vRest.z * 3.0 + vRest.x * 1.5, vRest.y * 3.0)) - 0.5, near = 1.0 - smoothstep(0.050, 0.175, r), an = atan(s, d + 0.012) * 3.2 + 1.5 * n + s * 20.0;
+    float w = abs(sin(an)), w2 = abs(sin(an * 1.9 + 1.0)); w = 1.0 - (1.0 - w) * (1.0 - w); w2 = 1.0 - (1.0 - w2) * (1.0 - w2);
+    float k = vElb.x * near * (0.35 + 0.65 * smoothstep(-0.8, 0.6, vElb.z)), a = abs(s), i = smoothstep(-0.5, 0.9, vElb.z);
+    float H = k * (0.020 * w + 0.006 * w2) + vElb.x * (0.034 * i * exp(-pow((a - 0.064) / 0.034, 2.0)) - 0.018 * i * exp(-pow(s / 0.020, 2.0)) + 0.018 * (1.0 - vElb.z * vElb.z) * exp(-pow(s / 0.060, 2.0)));
+    vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), r1 = cross(q1, normal), r2 = cross(normal, q0); float det = dot(q0, r1), sc = length(q0) / max(length(dFdx(vRest)), 1e-6); vec3 gr = sign(det) * sc * (dFdx(H) * r1 + dFdy(H) * r2);
+    gr *= min(1.0, 1.1 * abs(det) / max(length(gr), 1e-9)); normal = normalize(abs(det) * normal - gr);
+    base *= (1.0 - 0.62 * k * (1.0 - w) * (1.0 - w)) * (1.0 - 0.22 * k * (1.0 - w2)) * (1.0 - 0.60 * vElb.x * i * exp(-pow(s / 0.020, 2.0)) * exp(-pow(d / 0.06, 2.0)));
   }
 #endif
 #ifdef MC_EYE
@@ -397,7 +424,7 @@ ${pearl}
         if (id === 8) { L[i * 4] = k(aS[s] / 2); L[i * 4 + 1] = k(aS[s + 1]); L[i * 4 + 2] = k(aS[s + 2]); L[i * 4 + 3] = k(aU[s] > 0.5 ? 0.5 : 0.25); }
         else if (id === 5) { const l = Math.hypot(aS[s], aS[s + 1], aS[s + 2]) || 1; for (let j = 0; j < 3; j++) L[i * 4 + j] = k(aS[s + j] / l); L[i * 4 + 3] = aU[s] < 0 ? -32767 : 32767; }
         else if (id === 11) { L[i * 4] = 32767; L[i * 4 + 1] = k(aS[s + 1]); L[i * 4 + 2] = k(aS[s + 2] / 4); L[i * 4 + 3] = k(0.75); }
-        else if (id === 0 || id === 9) L[i * 4] = 32767;      // 布料：織紋
+        else if (id === 0 || id === 9) { L[i * 4] = 32767; if (id === 0 && aU[s + 3] > 0.5) { L[i * 4 + 1] = k(aU[s + 2] / 0.4); L[i * 4 + 2] = 32767; } }      // 布料：織紋；袖子另外記離手肘多遠
       }
       set('aLive', L, 4, true);
     }

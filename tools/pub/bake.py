@@ -11,7 +11,7 @@ CAMS = {'eye': (0, 2.72, .25), 'mid': (2.2, 3.2, 4.2), 'bar': (-.4, 2.7, 1.6), '
 
 def views(g):
     """會看到東西的鏡位，權重 = 重要程度"""
-    S = g['SHOTS']; V = [(S[k][0], S[k][1], S[k][2], w) for k, w in (('eye24', .62), ('eye', .8), ('face', .45), ('table', .8), ('back', .8), ('wide', 1), ('crane0', .8), ('crane1', 1), ('bar', 1), ('door', .8), ('crowd', .8), ('fire', .9), ('m4', .6), ('right', .8))]
+    S = g['SHOTS']; V = [(S[k][0], S[k][1], S[k][2], w) for k, w in (('eye24', .62), ('eye', .8), ('face', .45), ('table', .8), ('back', .8), ('wide', 1), ('crane0', .8), ('crane1', 1), ('bar', 1), ('door', .8), ('fire', .9), ('m4', .6), ('right', .8))]
     return V
 def oidn():
     d = os.path.join(os.path.dirname(bpy.app.binary_path), 'blender.shared'); os.add_dll_directory(d); L = ctypes.CDLL(os.path.join(d, 'OpenImageDenoise.dll')); P = ctypes.c_void_p; Z = ctypes.c_size_t
@@ -170,4 +170,3 @@ def run(g):
     for n, L in M.items():
         E = np.concatenate(L).astype('f'); u, ix = np.unique(E, axis=0, return_inverse=True); u.astype('<f4').tofile(os.path.join(OUT, n + '.v.bin')); ix.astype('<u4').tofile(os.path.join(OUT, n + '.i.bin')); info['mesh'][n] = {'verts': len(u), 'tris': len(ix) // 3}
     json.dump(info, open(os.path.join(OUT, 'bake.json'), 'w'), indent=1); log(info['mesh'], '總面數', sum(m['tris'] for m in info['mesh'].values()))
-    import compose; compose.run(OUT)

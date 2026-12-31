@@ -601,7 +601,7 @@
     dragon: [[0.02, 'act.dragon']], hydra: [[0.3, 'act.hydra']],
     miser: [[0.28, 'act.miser'], [0.57, 'act.miser.shake']],  // 錢袋往上一顛、接著左右晃（creatures/miser.js 的特殊動作）
     hippogriff: [[0.1, 'hippo.wingbig'], [0.2, 'act.hippogriff'], [0.76, 'hippo.land']],     // 人立、張翅長嘯、前腳落地
-    clown: [[0.07, 'act.clown'], [0.43, 'whoosh'], [0.62, 'act.clown.pose']]                 // 五顆球丟得老高、踮腳轉一圈、張手亮相
+    clown: [[0.08, 'act.clown'], [0.42, 'whoosh'], [0.555, 'act.clown.pose']]                // 五顆球丟得老高、踮腳轉一圈、張手亮相
   };
   var STEP = { giant: [0, 1.0], treant: [0, 0.85], dragon: [Math.PI / 2, 1.15], hydra: [Math.PI / 2, 1.0] };   // [腳落地的相位, 音量]
   var ARRIVE = { giant: 'arrive.giant', dragon: 'arrive.dragon', hydra: 'arrive.hydra', hippogriff: 'hippo.screech', clown: 'arrive.clown' };
@@ -624,8 +624,9 @@
       }
       var L = ACT[k];
       if (m.act === 1 && L) {
-        for (var j = 0; j < L.length; j++) if (a.at < L[j][0] && m.actT >= L[j][0]) X.play(L[j][1], at(m));
-        a.at = m.actT;
+        var ak = m.data.actK === undefined ? m.actT : m.data.actK;      // 小丑的特技會先等拋球的節拍，進度自己算
+        for (var j = 0; j < L.length; j++) if (a.at < L[j][0] && ak >= L[j][0]) X.play(L[j][1], at(m));
+        a.at = ak;
       } else a.at = 0;
       if (k === 'dragon') {                      // 平常的噴火：actHit 之後到 0.82
         var on = m.act === 1 && m.actT >= 0.35 && m.actT < 0.82;

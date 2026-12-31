@@ -1,5 +1,5 @@
 /* 鷹嘴獸（神話裡的 Hippogriff，原創造型）：前半是鷹、後半是馬。肩高約 1.95 公尺、抬頭時頭頂約 2.8 公尺、翼展約 8.4 公尺；腳底 y = 0、+z 朝前。L = -x、R = +x（從正面看，L 在畫面左邊）。
- * 身上揹著馬鞍、兩側各三支卷軸、臀側兩大袋財寶，戴著胸甲、額飾、翅膀肩甲與腳環（古舊的真金）。含全部裝備不到 1 萬面、一個蒙皮網格（畫面一次＋影子一次繪製）。
+ * 身上揹著馬鞍、兩側各三支卷軸、臀側兩大袋財寶，戴著胸甲、額飾與腳環（古舊的真金）。含全部裝備不到 1 萬面、一個蒙皮網格（畫面一次＋影子一次繪製）。
  *
  * 做法：
  *   雕塑（SDF）  身體、鷹腳、馬蹄、顱骨（含上喙）、下喙、馬鞍、袋子，各一塊（buildBody …）；頭在「頭部局部座標」裡雕（原點 = 頭頸關節、+z = 喙、+y = 頭頂），再放大 HS 倍裝上去。
@@ -457,14 +457,6 @@
     X.grid(col.length - 1, 1, over, { out: UP });
     X.grid(col.length - 1, 3, bot, { out: [0, -1, 0], soft: -1 });
     for (var i = 0; i < NF; i++) flight(X, id, s, i);
-    // 肩上的金甲：三片疊在一起的薄金片，跟著上臂
-    for (i = 0; i < 3; i++) (function (n) {
-      X.grid(3, 2, function (a, b) {
-        var u = a / 3, v = b / 2, ci = 0.45 + n * 0.62 + v * 0.95, c0 = Math.min(11, Math.floor(ci)), f = ci - c0, r = lerp(0.80, 2.70 - 0.12 * n, u), j = Math.min(3, Math.floor(r)), g = r - j;
-        var q = lerp3(lerp3(top(c0, j).p, top(c0, j + 1).p, g), lerp3(top(c0 + 1, j).p, top(c0 + 1, j + 1).p, g), f), arch = Math.sin(PI * u);
-        return { p: add(q, UP, 0.018 + 0.012 * (1 - v) + 0.016 * arch), b: id([['wa', 1]]), S: [(u - 0.5) * 0.34, (v - 0.5) * 0.2, Math.min(u, 1 - u, 1 - v) * 0.3, 11], U: [1, n, 0, 0], m: GOLD };
-      }, { out: UP });
-    })(i);
   }
   var GOLD = [0.34, 1, 0, 0], GEM = [0.10, 0, 0, 0], LEATHER = [0.55, 0, 0, 0.05], CLOTH = [0.9, 0, 0, 0.25], PAPER = [0.82, 0, 0, 0.1];
 
@@ -1090,18 +1082,17 @@ ${PEARL_GLSL(L)}
   function PEARL_GLSL(L) { return `
         float x = vS.x / 0.030, u = fract(x) - 0.5, v = vS.y * 0.55, far = smoothstep(0.20, 0.62, fwidth(x)), r = length(vec2(u, v)) * 2.0; if (mix(r - 1.02, abs(v) - 0.42, far) > 0.0) discard;
         float h = sqrt(max(0.0, 1.0 - r * r)); c = mix(${L(0x8a8078)}, ${L(0xd9d2c4)}, mix(h, 0.7, far)); c = mix(c, ${L(0xc9b0a6)}, 0.35 * (1.0 - h) * (1.0 - far)); gH = 0.0145 * h * (1.0 - far); hpR = 0.18; hpM = 0.0;`; }
-  /* 黃金：底色 × 氧化 × 刻紋 × 磨痕。U.x：0 素面、1 肩甲的羽狀刻紋、2 頸環（一片片的飾板）、3 胸甲與額飾的渦卷、4 回紋、5 錢幣、6 小珠 */
+  /* 黃金：底色 × 氧化 × 刻紋 × 磨痕。U.x：0 素面、2 頸環（一片片的飾板）、3 胸甲與額飾的渦卷、4 回紋、5 錢幣、6 小珠 */
   function GOLD_GLSL(L) { return `
       vec2 g = vS.xy; float d = vS.z, pd = max(fwidth(g.x), fwidth(g.y)), en = 0.0, rs = 0.0, rim = 1.0 - smoothstep(0.006, 0.010 + pd, d);
-      if (kd > 0.5 && kd < 1.5) { float x = g.x * 21.0, cx = floor(x), l = x - cx - 0.5, y = (g.y + 0.10) * 5.0, tpv = 0.80 - 0.9 * l * l * 1.3; en = max(1.0 - smoothstep(0.03, 0.10, 0.5 - abs(l)) * step(y, tpv + 0.02), (1.0 - smoothstep(0.02, 0.06, abs(l))) * step(y, tpv)); en = max(en * step(y, tpv + 0.05), 1.0 - smoothstep(0.02, 0.05, abs(y - tpv))); en = max(en, 1.0 - smoothstep(0.0, 0.003 + pd, abs(d - 0.017))); rs = 1.0 - 4.0 * l * l; en *= fade(pd * 21.0, 0.35, 1.0); }
-      else if (kd > 1.5 && kd < 2.5) { float x = g.x / 0.128, u = (fract(x) - 0.5) * 0.128, y = g.y * d; float sm1 = 1.0 - smoothstep(0.002, 0.005 + pd, 0.064 - abs(u)), r = length(vec2(u, y)); en = max(sm1, (1.0 - smoothstep(0.0, 0.004 + pd, abs(r - 0.026))) * 0.9); en = max(en, (1.0 - smoothstep(0.0, 0.003 + pd, abs(abs(y) - d * 0.80))) * 0.8); float st = 0.5 + 0.5 * cos(atan(y, u) * 6.0); en = max(en, (1.0 - smoothstep(0.004, 0.018, r * (1.2 - 0.6 * st))) * 0.0 + step(r, 0.022) * smoothstep(0.45, 0.2, st) * 0.7); rs = 1.0 - smoothstep(0.012, 0.024, r); d = (1.0 - abs(g.y)) * d; rim = 1.0 - smoothstep(0.004, 0.008 + pd, d); en *= fade(pd / 0.012, 0.5, 1.6); }
+      if (kd > 1.5 && kd < 2.5) { float x = g.x / 0.128, u = (fract(x) - 0.5) * 0.128, y = g.y * d; float sm1 = 1.0 - smoothstep(0.002, 0.005 + pd, 0.064 - abs(u)), r = length(vec2(u, y)); en = max(sm1, (1.0 - smoothstep(0.0, 0.004 + pd, abs(r - 0.026))) * 0.9); en = max(en, (1.0 - smoothstep(0.0, 0.003 + pd, abs(abs(y) - d * 0.80))) * 0.8); float st = 0.5 + 0.5 * cos(atan(y, u) * 6.0); en = max(en, (1.0 - smoothstep(0.004, 0.018, r * (1.2 - 0.6 * st))) * 0.0 + step(r, 0.022) * smoothstep(0.45, 0.2, st) * 0.7); rs = 1.0 - smoothstep(0.012, 0.024, r); d = (1.0 - abs(g.y)) * d; rim = 1.0 - smoothstep(0.004, 0.008 + pd, d); en *= fade(pd / 0.012, 0.5, 1.6); }
       else if (kd > 2.5 && kd < 3.5) { vec2 q = vec2(abs(g.x), g.y) * 19.0; float w1 = q.x + 0.9 * sin(q.y * 1.35), w2 = q.y + 0.9 * sin(q.x * 1.7 + 0.6), e1 = abs(sin(w1 * 1.7) * cos(w2 * 1.5)); en = (1.0 - smoothstep(0.10, 0.30, e1)) * smoothstep(0.012, 0.018, d); en = max(en, 1.0 - smoothstep(0.0, 0.0035 + pd, abs(d - 0.013))); rs = smoothstep(0.35, 0.9, e1); en *= fade(pd * 19.0, 0.4, 1.3); }
       else if (kd > 3.5 && kd < 4.5) { float x = fract(g.x * 21.0), y = clamp((g.y + 0.028) / 0.056, 0.0, 1.0), k = min(min(abs(x - 0.5), abs(y - 0.5) * 1.4), abs(max(abs(x - 0.5), abs(y - 0.5)) - 0.36)); en = (1.0 - smoothstep(0.05, 0.12, k)) * fade(pd * 21.0, 0.3, 0.9); en = max(en, (1.0 - smoothstep(0.0, 0.0035 + pd, abs(d - 0.011))) * 0.8); }
       else if (kd > 4.5 && kd < 5.5) { float r = length(g); en = max(1.0 - smoothstep(0.03, 0.09, abs(r - 0.80)), (1.0 - smoothstep(0.05, 0.12, abs(length(g - vec2(0.1, 0.05)) - 0.34))) * 0.8); rs = 1.0 - r; }
       else if (kd > 5.5) { float x = fract(g.x / 0.021) - 0.5; float r = length(vec2(x * 0.021, g.y * 0.0125)) / 0.0085; en = smoothstep(0.75, 1.05, r); rs = 1.0 - min(1.0, r); rim = 0.0; en *= fade(pd / 0.021, 0.3, 0.9); }
       float wear = smoothstep(0.35, 0.75, n2 * 0.6 + n1 * 0.5), ox = smoothstep(0.52, 0.25, n1 * 0.7 + n2 * 0.35), sc = nz(vec2(g.x * 3.0 + g.y * 9.0, g.y * 0.9 - g.x * 0.4) + n1);
       c = mix(${L(0x9c7430)}, ${L(0xd2a857)}, wear); c = mix(c, ${L(0x4a3a1c)}, ox * 0.65); c = mix(c, ${L(0x20170a)}, clamp(en, 0.0, 1.0) * 0.86); c = mix(c, ${L(0xdcb768)}, rim * 0.6 * (1.0 - en));                   // 凸處磨亮、溝裡積垢
-      hpM = 0.92 - 0.35 * max(ox * 0.6, en * 0.7); hpR = mix(kd > 0.5 && kd < 1.5 ? 0.46 : 0.34, 0.56, ox) + 0.16 * (sc - 0.5) + 0.25 * en; gH = 0.0026 * rs - 0.0030 * en + 0.003 * rim + 0.0012 * (n2 - 0.5);
+      hpM = 0.92 - 0.35 * max(ox * 0.6, en * 0.7); hpR = mix(0.34, 0.56, ox) + 0.16 * (sc - 0.5) + 0.25 * en; gH = 0.0026 * rs - 0.0030 * en + 0.003 * rim + 0.0012 * (n2 - 0.5);
       float ch = uFx.x; if (ch > 0.01) hpE += vec3(0.20, 0.46, 1.0) * ch * clamp(en, 0.0, 1.0) * (0.10 + 0.60 * bolt(vec2(R.x + R.z, R.y) * 7.0, T * 2.4)); /* 刻紋裡的電光：一段一段竄過去，不是整片亮 */`; }
 
   /* ==================================================================== 鍊子：胸前與臀部的垂鍊、袋口的珍珠項鍊與金鍊

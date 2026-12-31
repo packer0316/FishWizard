@@ -135,9 +135,11 @@ vec3 neon(vec3 p, vec3 N, vec3 V, vec3 base, float rough, float metal, float occ
   vec3 sp = -vViewPosition, sx = dFdx(sp), sy = dFdy(sp), R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1);
   vec2 dH = vec2(dFdx(gH), dFdy(gH)); vec3 gr = sign(det) * (dH.x * R1 + dH.y * R2);
   normal = normalize(abs(det) * normal - gr);
-}
+}`, SOFT = `
 { vec3 aaX = dFdx(normal), aaY = dFdy(normal); float aaV = min(0.45, 3.0 * (dot(aaX, aaX) + dot(aaY, aaY))); roughnessFactor = sqrt(clamp(roughnessFactor * roughnessFactor + aaV, 0.0, 1.0)); }`;
   /* 一份材質：surf 是著色器片段，要寫 c（底色）、gR 粗糙、gM 金屬、gH 高低（世界單位）、gE 自發光、gO 遮蔽。
+   * bake = 貼圖裡的名字（'dartkit/dart' 這種，花紋由 node tools/props 畫好）：網格建好之後要呼叫 wear(mesh)；live = 有烘好的圖時還要即時算的片段
+   *   烘的時候 gK 存進顏色圖的透明度（平常是遮蔽 gO；飛鏢是霓虹邊），讀回來也叫 gK
    * o：u 自己的參數、vhead / vnorm / vert / vend 頂點、head 片段宣告、surf、post（算完光之後）、lamp（吃霓虹，預設吃）、light（給 pcap 的設定） */
   function material(key, o) {
     const m = new T.MeshStandardMaterial(Object.assign({ roughness: 1, metalness: 1, side: T.FrontSide }, o.mat)), lamp = o.lamp !== false;
@@ -148,18 +150,24 @@ vec3 neon(vec3 p, vec3 N, vec3 V, vec3 base, float rough, float metal, float occ
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvK = aK; vLp = position; vLn = normal;\n' + (o.vnorm || ''))
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (o.vert || ''))
         .replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix * ' + (o.inst ? 'instanceMatrix * ' : '') + 'vec4(transformed, 1.0)).xyz;\n' + (o.vend || ''));
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vK; varying vec3 vWp, vLp, vLn; float gH = 0.0, gR = 0.7, gM = 0.0, gO = 1.0; vec3 gE = vec3(0.0);\n' + GL + (o.head || ''))
-        .replace('#include <map_fragment>', '{ vec3 c = vec3(0.5);\n' + o.surf + '\ndiffuseColor.rgb = max(c, vec3(0.0)); }')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vK; varying vec3 vWp, vLp, vLn; float gH = 0.0, gR = 0.7, gM = 0.0, gO = 1.0, gK = -1.0; vec3 gE = vec3(0.0);\n' + GL + (o.head || ''))
+        .replace('#include <map_fragment>', (o.bake ? '#ifdef PC_BAKED\n{ pcT = texture2D(uPcMap, vPcUv); pcN = texture2D(uPcNor, vPcUv); vec3 c = pcT.rgb; gK = clamp((pcT.a - 0.2) * 1.25, 0.0, 1.0); gR = pcN.b; gM = clamp((pcN.a - 0.2) * 1.25, 0.0, 1.0);\n' + (o.live || 'gO = gK;') + '\ndiffuseColor.rgb = max(c, vec3(0.0)); }\n#else\n' : '') + '{ vec3 c = vec3(0.5);\n' + o.surf + '\ndiffuseColor.rgb = max(c, vec3(0.0)); }' + (o.bake ? '\n#endif' : ''))
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.06, 1.0);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gM;')
-        .replace('#include <normal_fragment_maps>', o.flat ? '' : BUMP)
-        .replace('#include <emissivemap_fragment>', `gN = normalize((vec4(normal, 0.0) * viewMatrix).xyz); totalEmissiveRadiance += gE;\n${lamp ? (o.self ? 'if (!(' + o.self + ')) ' : '') + 'totalEmissiveRadiance += neon(vWp, gN, normalize(cameraPosition - vWp), diffuseColor.rgb, roughnessFactor, metalnessFactor, gO);\n' : ''}diffuseColor.rgb *= gO;`)
+        .replace('#include <normal_fragment_maps>', o.flat ? '' : '/*PC_NORMAL*/' + BUMP + '/*PC_END*/' + SOFT)
+        .replace('#include <emissivemap_fragment>', `gN = normalize((vec4(normal, 0.0) * viewMatrix).xyz); totalEmissiveRadiance += gE;\n${lamp ? (o.self ? 'if (!(' + o.self + ')) ' : '') + 'totalEmissiveRadiance += neon(vWp, gN, normalize(cameraPosition - vWp), diffuseColor.rgb, roughnessFactor, metalnessFactor, gO);\n' : ''}
+#ifndef PC_BAKING
+diffuseColor.rgb *= gO;
+#endif`)
         .replace('#include <output_fragment>', (o.post || '') + '\n#include <output_fragment>');
       if (o.nofog) s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '');
     };
     const PL = 'vec3 totalDiffuse = propLight(diffuseColor.rgb, roughnessFactor, metalnessFactor, normal, pcV), totalSpecular = vec3(0.0);';
-    return SG.pcap.light(m, Object.assign({ env: .8 }, o.light, o.self ? { patch: s => { if (s.indexOf(PL) < 0) { console.warn('[darts] 光球圖的接點改過了，靶面會多算一份反光'); return s; } return s.replace(PL, `vec3 totalDiffuse, totalSpecular = vec3(0.0);
-  if (${o.self}) { float sh = max(dot(normal, vec3(-0.30, 0.70, 0.648)), 0.0); sh *= sh; sh *= sh; totalDiffuse = diffuseColor.rgb * (0.05 + 0.10 * max(normal.y * 0.6 + 0.4, 0.0) + 0.45 * metalnessFactor * sh) + vec3(0.020, 0.015, 0.011) * sh * sh; } else totalDiffuse = propLight(diffuseColor.rgb, roughnessFactor, metalnessFactor, normal, pcV);`); } } : null));
+    const lit = Object.assign({ env: .8 }, o.light, o.self ? { patch: s => { if (s.indexOf(PL) < 0) { console.warn('[darts] 光球圖的接點改過了，靶面會多算一份反光'); return s; } return s.replace(PL, `vec3 totalDiffuse, totalSpecular = vec3(0.0);
+  if (${o.self}) { float sh = max(dot(normal, vec3(-0.30, 0.70, 0.648)), 0.0); sh *= sh; sh *= sh; totalDiffuse = diffuseColor.rgb * (0.05 + 0.10 * max(normal.y * 0.6 + 0.4, 0.0) + 0.45 * metalnessFactor * sh) + vec3(0.020, 0.015, 0.011) * sh * sh; } else totalDiffuse = propLight(diffuseColor.rgb, roughnessFactor, metalnessFactor, normal, pcV);`); } } : null);
+    if (!o.bake) return SG.pcap.light(m, lit);
+    m.userData.wear = [o.bake, Object.assign(lit, o.pc)]; return m;
   }
+  const wear = mesh => { const w = mesh.material.userData.wear; SG.pcap.use(w[0], mesh, w[1]); return mesh; };
 
   /* ---------- 堆面用的小工具：p 位置、n 法線、k = (種類, 遮蔽, u, v)、x = 額外四個數 ---------- */
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
@@ -264,7 +272,7 @@ vec3 neon(vec3 p, vec3 N, vec3 V, vec3 base, float rough, float metal, float occ
     for (let i = 0; i < 22; i++) { const a = BU.uSegA.value[i]; a.w = Math.max(0, a.w - dt * (a.w > .5 ? 1.5 : .75)); a.z += (usedTo[i] - a.z) * Math.min(1, dt * 5); }
     const h = BU.uHit.value; if (h.w > 0) { h.z += dt; if (h.z > 2.4) h.w = 0; }
     ringHold = Math.max(0, ringHold - dt); ringA += ((ringHold > 0 ? .92 : 0) - ringA) * Math.min(1, dt * (ringHold > 0 ? 14 : 2.5)); U.uRingC.value.set(ringTo[0], ringTo[1], ringTo[2], ringA);
-    U.uRingP.value.set(chargeK >= 0 ? clamp(chargeK, .002, .998) : revealK, chargeK >= 0 ? 1 : 0, 0, ringA * .5); { const p = BU.uPeek.value; p.z += (darkTo - p.z) * (1 - Math.exp(-dt * darkV * 2)); if (Math.abs(darkTo - p.z) < .004) p.z = darkTo; if (air) air.visible = p.z < .9; }
+    U.uRingP.value.set(chargeK >= 0 ? clamp(chargeK, .002, .998) : revealK, chargeK >= 0 ? 1 : 0, 0, ringA * .5); { const p = BU.uPeek.value; p.z += (darkTo - p.z) * (1 - Math.exp(-dt * darkV * 2)); if (Math.abs(darkTo - p.z) < .004) p.z = darkTo; if (air) air.visible = p.z < .9 && board.visible; }
     if (B.jolt > 0) { B.jolt = Math.max(0, B.jolt - dt * 2.6); const w = Math.sin(t * 62) * B.jolt * B.jolt; BU.uJolt.value.copy(shakeV).multiplyScalar(w * .011); } else BU.uJolt.value.set(0, 0, 0);
     if (U.uBurst.value > 0) { const q = U.uBurst.value * .006; BU.uJolt.value.x += Math.sin(t * 71) * q; BU.uJolt.value.y += Math.cos(t * 83) * q; }
     const s = BU.uScr.value; s.x = Math.min(1.2, s.x + dt * .95); s.y = Math.min(1.2, s.y + dt * .95);
@@ -293,17 +301,17 @@ vec3 neon(vec3 p, vec3 N, vec3 V, vec3 base, float rough, float metal, float occ
 
   /* ---------- 造型 ---------- */
   function boardGeo() {
-    const P = new Pile(), Z = [0, 0, 0, 0], rd = 225.5 * MM, n = 72;
+    const P = new Pile(), rd = 225.5 * MM, n = 56;
     // 靶面：中心一點加兩圈（圈越多，震動時越平順；其實是平的）
     const c = P.v([0, 0, 0], [0, 0, 1], [0, 1, 0, 0]), ring = (r, z, nx, nz, kind, ao) => { const b = P.p.length / 3; for (let i = 0; i <= n; i++) { const a = i / n * TAU, s = Math.sin(a), q = Math.cos(a); P.v([s * r, q * r, z], unit([s * nx, q * nx, nz]), [kind, ao, a, 0]); } return b; };
     const join = (a, b) => { for (let i = 0; i < n; i++) P.i.push(a + i, b + i, b + i + 1, a + i, b + i + 1, a + i + 1); };
     const r0 = ring(219 * MM, 0, 0, 1, 0, 1); for (let i = 0; i < n; i++) P.tri(c, r0 + i + 1, r0 + i); const tri = P.i; for (let i = tri.length - n * 3; i < tri.length; i += 3) { const x = tri[i + 1]; tri[i + 1] = tri[i + 2]; tri[i + 2] = x; }
     join(ring(219 * MM, 0, .3, 1, 1, 1), ring(rd - .004, -.006, 1, 1, 1, 1)); join(ring(rd - .004, -.006, 1, 1, 1, 1), ring(rd, -.024, 1, .1, 1, .9)); join(ring(rd, -.024, 1, 0, 1, .9), ring(rd, -.16, 1, 0, 1, .35));
     // LED 燈環：霧面燈罩（半圓截面）＋後面的金屬座
-    const tr = .024; P.surf(96, 7, (u, v) => { const a = u * TAU, q = mix(-.15, Math.PI + .15, v), e = [Math.sin(a), Math.cos(a)], cr = -Math.cos(q), cz = Math.sin(q); return { p: [e[0] * (RL + cr * tr), e[1] * (RL + cr * tr), .046 + cz * tr], n: [e[0] * cr, e[1] * cr, cz], k: [2, 1, a, v] }; }, true);
+    const tr = .024; P.surf(72, 5, (u, v) => { const a = u * TAU, q = mix(-.15, Math.PI + .15, v), e = [Math.sin(a), Math.cos(a)], cr = -Math.cos(q), cz = Math.sin(q); return { p: [e[0] * (RL + cr * tr), e[1] * (RL + cr * tr), .046 + cz * tr], n: [e[0] * cr, e[1] * cr, cz], k: [2, 1, a, v] }; }, true);
     const prof = [[-.030, .010], [-.030, .040], [-.024, .046], [.024, .046], [.030, .040], [.034, -.02], [.034, -.15]];
     for (let q = 0; q < prof.length - 1; q++) { const A = prof[q], b = prof[q + 1], N = unit([-(b[1] - A[1]) * -1, 0, (b[0] - A[0])]), nn = [(A[1] - b[1]) * (q < 2 ? 1 : -1) * (q < 2 ? -1 : 1), b[0] - A[0]]; const nx = q < 2 ? -Math.abs(b[1] - A[1]) : Math.abs(A[1] - b[1]) * (q > 2 ? 1 : 0), nz = Math.abs(b[0] - A[0]); join(ring(RL + A[0], A[1], nx || 0, nz || .001, 3, .9), ring(RL + b[0], b[1], nx || 0, nz || .001, 3, q === 5 ? .4 : .9)); }
-    P.surf(48, 1, (u, v) => { const a = u * TAU; return { p: [Math.sin(a) * (RL - .030), Math.cos(a) * (RL - .030), mix(-.15, .010, v)], n: [-Math.sin(a), -Math.cos(a), 0], k: [3, mix(.25, .8, v), a, v] }; });
+    P.surf(n, 1, (u, v) => { const a = u * TAU; return { p: [Math.sin(a) * (RL - .030), Math.cos(a) * (RL - .030), mix(-.15, .010, v)], n: [-Math.sin(a), -Math.cos(a), 0], k: [3, mix(.25, .8, v), a, v] }; });
     // 櫃子：內襯、外框線板、外側
     const I = .755, O = .865, zb = -.155; P.face([[-I, -I, zb], [I, -I, zb], [I, I, zb], [-I, I, zb]], 4, .8, [[-I, -I], [I, -I], [I, I], [-I, I]]);
     const sq = s => [[-s, -s], [s, -s], [s, s], [-s, s]]; P.mould(sq(I), [[0, zb], [0, .030], [.010, .050], [.024, .056], [.036, .046], [.046, .046], [.056, .060], [.084, .066], [.102, .058], [O - I, .036], [O - I, -.29]], 5, .95);
@@ -311,23 +319,26 @@ vec3 neon(vec3 p, vec3 N, vec3 V, vec3 base, float rough, float metal, float occ
     // 底下的托架：一條線板
     P.face([[-O - .03, -O - .035, .085], [O + .03, -O - .035, .085], [O + .03, -O, .085], [-O - .03, -O, .085]], 5, .9, [[0, 0], [1.8, 0], [1.8, .04], [0, .04]]); P.face([[-O - .03, -O, .085], [O + .03, -O, .085], [O + .03, -O, -.28], [-O - .03, -O, -.28]], 5, .8, [[0, .1], [1.8, .1], [1.8, .4], [0, .4]]); P.face([[-O - .03, -O - .035, -.28], [O + .03, -O - .035, -.28], [O + .03, -O - .035, .085], [-O - .03, -O - .035, .085]], 5, .4, [[0, .5], [1.8, .5], [1.8, .8], [0, .8]]);
     // 冠頂：中間高、兩肩捲下來
-    const top = x => { const q = Math.abs(x) / .9; return O + .035 + .175 * (1 - smooth(.10, .95, q)) + .030 * Math.exp(-Math.pow(q / .10, 2)) + .018 * Math.exp(-Math.pow((q - .90) / .06, 2)); }, nx = 40;
-    P.surf(nx, 1, (u, v) => { const x = mix(-.9, .9, u), t = top(x); return { p: [x, mix(O, t, v), .040], n: [0, 0, 1], k: [6, 1, x, (mix(O, t, v) - O) / .23] }; });
-    P.surf(nx, 3, (u, v) => { const x = mix(-.9, .9, u), t = top(x), e = .004, s = (top(x + e) - top(x - e)) / (2 * e), N = unit([-s, 1, 0]), q = [[0, .040], [.004, .058], [.018, .060], [.022, -.12]][Math.round(v * 3)]; return { p: [x + N[0] * q[0], t + N[1] * q[0], q[1]], n: v < .5 ? unit([N[0] * .3, N[1] * .3, 1]) : [N[0], N[1], .15], k: [5, 1, x, .3 + v * .1] }; });
+    const top = x => { const q = Math.abs(x) / .9; return O + .035 + .175 * (1 - smooth(.10, .95, q)) + .030 * Math.exp(-Math.pow(q / .10, 2)) + .018 * Math.exp(-Math.pow((q - .90) / .06, 2)); };
+    // 沿著弧線挑點：彎的地方密、直的地方疏，誤差不到 1.5 公釐
+    const pick = (fn, a, b, tol) => { const N = 240, X = [], E = 1e-9; for (let i = 0; i <= N; i++) X.push(mix(a, b, i / N)); const keep = new Set([0, N]), cut = (i, j) => { let w = tol, k = -1; for (let q = i + 1; q < j; q++) { const t = (q - i) / (j - i + E), d = Math.abs(fn(X[q]) - mix(fn(X[i]), fn(X[j]), t)); if (d > w) { w = d; k = q; } } if (k > 0) { keep.add(k); cut(i, k); cut(k, j); } }; const m = N / 2; keep.add(m); cut(0, m); cut(m, N); return [...keep].sort((p, q) => p - q).map(i => X[i]); };
+    const TX = pick(top, -.9, .9, .0015), nx = TX.length - 1, tx = u => TX[Math.min(nx, Math.round(u * nx))];
+    P.surf(nx, 1, (u, v) => { const x = tx(u), t = top(x); return { p: [x, mix(O, t, v), .040], n: [0, 0, 1], k: [6, 1, x, (mix(O, t, v) - O) / .23] }; });
+    P.surf(nx, 3, (u, v) => { const x = tx(u), t = top(x), e = .004, s = (top(x + e) - top(x - e)) / (2 * e), N = unit([-s, 1, 0]), q = [[0, .040], [.004, .058], [.018, .060], [.022, -.12]][Math.round(v * 3)]; return { p: [x + N[0] * q[0], t + N[1] * q[0], q[1]], n: v < .5 ? unit([N[0] * .3, N[1] * .3, 1]) : [N[0], N[1], .15], k: [5, 1, x, .3 + v * .1] }; });
     // 角落的兩個圓形小螢幕：左上 = 紅心、右上 = 綠心
-    BADGE.forEach((b, i) => { const R = .108, bz = .002; P.surf(28, 1, (u, v) => { const a = u * TAU, r = v * R; return { p: [b[0] + Math.sin(a) * r, b[1] + Math.cos(a) * r, bz], n: [0, 0, 1], k: [7 + i * .1, 1, Math.sin(a) * v, Math.cos(a) * v] }; }, true); P.surf(28, 4, (u, v) => { const a = u * TAU, q = [[R, bz], [R + .004, bz + .012], [R + .012, bz + .015], [R + .019, bz + .006], [R + .020, -.15]][Math.round(v * 4)], m = [[-1, .3], [-.5, 1], [.4, 1], [1, .5], [1, 0]][Math.round(v * 4)]; return { p: [b[0] + Math.sin(a) * q[0], b[1] + Math.cos(a) * q[0], q[1]], n: unit([Math.sin(a) * m[0], Math.cos(a) * m[0], m[1]]), k: [8, 1, a, v] }; }, true); });
+    BADGE.forEach((b, i) => { const R = .108, bz = .002; P.surf(24, 1, (u, v) => { const a = u * TAU, r = v * R; return { p: [b[0] + Math.sin(a) * r, b[1] + Math.cos(a) * r, bz], n: [0, 0, 1], k: [7 + i * .1, 1, Math.sin(a) * v, Math.cos(a) * v] }; }, true); P.surf(24, 4, (u, v) => { const a = u * TAU, q = [[R, bz], [R + .004, bz + .012], [R + .012, bz + .015], [R + .019, bz + .006], [R + .020, -.15]][Math.round(v * 4)], m = [[-1, .3], [-.5, 1], [.4, 1], [1, .5], [1, 0]][Math.round(v * 4)]; return { p: [b[0] + Math.sin(a) * q[0], b[1] + Math.cos(a) * q[0], q[1]], n: unit([Math.sin(a) * m[0], Math.cos(a) * m[0], m[1]]), k: [8, 1, a, v] }; }, true); });
     // 兩扇門：外緣往前開一點；上緣是 S 形弧線，鑲 LED 螢幕
     [-1, 1].forEach(s => {
       const W = .625, y0 = -.80, M = new T.Matrix4().makeRotationY(-s * .20).setPosition(s * (O + .012), 0, .030), at = (x, y, z) => { V1.set(s * x, y, z).applyMatrix4(M); return [V1.x, V1.y, V1.z]; }, nr = (x, y, z) => { V1.set(s * x, y, z).transformDirection(M); return [V1.x, V1.y, V1.z]; }, fl = s < 0;
       const tp = x => { const q = clamp(x / W, 0, 1); return .835 - .235 * smooth(.12, .92, q) - .02 * Math.sin(q * 6.28); }, sx0 = .062, sx1 = W - .062, sy0 = y0 + .075, sy1 = .525;
       const quad = (x0, x1, a, b, nn) => P.surf(nn || 1, 1, (u, v) => { const x = mix(x0, x1, u), y = mix(typeof a === 'function' ? a(x) : a, typeof b === 'function' ? b(x) : b, v); return { p: at(x, y, .0), n: nr(0, 0, 1), k: [5, .9, y, x + 3 * (s + 2)] }; }, fl);
-      quad(0, W, y0, sy0); quad(0, sx0, sy0, sy1); quad(sx1, W, sy0, sy1); quad(0, W, sy1, tp, 12);
+      quad(0, W, y0, sy0); quad(0, sx0, sy0, sy1); quad(sx1, W, sy0, sy1); quad(0, W, sy1, tp, 8);
       const edge = [[0, 0], [.004, .014], [.016, .016], [.020, .004], [.020, -.045]];      // 門邊的圓線：下、外、上
-      const path = [[0, y0, 0, -1], [W, y0, 0, -1], [W, y0, 1, 0], [W, tp(W), 1, 0]]; for (let q = 0; q <= 12; q++) { const x = W * (1 - q / 12), e = .003, d = (tp(x + e) - tp(x - e)) / (2 * e), N = unit([-d, 1, 0]); path.push([x, tp(x), N[0], N[1]]); }
+      const path = [[0, y0, 0, -1], [W, y0, 0, -1], [W, y0, 1, 0], [W, tp(W), 1, 0]]; for (let q = 0; q <= 8; q++) { const x = W * (1 - q / 8), e = .003, d = (tp(x + e) - tp(x - e)) / (2 * e), N = unit([-d, 1, 0]); path.push([x, tp(x), N[0], N[1]]); }
       for (let q = 0; q < path.length - 1; q++) { if (path[q][0] === path[q + 1][0] && path[q][1] === path[q + 1][1]) continue; P.surf(1, 4, (u, v) => { const A = path[q], b = path[q + 1], e = edge[Math.round(v * 4)], nx = mix(A[2], b[2], u), ny = mix(A[3], b[3], u), m = [[.0, 1], [-.4, 1], [.4, 1], [1, .5], [1, 0]][Math.round(v * 4)]; return { p: at(mix(A[0], b[0], u) + nx * e[0], mix(A[1], b[1], u) + ny * e[0], e[1]), n: nr(...unit([nx * m[0], ny * m[0], m[1]])), k: [5, .95, mix(A[1], b[1], u) + mix(A[0], b[0], u), e[0] * 3 + 7] }; }, !fl); }
       P.face(fl ? [at(sx1, sy0, -.006), at(sx0, sy0, -.006), at(sx0, sy1, -.006), at(sx1, sy1, -.006)] : [at(sx0, sy0, -.006), at(sx1, sy0, -.006), at(sx1, sy1, -.006), at(sx0, sy1, -.006)], 9 + (s > 0 ? .1 : 0), 1, [[0, 0], [1, 0], [1, 1], [0, 1]]);
       const cs = fl ? [[-sx1, sy0], [-sx0, sy0], [-sx0, sy1], [-sx1, sy1]] : [[sx0, sy0], [sx1, sy0], [sx1, sy1], [sx0, sy1]]; P.mould(cs, [[-.004, -.006], [.0, .010], [.010, .013], [.016, .006], [.020, .0]], 8, .9, M);
-      [-.52, .40].forEach(y => P.surf(8, 2, (u, v) => { const a = u * TAU; return { p: [s * (O + .008) + Math.cos(a) * .013, y + mix(-.055, .055, v), .040 + Math.sin(a) * .013], n: [Math.cos(a), 0, Math.sin(a)], k: [8, 1, a, v] }; }, true));
+      [-.52, .40].forEach(y => P.surf(7, 1, (u, v) => { const a = u * TAU; return { p: [s * (O + .008) + Math.cos(a) * .013, y + mix(-.055, .055, v), .040 + Math.sin(a) * .013], n: [Math.cos(a), 0, Math.sin(a)], k: [8, 1, a, v] }; }, true));
     });
     return P.geo();
   }
@@ -461,9 +472,10 @@ void main(){
   function boardInit() {
     const cv = document.createElement('canvas'); cv.width = SW * 2; cv.height = SH; scrCtx = cv.getContext('2d', { willReadFrequently: true }); scrTex = new T.CanvasTexture(cv); scrTex.minFilter = T.LinearMipmapLinearFilter; scrTex.anisotropy = 4; U.tScreen.value = scrTex; scrCtx.fillStyle = '#000'; scrCtx.fillRect(0, 0, SW * 2, SH);
     const vt = { u: BU, vhead: 'uniform vec3 uJolt;', vert: 'if (aK.x < 1.5) transformed += uJolt * (1.0 + 0.4 * sin(position.x * 9.0)); else transformed += uJolt * 0.35;', light: { env: .55 } };
-    const led = material('board-led', Object.assign({ head: HEAD, surf: SURF_LED, self: 'true', lamp: false }, vt)), box = material('board-box', Object.assign({ head: 'uniform sampler2D tAtlas;', surf: SURF_BOX }, vt)), g = boardGeo(), I = g.index.array, K = g.attributes.aK, lit = [], dull = [];
+    const led = material('board-led', Object.assign({ head: HEAD, surf: SURF_LED, self: 'true', lamp: false }, vt)), box = material('board-box', Object.assign({ head: 'uniform sampler2D tAtlas;', surf: SURF_BOX, bake: 'dartboard', live: 'gO = gK; if (vK.x > 9.5) gE = ringTint(vLp.x / 0.8) * 0.55;' }, vt)), g = boardGeo(), I = g.index.array, K = g.attributes.aK, lit = [], dull = [];
     for (let i = 0; i < I.length; i += 3) { const k = K.getX(I[i]); (k < 2.5 || k > 6.6 && k < 7.5 || k > 8.6 && k < 9.5 ? lit : dull).push(I[i], I[i + 1], I[i + 2]); }
-    g.setIndex(lit.concat(dull)); g.addGroup(0, lit.length, 0); g.addGroup(lit.length, dull.length, 1); board = new T.Mesh(g, [led, box]); board.name = 'DartBoard'; board.position.copy(D.C); board.receiveShadow = board.castShadow = false; board.renderOrder = -10; D.root.add(board);      // 最先畫：貼近時整個畫面都是它，後面的酒館就不用算
+        const part = (ix, mat) => { const m = new Map(), id = [], o = new T.BufferGeometry(); ix.forEach(v => { if (!m.has(v)) m.set(v, m.size); id.push(m.get(v)); }); for (const k in g.attributes) { const a = g.attributes[k], z = a.itemSize, d = new Float32Array(m.size * z); m.forEach((n, v) => { for (let q = 0; q < z; q++) d[n * z + q] = a.array[v * z + q]; }); o.setAttribute(k, new T.BufferAttribute(d, z)); } o.setIndex(id); o.boundingSphere = g.boundingSphere; return new T.Mesh(o, mat); };
+    board = part(lit, led); const frame = part(dull, box); frame.name = 'DartBoardFrame'; frame.receiveShadow = frame.castShadow = false; frame.renderOrder = -9; board.add(frame); wear(frame); board.name = 'DartBoard'; board.position.copy(D.C); board.receiveShadow = board.castShadow = false; board.renderOrder = -10; D.root.add(board);      // 最先畫：貼近時整個畫面都是它，後面的酒館就不用算
     B.mesh = board; B.set([], null, null); boardReset(); CH.write(-1, [], { now: true }); CH.write(1, [], { now: true }); airInit();
   }
 
@@ -534,7 +546,7 @@ void main(){
         const side = smooth(mix(.88, .82, smooth(.7, 1, v)), 1, U), root = smooth(.13, 0, v), z0 = fit(x, y) + mix(.004, .020, smooth(.08, .5, v)), e = Math.max(side, root), sk = e > 0 ? top(x, y) / q.r : 0, z = z0 + (Math.min(z0 - .10, Math.max(sk > 0 ? sk : -9, z0 - .42) - .09) - z0) * e - (dz || 0);      // 邊緣沉到那一點的皮膚底下
         return h.copy(q.c).addScaledVector(S, x).addScaledVector(q.d, y).addScaledVector(q.n, z * q.r).toArray();
       };
-      const nu = q.th ? 12 : 8, nv = q.th ? 8 : 5, w = [q.b, 0, 0, 0, 1, 0, 0, 0]; P.surf(nu, nv, (u, v) => ({ p: at(u * 2 - 1, v), k: [5, 1, u * 2 - 1, v] })); for (let i = 0; i < (nu + 1) * (nv + 1); i++) W.push(w);
+      const nu = q.th ? 12 : 8, nv = q.th ? 7 : 4, w = [q.b, 0, 0, 0, 1, 0, 0, 0]; P.surf(nu, nv, (u, v) => ({ p: at(u * 2 - 1, v), k: [5, 1, u * 2 - 1, v] })); for (let i = 0; i < (nu + 1) * (nv + 1); i++) W.push(w);
       // 前端的厚度，與指甲底下的陰影
       P.surf(nu, 2, (u, v) => ({ p: v < .51 ? at(u * 2 - 1, 1, v * 2 * .030) : at(u * 2 - 1, 1, .030 + (v * 2 - 1) * .30, (v * 2 - 1) * .34), k: [5, v < .51 ? 1 : 1 - (v * 2 - 1) * .75, u * 2 - 1, 1 + v] })); for (let i = 0; i < (nu + 1) * 3; i++) W.push(w);
     }
@@ -553,7 +565,8 @@ void main(){
     const hem = v => { const k = Math.pow(1 - v, 1.7) * .85; return [B_FORE, B_HEM, 0, 0, 1 - k, k, 0, 0]; }, tube = (nu, nv, fn, back) => { P.surf(nu, nv, (u, v) => { const o = fn(u, v); return { p: o.p, k: o.k }; }, back); for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) W.push(fn(i / nu, j / nv).w); };
     tube(26, 9, (u, v) => { const x = v < .112 ? v / .112 * .062 : .062 + (v - .112) / .888 * .938; return { p: sleeve(u, x), k: [v < .1112 ? 2 : 1, .72 + .28 * smooth(-1, .3, Math.sin(u * TAU)), u, x], w: hem(x) }; });
     tube(26, 3, (u, v) => ({ p: v < .34 ? sleeve(u, v * .02, -.0035 * v / .34) : sleeve(u, .02 + (v - .333) * .55, -.006), k: [3, .75 - .62 * v, u, v], w: hem(v * .35) }), true);
-    tube(16, 3, (u, v) => { const a = u * TAU, r = v < .34 ? .0325 + .004 * v / .34 : .0365 + .006 * (v - .33); return { p: ring(v < .34 ? .026 : .026 + (v - .333) * .10, a, r + Math.sin(a * 6 + v * 3) * .0009, 0), k: [4, .95 - .6 * Math.max(0, v - .34), u, v], w: [B_FORE, 0, 0, 0, 1, 0, 0, 0] }; });
+    // 襯衫跟著外套甩一半，往袖子裡面收小：外套的內裡怎麼晃都蓋在它外面
+    tube(16, 3, (u, v) => { const a = u * TAU, r = v < .34 ? .0325 + .004 * v / .34 : .0365 - .0065 * (v - .33); return { p: ring(v < .34 ? .026 : .026 + (v - .333) * .085, a, r + Math.sin(a * 6 + v * 3) * .0009, 0), k: [4, .95 - .6 * Math.max(0, v - .34), u, v], w: [B_FORE, B_HEM, 0, 0, .58, .42, 0, 0] }; });
     return W;
   }
   const HU = { uB: arr(BONES, () => new T.Matrix4()), uHF: { value: 1 } };      // uHF：手用自己固定的視角，鏡頭收緊時手不會跟著放大
@@ -566,7 +579,7 @@ void main(){
     for (let i = 0; i < n0; i++) { K[i * 4 + 1] = A.aD.getW(i); for (let q = 0; q < 4; q++) { SI[i * 4 + q] = A.skinIndex.array[i * 4 + q]; SW[i * 4 + q] = A.skinWeight.array[i * 4 + q]; } }
     W.forEach((s, i) => { for (let q = 0; q < 4; q++) { SI[(n0 + i) * 4 + q] = s[q]; SW[(n0 + i) * 4 + q] = s[4 + q]; } }); for (let i = 0; i < g.index.count; i++) I.push(g.index.array[i]); for (let i = 0; i < sg.index.count; i++) I.push(n0 + sg.index.array[i]);
     const o = new T.BufferGeometry(); [['position', P, 3], ['normal', N, 3], ['aK', K, 4], ['aSI', SI, 4], ['aSW', SW, 4]].forEach(q => o.setAttribute(q[0], new T.BufferAttribute(q[1], q[2]))); o.setIndex(I); o.boundingSphere = new T.Sphere(new V3(), 2);
-    const m = material('hand', {
+    const m = material('hand', { bake: 'darthand',
       u: HU, lamp: false, nofog: true, vhead: `attribute vec4 aSI, aSW; uniform mat4 uB[${BONES}]; uniform float uHF;`,
       vnorm: 'mat4 bm = uB[int(aSI.x)] * aSW.x + uB[int(aSI.y)] * aSW.y + uB[int(aSI.z)] * aSW.z + uB[int(aSI.w)] * aSW.w; objectNormal = mat3(bm) * normal;', vert: 'transformed = (bm * vec4(position, 1.0)).xyz;', vend: HPROJ,
       head: `
@@ -614,7 +627,7 @@ float crease(vec3 c, vec3 d, vec3 o, float k){ vec3 q = vLp - c; k *= smoothstep
   float fz = pow(1.0 - nv, 2.6) * smoothstep(0.55, 0.95, vK.y) * (1.0 - 0.6 * nk); outgoingLight += (ringTint(-0.9) * clamp(-normal.x * 1.2 + 0.1, 0.0, 1.0) + ringTint(0.9) * clamp(normal.x * 1.2 + 0.1, 0.0, 1.0)) * fz * mix(0.16, 0.20, skin) * ao; }`,
       light: { front: true, env: .62, dull: .3 }
     });
-    const mesh = new T.Mesh(o, m); mesh.name = 'DartHand'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = -20; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.onBeforeRender = (r, s, cam) => { mesh.matrixWorld.copy(cam.matrixWorld); }; return mesh;
+    const mesh = new T.Mesh(o, m); mesh.name = 'DartHand'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = -20; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.onBeforeRender = (r, s, cam) => { mesh.matrixWorld.copy(cam.matrixWorld); }; return wear(mesh);
   }
 
   /* ---------- 手指的姿勢（度）：食、中、無名、小指 = [左右張開, 三個關節]；拇指 = [根部三軸, 兩個關節] ---------- */
@@ -702,7 +715,8 @@ float crease(vec3 c, vec3 d, vec3 o, float k){ vec3 q = vLp - c; k *= smoothstep
       S.w.multiplyScalar(Math.exp(-2 * (ze + .04) * fr * h)); const wl = S.w.length(); if (wl > 1e-6) S.q.premultiply(q3.setFromAxisAngle(h1.copy(S.w).multiplyScalar(1 / wl), wl * h)).normalize();
       S.hemV.addScaledVector(h1.copy(S.v).multiplyScalar(-.045).sub(S.hem), 210 * h).multiplyScalar(Math.exp(-13 * h)); S.hem.addScaledVector(S.hemV, h);
     }
-    S.hem.clampLength(0, .032); { const lk = wp ? pick('lock', 0) : 0; if (lk) { const r = 1 - Math.exp(-dt * lk); S.p.lerp(tg.g, r); S.q.slerp(q1, r); S.v.multiplyScalar(1 - r); S.w.multiplyScalar(1 - r); } }
+    // 袖口慢半拍：沿著手臂可以滑，往旁邊最多只能晃到貼著襯衫
+    h3.subVectors(elbow, S.p).normalize(); { const al = clamp(S.hem.dot(h3), -.016, .016); S.hem.addScaledVector(h3, -S.hem.dot(h3)).clampLength(0, .0105).addScaledVector(h3, al); } { const lk = wp ? pick('lock', 0) : 0; if (lk) { const r = 1 - Math.exp(-dt * lk); S.p.lerp(tg.g, r); S.q.slerp(q1, r); S.v.multiplyScalar(1 - r); S.w.multiplyScalar(1 - r); } }
     // 手指：食指、拇指先放開，其餘三指慢一點跟上
     FING.concat('thb').forEach((m, i) => { const r = 1 - Math.exp(-dt * sf * (m === 'idx' || m === 'thb' ? 1.15 : 1 - i * .10)); for (let k = 0; k < S.a[m].length; k++) S.a[m][k] += (goal[m][k] - S.a[m][k]) * r; });
     this.pose(cam, t, dt, F); this.sync(cam);
@@ -729,37 +743,50 @@ float crease(vec3 c, vec3 d, vec3 o, float k){ vec3 q = vLp - c; k *= smoothstep
   const NDART = 9, darts = [];
   let dartMesh = null, aDa = null, aDb = null;
   function dartGeo() {
-    const P = new Pile(), nr = 12;      // [z, 半徑, 種類]：0 鋼針　1 滾花鏢身　2 光滑的環　3 鏢桿　4 鏢翼
-    const L = [[0, .0004, 0], [.006, .0021, 0], [.020, .0032, 0], [.074, .0034, 0], [.075, .0062, 2], [.083, .0098, 2], [.090, .0118, 2], [.0905, .0128, 1], [.104, .0140, 1], [.1045, .0124, 2], [.108, .0124, 2], [.1085, .0142, 1], [.150, .0146, 1], [.1505, .0126, 2], [.154, .0126, 2], [.1545, .0146, 1], [.196, .0138, 1], [.1965, .0122, 2], [.206, .0112, 2], [.214, .0092, 2], [.215, .0072, 3], [.222, .0078, 3], [.230, .0060, 3], [.292, .0056, 3], [.300, .0070, 3], [.306, .0070, 3], [.316, .0052, 3], [.330, .0030, 3]];
+    const P = new Pile(), nr = 10;      // [z, 半徑, 種類]：0 鋼針　1 滾花鏢身　2 光滑的環　3 鏢桿　4 鏢翼
+    const L = [[0, .0004, 0], [.016, .0031, 0], [.074, .0034, 0], [.075, .0064, 2], [.090, .0118, 2], [.0905, .0128, 1], [.104, .0140, 1], [.1045, .0124, 2], [.108, .0124, 2], [.1085, .0142, 1], [.150, .0146, 1], [.1505, .0126, 2], [.154, .0126, 2], [.1545, .0146, 1], [.196, .0138, 1], [.1965, .0122, 2], [.214, .0092, 2], [.215, .0074, 3], [.230, .0062, 3], [.298, .0066, 3], [.330, .0030, 3]];
     for (let q = 0; q < L.length - 1; q++) {
       const A = L[q], C = L[q + 1], s = (A[1] - C[1]), l = Math.hypot(C[0] - A[0], s) || 1, nz = s / l, n1 = (C[0] - A[0]) / l, kd = C[2] === A[2] ? A[2] : 2, b = P.p.length / 3;
       for (let i = 0; i <= nr; i++) { const a = i / nr * TAU, x = Math.cos(a), y = Math.sin(a); P.v([x * A[1], y * A[1], A[0]], [x * n1, y * n1, nz], [kd, 1, i / nr, A[0]]); P.v([x * C[1], y * C[1], C[0]], [x * n1, y * n1, nz], [kd, 1, i / nr, C[0]]); }
       for (let i = 0; i < nr; i++) { const a = b + i * 2; P.i.push(a, a + 2, a + 3, a, a + 3, a + 1); }
     }
-    const prof = [[.302, .004], [.316, .024], [.334, .049], [.352, .058], [.400, .060], [.420, .051]];      // 鏢翼的外緣
+    const prof = [[.302, .004], [.334, .049], [.352, .058], [.400, .060], [.420, .051]];      // 鏢翼的外緣
     for (let w = 0; w < 4; w++) { const a = w * Math.PI / 2 + Math.PI / 4, x = Math.cos(a), y = Math.sin(a), n = [-y, x, 0]; for (const s of [1, -1]) { const b = P.p.length / 3; prof.forEach(q => { [0, 1].forEach(e => P.v([x * q[1] * e + n[0] * s * .0006, y * q[1] * e + n[1] * s * .0006, q[0]], n.map(o => o * s), [4, 1, q[1] * e, q[0]])); }); for (let k = 0; k < prof.length - 1; k++) { const j = b + k * 2; if (s > 0) P.i.push(j, j + 2, j + 3, j, j + 3, j + 1); else P.i.push(j, j + 3, j + 2, j, j + 1, j + 3); } } }
     return P.geo();
   }
   const DART_SURF = `
-  float kd = floor(vK.x + 0.5), gold = vDa.x, z = vK.w, an = vK.z * 6.28318; float pz = fwidth(z);
+  float kd = floor(vK.x + 0.5), gold = vDa.x, z = vK.w, an = vK.z * 6.28318, dEdge = 0.0, dBand = 0.0; float pz = fwidth(z); vec3 dPaint = vec3(0.0);
   if (kd < 0.5) { c = vec3(0.62, 0.64, 0.67); gM = 1.0; gR = 0.22; }
   else if (kd < 1.5) {                                                       // 滾花：兩組斜紋交叉出來的小菱形
     vec2 q = vec2(an * 0.0143 * 1.0, z) * 620.0; float d1 = abs(fract((q.x + q.y) * 0.5) - 0.5), d2 = abs(fract((q.x - q.y) * 0.5) - 0.5), k = smoothstep(1.0, 0.35, pz * 620.0), gr = max(smoothstep(0.16, 0.02, d1), smoothstep(0.16, 0.02, d2)) * k;
-    c = mix(vec3(0.33, 0.34, 0.37), vec3(0.95, 0.60, 0.17), gold); c *= 1.0 - 0.72 * gr; gM = 1.0; gR = mix(0.34, 0.24, gold) + 0.2 * gr; gH = -0.0012 * gr; }
-  else if (kd < 2.5) { c = mix(vec3(0.50, 0.52, 0.56), vec3(1.0, 0.70, 0.24), gold); gM = 1.0; gR = 0.20; float bd = smoothstep(0.0045, 0.0030, abs(z - 0.1062)) + smoothstep(0.0045, 0.0030, abs(z - 0.1522)); if (bd > 0.0) { vec3 q = mix(sin(an) < 0.0 ? CY : MG, GD, gold); c = q * 0.10; gM = 0.2; gE = q * bd * (0.55 + 0.6 * vDa.y); } }
+#ifdef PC_BAKING
+    { vec3 e1 = abs(z - vec3(0.0905, 0.1040, 0.1085)), e2 = abs(z - vec3(0.1500, 0.1545, 0.1960)); float en = min(min(min(e1.x, e1.y), e1.z), min(min(e2.x, e2.y), e2.z)); gr *= 0.45 * smoothstep(0.0006, 0.0016, en); }
+#endif
+
+    c = mix(vec3(0.33, 0.34, 0.37), vec3(0.95, 0.60, 0.17), gold); c *= 1.0 - 0.72 * gr; gM = 1.0; gR = mix(0.34, 0.24, gold) + 0.2 * gr; gH = -0.0006 * gr; }
+  else if (kd < 2.5) { c = mix(vec3(0.50, 0.52, 0.56), vec3(1.0, 0.70, 0.24), gold); gM = 1.0; gR = 0.20; float bd = smoothstep(0.0045, 0.0030, abs(z - 0.1062)) + smoothstep(0.0045, 0.0030, abs(z - 0.1522)); dBand = bd; if (bd > 0.0) { vec3 q = mix(sin(an) < 0.0 ? CY : MG, GD, gold); c = q * 0.10; gM = 0.2; gE = q * bd * (0.55 + 0.6 * vDa.y); } }
   else if (kd < 3.5) { c = mix(vec3(0.018, 0.019, 0.024), vec3(0.055, 0.030, 0.010), gold); gR = 0.26; gM = 0.1; float s = smoothstep(0.004, 0.001, abs(z - 0.226)) + smoothstep(0.004, 0.001, abs(z - 0.303)); c = mix(c, mix(vec3(0.5), vec3(1.0, 0.66, 0.2), gold), s); gM = mix(gM, 1.0, s); }
   else {                                                                     // 鏢翼：深色半透明感的塑膠，小丑的菱格紋，邊緣一圈霓虹
     float x = vK.z, lim = z < 0.334 ? mix(0.006, 0.050, clamp((z - 0.302) / 0.032, 0.0, 1.0)) : z < 0.352 ? mix(0.050, 0.058, (z - 0.334) / 0.018) : z < 0.400 ? 0.0595 : mix(0.060, 0.051, (z - 0.400) / 0.020), ed = min(lim - x, 0.420 - z), px = max(fwidth(x), pz);
     vec2 q = vec2(x - 0.001, z - 0.362) / vec2(0.0215, 0.031); vec2 d = vec2(q.x + q.y, q.x - q.y); float ck = mod(floor(d.x) + floor(d.y), 2.0), ln = min(abs(fract(d.x + 0.5) - 0.5), abs(fract(d.y + 0.5) - 0.5));
     vec3 A = mix(MG, vec3(1.0, 0.46, 0.05), gold), Bc = mix(CY, vec3(0.05, 0.02, 0.0), gold); c = ck > 0.5 ? A * 0.16 : mix(vec3(0.010, 0.012, 0.022), vec3(0.012, 0.007, 0.004), gold); gR = 0.50;
     vec3 ec = mix(sin(an) + x > 0.02 ? CY : CY, GD, gold); float core = clamp((0.0021 - ed) / max(px, 0.0002) + 0.5, 0.0, 1.0) * min(1.0, 0.0042 / max(px, 0.0002) + 0.3);
-    gE = ec * (core * 1.05 + exp(-ed * 210.0) * 0.34) + 0.10 * core + (ck > 0.5 ? A : Bc * 0.35) * 0.13 + mix(MG, GD, gold) * smoothstep(0.10, 0.03, ln) * 0.10; gE *= 0.72 + 0.7 * vDa.y; }
-  if (vDa.y > 0.0) gE += mix(CY, GD, gold) * vDa.y * 0.10 * pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 2.0);`;
+    gE = ec * (core * 1.05 + exp(-ed * 210.0) * 0.34) + 0.10 * core + (ck > 0.5 ? A : Bc * 0.35) * 0.13 + mix(MG, GD, gold) * smoothstep(0.10, 0.03, ln) * 0.10; gE *= 0.72 + 0.7 * vDa.y;
+    dEdge = core * 1.05 + exp(-ed * 210.0) * 0.34; dPaint = (ck > 0.5 ? A : Bc * 0.35) * 0.13 + mix(MG, GD, gold) * smoothstep(0.10, 0.03, ln) * 0.10; }
+#ifdef PC_BAKING
+  gK = 0.0; if (kd > 3.5) { c = dPaint; gK = min(1.0, dEdge / 1.39); } else gK = min(dBand, 1.0);
+#endif
+  if (vDa.y > 0.0) gE += mix(CY, GD, gold) * vDa.y * 0.10 * pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 2.0);`,
+    DART_LIVE = `
+  if (vK.x > 3.5) { gE = (c + mix(CY, GD, vDa.x) * (gK * 1.39) + 0.10 * smoothstep(0.55, 0.80, gK)) * (0.72 + 0.7 * vDa.y); c *= 1.15; } else if (gK > 0.0) { vec3 q = mix(vK.z > 0.5 ? CY : MG, GD, vDa.x); gE = q * gK * (0.55 + 0.6 * vDa.y); c = mix(c, q * 0.10, gK); gM *= 1.0 - 0.8 * gK; }
+  if (vDa.y > 0.0) gE += mix(CY, GD, vDa.x) * vDa.y * 0.10 * pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 2.0);`,
+    /* 飛鏢在貼圖（1024）裡的位置：普通的在左半、金的在右半；上面一條是鏢身（鏢針、鏢桿壓短，滾花拉長），下面一塊是鏢翼 */
+    DART_UV = '((aK.x < 3.5 ? vec2(4.0 + (aK.w < 0.0745 ? aK.w / 0.0745 * 30.0 : aK.w < 0.2145 ? 32.0 + (aK.w - 0.0745) / 0.14 * 400.0 : 434.0 + (aK.w - 0.2145) / 0.1155 * 68.0), 4.0 + aK.z * 224.0) : vec2(4.0 + (aK.w - 0.302) / 0.118 * 256.0, 238.0 + aK.z / 0.0605 * 122.0)) + vec2(512.0 * aDa.x, 0.0)) / 1024.0';
   function dartInit() {
     const n = NDART + 1, g = dartGeo(); aDa = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4); aDb = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4); g.setAttribute('aDa', aDa); g.setAttribute('aDb', aDb);
-    const m = material('dart', { inst: true, u: HU, head: 'varying vec4 vDa;', surf: DART_SURF, vhead: 'attribute vec4 aDa, aDb; varying vec4 vDa; uniform float uHF;', vend: 'if (aDa.z > 0.5) { mvPosition = instanceMatrix * vec4(transformed, 1.0); gl_Position = projectionMatrix * mvPosition; vWp = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz; ' + HPROJ + ' }', vert: 'vDa = aDa; { float b = position.z / 0.42; transformed.xy += aDb.xy * b * b * 0.42; }', post: 'if (vK.x > 3.5) { vec3 r = outgoingLight - totalEmissiveRadiance; outgoingLight = totalEmissiveRadiance + min(r, diffuseColor.rgb * 1.4 + 0.022); }', light: { env: .95 } });
+    const m = material('dart', { bake: 'dartkit/dart', live: DART_LIVE, pc: { uv: DART_UV, uvHead: 'attribute vec4 aK, aDa;', vary: [{ aDa: [0, 0, 0, 0] }, { aDa: [1, 0, 0, 0] }] }, inst: true, u: HU, head: 'varying vec4 vDa;', surf: DART_SURF, vhead: 'attribute vec4 aDa, aDb; varying vec4 vDa; uniform float uHF;', vend: 'if (aDa.z > 0.5) { mvPosition = instanceMatrix * vec4(transformed, 1.0); gl_Position = projectionMatrix * mvPosition; vWp = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz; ' + HPROJ + ' }', vert: 'vDa = aDa; { float b = position.z / 0.42; transformed.xy += aDb.xy * b * b * 0.42; }', post: 'if (vK.x > 3.5) { vec3 r = outgoingLight - totalEmissiveRadiance; outgoingLight = totalEmissiveRadiance + min(r, diffuseColor.rgb * 1.4 + 0.022); }', light: { env: .95 } });
     { const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old(s, r); s.vertexShader = s.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nif (aDa.z > 0.5) transformedNormal = mat3(instanceMatrix) * objectNormal;'); }; }      // 手上那支鏢的矩陣是鏡頭座標
-    dartMesh = new T.InstancedMesh(g, m, n); dartMesh.name = 'Darts'; dartMesh.frustumCulled = false; dartMesh.castShadow = dartMesh.receiveShadow = false; D.root.add(dartMesh);
+    dartMesh = new T.InstancedMesh(g, m, n); dartMesh.name = 'Darts'; dartMesh.frustumCulled = false; dartMesh.castShadow = dartMesh.receiveShadow = false; wear(dartMesh); D.root.add(dartMesh);
     for (let i = 0; i < NDART; i++) darts.push(new Dart(i)); for (let i = 0; i < n; i++) dartMesh.setMatrixAt(i, HID); D.dartGeo = g;
   }
   const HID = new T.Matrix4().makeScale(0, 0, 0), UP = new V3(0, 1, 0);
@@ -797,58 +824,76 @@ float crease(vec3 c, vec3 d, vec3 o, float k){ vec3 q = vLp - c; k *= smoothstep
   }
   function dartReset() { darts.forEach(d => d.show(false)); }
 
-  /* ==================== 皮袋、袋子裡面 ====================
-   * 同一份著色器：種類 0 袋身（外面）　1 內襯　2 縮口繩　3 袋底雜物的剪影　4 銅扣眼。
-   * 袋口的形狀由 open 算：關著是一條歪歪的縫、皺褶往中間擠；打開時皺褶被拉平、邊緣外翻，不是把圓放大 */
-  const LEATHER = `
+  /* ==================== 皮袋 ====================
+   * 種類 0 外面　1 裡面（同一種皮）　2 縮口繩。袋口的形狀由 open 算：關著時皺褶往中間擠，打開時被拉平、邊緣外翻，不是把圓放大。
+   * 顏色、袋口的紅滾邊、縮口繩、正面那塊鏢靶補丁，都跟小丑腰上那個（creatures/clown.js 的 LEATHER_GLSL）一樣 */
+  const LEATHER = (a, b) => `
   float kd = floor(vK.x + 0.5);
-  if (kd < 1.5) {
-    vec2 q = kd < 0.5 ? vec2(vK.z * 5.0, vK.w * 2.6) : vec2(vK.z * 5.0, vK.w * 2.2); vec3 a = texture2D(tLeather, q).rgb, b = texture2D(tNoise, vec2(vK.z * 2.0, vK.w * 0.8)).rgb, b2 = texture2D(tNoise, vec2(vK.z * 9.0, vK.w * 3.9) + 0.2).rgb; float cw = texture2D(tNoise, vec2(vK.z * 7.0 + 0.02 * sin(vK.w * 9.0), vK.w * 0.42)).r, cr = smoothstep(0.055, 0.0, abs(cw - 0.5)) + 0.6 * smoothstep(0.05, 0.0, abs(texture2D(tNoise, vec2(vK.z * 17.0, vK.w * 0.9)).g - 0.5)), fold = vFold;
-    c = mix(vec3(0.115, 0.048, 0.020), vec3(0.235, 0.115, 0.050), smoothstep(0.3, 0.7, b.r)) * (0.55 + 0.9 * a.r); c = mix(c, vec3(0.34, 0.20, 0.105) * (0.7 + 0.5 * a.g), smoothstep(0.35, 0.95, fold) * 0.55 * smoothstep(0.35, 0.6, b2.g)); c *= mix(0.35, 1.0, smoothstep(-0.8, 0.5, fold)); c *= 1.0 - 0.42 * min(cr, 1.0); c = mix(c, c * 1.5 + 0.012, smoothstep(0.075, 0.055, abs(cw - 0.5)) * (1.0 - min(cr, 1.0)) * 0.5);      // 稜線磨白、溝裡積黑
-    gR = 0.62 - 0.18 * smoothstep(0.4, 1.0, fold) + 0.2 * (a.g - 0.5); gH = (a.r - 0.5) * 0.006 * uScale + (b2.r - 0.5) * 0.004 * uScale - min(cr, 1.0) * 0.005 * uScale; gO = vK.y * mix(0.4, 1.0, smoothstep(-0.9, 0.4, fold));
-    if (kd < 0.5) { c = mix(c, vec3(dot(c, vec3(0.4))) * vec3(1.35, 0.66, 0.32), 0.45) * 2.1 + vec3(0.016, 0.007, 0.003); gH *= 0.35; gR = max(gR, 0.60); float s = abs(fract(vK.z * 2.0 + 0.25) - 0.5) * 2.0, seam = smoothstep(0.020, 0.006, s), st = smoothstep(0.016, 0.009, abs(s - 0.050)) * smoothstep(0.30, 0.36, fract(vK.w * 34.0)) * smoothstep(1.0, 0.94, fract(vK.w * 34.0)); gH -= seam * 0.010 * uScale; c *= 1.0 - 0.6 * seam; c = mix(c, vec3(0.42, 0.31, 0.17), st * 0.9); }      // 車縫線
-    else c *= vec3(0.80, 0.74, 0.70);
-  } else if (kd < 2.5) { float t = vK.w * 502.65 + vK.z * 6.2832, s = 0.5 + 0.5 * sin(t); c = mix(vec3(0.050, 0.030, 0.016), vec3(0.250, 0.170, 0.088), s) * (0.7 + 0.5 * nz(vK.zw * vec2(1.0, 9.0))); gR = 0.85; gH = 0.006 * s * uScale; gO = 0.55 + 0.45 * s; }
-  else if (kd < 3.5) { float ed = abs(vK.z); c = vK.w > 0.5 ? vec3(0.16, 0.010, 0.040) : vec3(0.030, 0.032, 0.040); c *= mix(0.35, 1.0, smoothstep(0.02, 0.10, ed)) * (1.0 + 2.2 * smoothstep(0.86, 0.94, ed)); if (vK.w > 1.5 && vK.w < 2.5) { vec2 k = vec2(vK.z, (vK.w - 2.15) / 0.15 * 1.4), m = vec2(abs(k.x), k.y + 0.55) * 1.05; float hd = m.x + m.y > 1.0 ? length(m - vec2(0.25, 0.75)) - 0.35355 : min(length(m - vec2(0.0, 1.0)), length(m - 0.5 * max(m.x + m.y, 0.0))) * sign(m.x - m.y), pip = smoothstep(0.02, -0.02, hd); c = mix(vec3(0.34, 0.30, 0.22) * (0.7 + 0.4 * nz(k * 0.2)), vec3(0.24, 0.008, 0.012), min(pip, 1.0)); } if (vK.w > 2.5) c = vec3(0.50, 0.30, 0.06); gR = 0.45; }
-  else { c = vec3(0.75, 0.50, 0.20); gM = 1.0; gR = 0.35; }`;
-  const BAG_V = `attribute vec4 aX; uniform float uOpen, uScale; varying float vFold;
-float bagFold(float a, float v){ return sin(a * 9.0 + 1.3 * sin(v * 3.0)) * 0.62 + sin(a * 17.0 + 2.0 + v * 2.0) * 0.30 + sin(a * 5.0 - 1.0) * 0.18; }
-/* 袋口那一圈：a = 角度、回傳平面座標（最大半徑 = 1） */
-vec2 mouth(float a, float o){ float s = smoothstep(0.0, 1.0, o); vec2 r = mix(vec2(0.070, 0.020), vec2(1.0, 0.94), s); vec2 p = vec2(cos(a), sin(a)) * r; float w1 = a * 7.0 + 0.9 * sin(a * 2.0 + 0.5), fo = 1.0 - 1.35 * pow(0.5 + 0.5 * sin(w1), 2.0) * (0.6 + 0.4 * sin(a * 3.0 + 2.0)); p *= 1.0 + (0.17 * (1.0 - s) + 0.050) * fo + (0.05 + 0.22 * (1.0 - s) * s) * sin(a * 3.0 + 0.8 + uOpen * 1.5) + 0.05 * sin(a * 2.0 - 0.6); p.y += 0.035 * sin(a * 2.0 + 1.0) * (1.0 - s); return p; }
-/* 內襯：v = 0 袋口、1 在鏡頭後面 */
-vec3 lining(float a, float v, out float fold){ float o = uOpen, gather = mix(1.0, 0.36, o), e = smoothstep(0.0, 0.62, v); vec2 m = mouth(a, o) * 0.285, w = vec2(cos(a), sin(a)) * vec2(0.300, 0.275) * (1.0 + 0.05 * sin(a * 3.0 + v * 5.0)); vec2 p = mix(m, w, e * e * (3.0 - 2.0 * e)); fold = bagFold(a, v); float amp = gather * (0.034 * exp(-v * 3.4) + 0.012) * smoothstep(0.0, 0.10, v + 0.03); p *= 1.0 + amp / 0.25 * fold; float z = 0.46 - 0.80 * v - 0.055 * (1.0 - o) * exp(-v * 9.0) + 0.012 * sin(a * 4.0 + 1.0) * exp(-v * 5.0) - 0.05 * o * exp(-v * 14.0); return vec3(p, z); }
+  if (kd < 1.5) {${a}
+    float v = vK.w, u = vK.z, cap = smoothstep(0.58, 0.82, v), fold = mix(vFold, 0.45, cap); vec2 pl = vec2(cos(u * 6.28318), sin(u * 6.28318)) * (1.0 - v); vec3 a = mix(texture2D(tLeather, vec2(u * 5.0, v * 2.4)), texture2D(tLeather, pl * 1.6), cap).rgb;      // 袋底改用平面的座標，花紋才不會往中心擠成放射狀
+    float n1 = mix(texture2D(tNoise, vec2(u * 2.0, v * 0.85) + 0.13).r * 0.62 + texture2D(tNoise, vec2(u * 5.0, v * 1.9) + 0.57).g * 0.38, texture2D(tNoise, pl * 0.9 + 0.31).r, cap), n2 = mix(texture2D(tNoise, vec2(u * 11.0, v * 4.6) + 0.2).g, texture2D(tNoise, pl * 3.1 + 0.71).g, cap), cr = smoothstep(0.045, 0.0, abs(texture2D(tNoise, vec2(u * 6.0, v * 2.1) + 0.4).b - 0.5)) * (1.0 - cap);
+    c = mix(${lin(0x8a552d)}, ${lin(0x43260f)}, smoothstep(0.34, 0.74, n1)); c = mix(c, ${lin(0xb07c46)}, smoothstep(0.50, 0.80, n2) * 0.22); c *= 0.72 + 0.56 * LG; c *= mix(0.55, 1.05, smoothstep(-0.8, 0.5, fold)); c = mix(c, c * 1.4 + 0.004, smoothstep(0.45, 0.95, fold) * 0.5); c *= 1.0 - 0.16 * cr;
+    gR = 0.76 + 0.10 * (a.g - 0.5) - 0.08 * smoothstep(0.4, 1.0, fold); gH = (a.r - 0.5) * 0.0014 * uScale * (1.0 - cap) - cr * 0.0010 * uScale; gO = mix(0.5, 1.0, smoothstep(-0.9, 0.4, fold));
+    float s = abs(fract(u * 2.0 + 0.25) - 0.5) * 2.0 + step(0.80, v), st = smoothstep(0.016, 0.009, abs(s - 0.050)) * smoothstep(0.30, 0.36, fract(v * 34.0)) * smoothstep(1.0, 0.94, fract(v * 34.0)), sm = smoothstep(0.020, 0.006, s); gH -= sm * 0.008 * uScale; c *= 1.0 - 0.55 * sm; c = mix(c, vec3(0.42, 0.31, 0.17), st * 0.85);      // 車縫線
+    if (kd < 0.5) { vec2 p = vec2((u - 0.25) * 1.29, (v - 0.60) * 0.57); float r = length(p) / 0.092, w = atan(p.x, p.y) / 6.28318 * 10.0; vec3 cb = mod(floor(w + 10.0), 2.0) < 0.5 ? ${lin(0xd6c08c)} : ${lin(0x241a14)}; cb = mix(cb, ${lin(0xb5241b)}, max(smoothstep(0.80, 0.84, r), 1.0 - smoothstep(0.22, 0.26, r))); c = mix(c, cb * (0.65 + 0.6 * n1), (1.0 - smoothstep(0.98, 1.02, r)) * (0.9 - 0.5 * smoothstep(0.5, 0.7, n2))); }      // 補丁：小鏢靶
+    else gO *= mix(1.0, 0.46, smoothstep(0.02, 0.95, v));
+    { float bt = abs(v - 0.80); c *= 1.0 - 0.55 * smoothstep(0.012, 0.003, bt); c = mix(c, vec3(0.42, 0.31, 0.17), smoothstep(0.006, 0.003, abs(bt - 0.022)) * step(0.4, fract(u * 64.0)) * 0.8); gH -= 0.006 * smoothstep(0.012, 0.003, bt) * uScale; }      // 圓底一圈的縫
+    c = mix(c, ${lin(0xb2221b)} * (0.7 + 0.5 * n1), smoothstep(kd < 0.5 ? 0.050 : 0.034, kd < 0.5 ? 0.040 : 0.026, v) * 0.85);
+${b}  } else { float t = vK.w * 502.65 + vK.z * 6.2832, s = 0.5 + 0.5 * sin(t); c = mix(${lin(0x7d5c2a)}, ${lin(0xcaa85e)}, s) * (0.7 + 0.5 * nz(vK.zw * vec2(1.0, 9.0))); gR = 0.85; gH = 0.006 * s * uScale; gO = 0.55 + 0.45 * s; }`;
+  /* 袋子是軟的。uGA、uGB：兩個拳頭抓著袋口的左右兩角（局部座標，w = 抓多緊），那一塊皮就收進拳頭裡，邊緣從虎口露出來一點。
+   *   uSoft：整個袋子照 uC 五個點（0 袋口 → 4 袋底）彎；uLimp：裡面是空的，壓扁、皺成一條一條；uPin：x 袋口、y 袋底被抓成一束 */
+  const BAG_V = `attribute vec4 aX; uniform float uOpen, uScale, uSoft, uLimp; uniform vec4 uGA, uGB; uniform vec3 uC0, uC1, uC2, uC3, uC4; uniform vec2 uPin; varying float vFold;
+float bagFold(float a, float v){ return sin(a * 9.0 + 1.3 * sin(v * 3.0) * (1.0 - uLimp)) * 0.62 + sin(a * 17.0 + 2.0 + v * 2.0) * 0.30 + sin(a * 5.0 - 1.0) * 0.18; }
 /* 外面：v = 0 袋口的荷葉邊、1 袋底。原點在袋口，袋身往 -y */
-vec3 pouch(float a, float v, out float fold){ float o = uOpen, y = v < 0.22 ? mix(0.0, -0.075, v / 0.22) : mix(-0.075, -0.52, (v - 0.22) / 0.78), t = (v - 0.22) / 0.78; fold = bagFold(a, v * 1.5);
-  float neck = mix(0.052, 0.150, o), r = v < 0.22 ? mix(mix(0.105, 0.178, o), neck, smoothstep(0.0, 1.0, v / 0.22)) : mix(neck, 0.205 * sqrt(max(0.0, 1.0 - pow(max(0.0, (t - 0.55) / 0.45), 2.6))) , smoothstep(0.0, 0.42, t)); float amp = mix(0.26, 0.07, o) * (v < 0.22 ? 1.0 : exp(-t * 3.2)) + 0.018; r *= 1.0 + amp * fold; return vec3(cos(a) * r, y + 0.010 * sin(a * 9.0) * step(v, 0.02), sin(a) * r * 0.92); }`;
+vec3 pouch0(float a, float v, out float fold){ float o = uOpen, y = v < 0.22 ? mix(0.0, -0.075, v / 0.22) : mix(-0.075, -0.52, (v - 0.22) / 0.78), t = (v - 0.22) / 0.78; fold = bagFold(a, v * 1.5);
+  float neck = mix(0.052, 0.150, o), r = v < 0.22 ? mix(mix(0.105, 0.178, o), neck, smoothstep(0.0, 1.0, v / 0.22)) : mix(neck, 0.205 * sqrt(max(0.0, 1.0 - pow(max(0.0, (t - 0.55) / 0.45), 2.6))) , smoothstep(0.0, 0.42, t)); float amp = mix(0.26, 0.07, o) * (v < 0.22 ? 1.0 : exp(-t * 3.2)) + 0.018; r *= 1.0 + amp * fold; return vec3(cos(a) * r, y + 0.010 * sin(a * 9.0) * step(v, 0.02), sin(a) * r * 0.92); }
+/* 裡面：v = 0 跟袋口同一圈、1 是袋底 */
+vec3 inner0(float a, float v, out float fold){ fold = bagFold(a, v * 2.0); float o = uOpen, k = smoothstep(0.18, 0.62, v), r = mix(mix(mix(0.105, 0.178, o), mix(0.044, 0.142, o), smoothstep(0.0, 0.165, v)), 0.172, k); r *= 1.0 + (mix(0.26, 0.07, o) + 0.018) * (1.0 - k) * fold; float t = clamp((v - 0.62) / 0.38, 0.0, 1.0); r *= sqrt(max(0.0, 1.0 - pow(t, 2.4))); return vec3(cos(a) * r, mix(0.010 * sin(a * 9.0), -0.480, min(1.0, v * 1.04)), sin(a) * r * 0.92); }
+vec3 bagSoft(vec3 p, float a, float v, float f){
+  float q = 1.0 - smoothstep(0.0, 0.62, v), ca = acos(clamp(cos(a), -1.0, 1.0)), wa = uGA.w * q * exp(-ca * ca * 4.5), wb = uGB.w * q * exp(-(3.14159 - ca) * (3.14159 - ca) * 4.5); vec3 tuft = vec3(0.10 * p.x, 0.045 * (1.0 - smoothstep(0.0, 0.24, v)), 0.22 * p.z);
+  p = mix(p, uGA.xyz + tuft, smoothstep(0.0, 0.85, wa)); p = mix(p, uGB.xyz + tuft, smoothstep(0.0, 0.85, wb));
+  if (uSoft > 0.001) {
+    float s = clamp(-p.y / 0.52, 0.0, 1.0), x = s * 4.0, i = min(floor(x), 3.0), t = x - i; int k = int(i); vec3 c1 = k == 0 ? uC0 : k == 1 ? uC1 : k == 2 ? uC2 : uC3, c2 = k == 0 ? uC1 : k == 1 ? uC2 : k == 2 ? uC3 : uC4, c0 = k == 0 ? 2.0 * uC0 - uC1 : k == 1 ? uC0 : k == 2 ? uC1 : uC2, c3 = k == 3 ? 2.0 * uC4 - uC3 : k == 2 ? uC4 : k == 1 ? uC3 : uC2;
+    vec3 m1 = (c2 - c0) * 0.5, m2 = (c3 - c1) * 0.5; float t2 = t * t, t3 = t2 * t; vec3 C = (2.0 * t3 - 3.0 * t2 + 1.0) * c1 + (t3 - 2.0 * t2 + t) * m1 + (3.0 * t2 - 2.0 * t3) * c2 + (t3 - t2) * m2, D = normalize((6.0 * t2 - 6.0 * t) * (c1 - c2) + (3.0 * t2 - 4.0 * t + 1.0) * m1 + (3.0 * t2 - 2.0 * t) * m2 + vec3(0.0, -1e-5, 0.0));
+    vec3 Z = vec3(0.0, 0.0, 1.0) - D * D.z; Z = normalize(Z + vec3(0.0, 1e-4, 0.0)); vec3 X = cross(Z, D);
+    float g = mix(1.0, 0.16 + 0.84 * smoothstep(0.02, 0.50, s), uPin.x) * mix(1.0, 0.13 + 0.87 * smoothstep(0.0, 0.55, 1.0 - s), uPin.y), w = uLimp * (1.0 - 0.6 * (uPin.x * (1.0 - s) + uPin.y * s));      // 空的皮袋：前後塌下去，左右攤開，縱向的皺摺變深；抓著的那一端收成一束
+    vec2 r = p.xz * g; r *= 1.0 + 0.20 * w * f; r.y = mix(r.y, r.y * 0.30 + 0.030 * sin(p.x * 34.0 + 5.0 * s) * (0.4 + 0.6 * s), w); r.x *= mix(1.0, 0.90, w);
+    p = mix(p, C + X * r.x + Z * r.y, uSoft);
+  }
+  return p; }
+vec3 pouch(float a, float v, out float f){ vec3 p = pouch0(a, v, f); return bagSoft(p, a, v, f); }
+vec3 inner(float a, float v, out float f){ vec3 p = inner0(a, v, f); return bagSoft(p * vec3(0.985, 1.0, 0.985), a, v, f); }`;
   const BAG_POS = `
   float av = aK.w, aa = aK.z * 6.2831853, ff; vec3 p0, pa, pv;
   if (aK.x < 0.5) { p0 = pouch(aa, av, ff); vFold = ff; pa = pouch(aa + 0.01, av, ff) - p0; pv = pouch(aa, min(av + 0.01, 1.0), ff) - pouch(aa, max(av - 0.01, 0.0), ff); }
-  else if (aK.x < 1.5) { p0 = lining(aa, av, ff); vFold = ff; pa = lining(aa + 0.01, av, ff) - p0; pv = lining(aa, av - 0.01, ff) - p0; }
-  else { vFold = 0.6; p0 = position; pa = vec3(0.0); pv = vec3(0.0); if (aX.w > 0.5) { float v0 = aX.w < 1.5 ? 0.22 : 0.075, th = aX.y * 6.2831853; vec3 c0 = aX.w < 1.5 ? pouch(aX.x * 6.2831853, v0, ff) : lining(aX.x * 6.2831853, v0, ff), c1 = aX.w < 1.5 ? pouch(aX.x * 6.2831853 + 0.02, v0, ff) : lining(aX.x * 6.2831853 + 0.02, v0, ff); vec3 T1 = normalize(c1 - c0), N1 = aX.w < 1.5 ? normalize(vec3(c0.x, 0.0, c0.z)) : normalize(vec3(-c0.xy, 0.0)), B1 = cross(T1, N1); objectNormal = N1 * cos(th) + B1 * sin(th); p0 = c0 + N1 * (aX.z * 0.6 + (aX.w > 1.5 ? 0.010 * sin(aX.x * 88.0) : 0.004 * sin(aX.x * 60.0))) + objectNormal * aX.z; } }
-  if (aK.x < 1.5) { objectNormal = normalize(cross(pa, pv)); if (aK.x > 0.5) { if (dot(objectNormal.xy, p0.xy) > 0.0) objectNormal = -objectNormal; } else if (dot(objectNormal, vec3(p0.x, 0.02, p0.z)) < 0.0 && av > 0.2) objectNormal = -objectNormal; }`;
-  function bagGeo(inside) {
-    const P = new Pile(), nu = inside ? 84 : 40, nv = inside ? 9 : 14, k = inside ? 1 : 0, vv2 = inside ? [0, .02, .05, .09, .15, .23, .34, .50, .72, 1] : [0, .06, .12, .17, .22, .27, .34, .42, .52, .64, .76, .86, .93, .98, 1];
-    P.surf(nu, nv, (u, v) => ({ p: [0, 0, 0], n: [0, 0, 1], k: [k, inside ? .85 : 1, u, vv2[Math.round(v * nv)]] }));
-    const ring = (n, m, r, mode) => P.surf(n, m, (u, v) => ({ p: [0, 0, 0], n: [0, 0, 1], k: [2, 1, v, u], x: [u, v, r, mode] }));      // 縮口繩
-    ring(inside ? 84 : 40, 4, inside ? .0085 : .0075, inside ? 2 : 1);
-    if (inside) {                                                          // 袋底露出來的雜物：鏢翼、鏢桿、撲克牌、金幣、一顆小丑紅鼻子
-      const at = (a, r, z) => [Math.cos(a) * r, Math.sin(a) * r, z], n = [0, 0, 1];
-      const dart = (a, r, z, tilt, col) => { const o = at(a, r, z), ax = unit([-Math.cos(a) * .30 + tilt, -Math.sin(a) * .30 + tilt * .3, .8]), s = unit(cross(ax, [0, 1, .2])), q = cross(s, ax), pt = (l, w, h) => o.map((x, i) => x + ax[i] * l + s[i] * w + q[i] * h); [[1, 0], [0, 1]].forEach(e => { const w = (l, d) => pt(l, e[0] * d, e[1] * d); P.face([w(.06, -.03), w(.0, -.034), w(.0, .034), w(.06, .03)], 3, .9, [[-.9, col], [-1, col], [1, col], [.9, col]]); P.face([w(.10, -.004), w(.06, -.03), w(.06, .03), w(.10, .004)], 3, .9, [[-.15, col], [-.9, col], [.9, col], [.15, col]]); }); P.surf(6, 1, (u, v) => { const b = u * TAU; return { p: pt(.09 + v * .085, Math.cos(b) * mix(.0055, .0035, v), Math.sin(b) * mix(.0055, .0035, v)), n: s.map((x, i) => x * Math.cos(b) + q[i] * Math.sin(b)), k: [3, .8, 0, 0] }; }); };
-      dart(-1.75, .225, .17, .10, 1); dart(-1.22, .232, .20, -.16, 0); dart(-2.25, .228, .23, .22, 1);
-      const ball = (c, r, col) => P.surf(12, 7, (u, v) => { const a = u * TAU, b = v * Math.PI, d = [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)]; return { p: c.map((x, i) => x + d[i] * r), n: d, k: [3, .9, 0, col] }; }); ball(at(-1.02, .215, .13), .036, 1);
-      const card = (c, a, b, col) => { const w = [Math.cos(a) * .040, Math.sin(a) * .040, .012], h = [-Math.sin(a) * .058, Math.cos(a) * .058, b]; const V = (i, j) => c.map((x, q) => x + w[q] * i + h[q] * j); P.face([V(-1, -1), V(1, -1), V(1, 1), V(-1, 1)], 3, .9, [[-1, col], [1, col], [1, col + .3], [-1, col + .3]]); }; card(at(-2.75, .232, .24), .5, .02, 2);
-      P.surf(14, 1, (u, v) => { const a = u * TAU, c = at(-1.52, .222, .11); return { p: [c[0] + Math.cos(a) * .030 * v, c[1] + Math.sin(a) * .026 * v, c[2] + Math.sin(a) * .012 * v], n, k: [3, 1, 0, 3] }; });
-    }
+  else if (aK.x < 1.5) { p0 = inner(aa, av, ff); vFold = ff; pa = inner(aa + 0.01, av, ff) - p0; pv = inner(aa, av + 0.01, ff) - p0; }
+  else { vFold = 0.6; p0 = position; pa = vec3(0.0); pv = vec3(0.0); if (aX.w > 0.5) { float th = aX.y * 6.2831853; vec3 c0 = pouch(aX.x * 6.2831853, 0.22, ff), c1 = pouch(aX.x * 6.2831853 + 0.02, 0.22, ff), T1 = normalize(c1 - c0), m0 = pouch(aX.x * 6.2831853 + 3.14159265, 0.22, ff), N1 = normalize(c0 - m0), B1 = cross(T1, N1); objectNormal = N1 * cos(th) + B1 * sin(th); p0 = c0 + N1 * (aX.z * 0.6 + 0.004 * sin(aX.x * 60.0)) + objectNormal * aX.z; } }
+  if (aK.x < 1.5) { objectNormal = cross(pa, pv); float nl = length(objectNormal); objectNormal = nl > 1e-9 ? objectNormal / nl : vec3(0.0, aK.x < 0.5 ? -1.0 : 1.0, 0.0); if (aK.x > 0.5) { if (dot(objectNormal.xz, p0.xz) > 0.0) objectNormal = -objectNormal; } else if (uSoft < 0.5 && uGA.w + uGB.w < 0.01 && dot(objectNormal, vec3(p0.x, 0.02, p0.z)) < 0.0 && av > 0.2) objectNormal = -objectNormal; }`;
+  function bagGeo() {
+    const P = new Pile(), out = [0, .07, .14, .22, .28, .36, .48, .64, .80, .92, 1], ins = [0, .05, .11, .17, .32, .50, .66, .80, .91, .97, 1];
+    P.surf(40, out.length - 1, (u, v) => ({ p: [0, 0, 0], n: [0, 0, 1], k: [0, 1, u, out[Math.round(v * (out.length - 1))]] }));
+    P.surf(40, ins.length - 1, (u, v) => ({ p: [0, 0, 0], n: [0, 0, 1], k: [1, 1, u, ins[Math.round(v * (ins.length - 1))]] }));
+    P.surf(40, 3, (u, v) => ({ p: [0, 0, 0], n: [0, 0, 1], k: [2, 1, v, u], x: [u, v, .0075, 1] }));      // 縮口繩
     return P.geo();
   }
-  let bagM = null, liner = null; const BGU = { uOpen: { value: 0 }, uScale: { value: 1 } }, LNU = { uOpen: { value: 0 }, uScale: { value: .6 }, uDark: { value: 0 } };
-  D.bag = { get open() { return BGU.uOpen.value; }, set open(k) { BGU.uOpen.value = clamp(k, 0, 1); }, show(on) { if (bagM) bagM.visible = !!on; }, place(p, q, s) { bagM.position.copy(p); if (q) bagM.quaternion.copy(q); bagM.scale.setScalar(s || 1); },
-    inside: { get open() { return LNU.uOpen.value; }, set open(k) { LNU.uOpen.value = clamp(k, 0, 1); }, get dark() { return LNU.uDark.value; }, set dark(k) { LNU.uDark.value = clamp(k, 0, 1); }, show(on) { if (liner) liner.visible = !!on; }, place(p, d, s) { liner.position.copy(p); V1.copy(d).normalize(); V2.crossVectors(Math.abs(V1.y) > .97 ? V4.set(0, 0, -1) : UP, V1).normalize(); V4.crossVectors(V1, V2); M1.makeBasis(V2, V4, V1); liner.quaternion.setFromRotationMatrix(M1); liner.scale.setScalar((s || 1) * 1.25); } } };
+  let bagM = null, away = null; const BGU = { uOpen: { value: 0 }, uScale: { value: 1 }, uSoft: { value: 0 }, uLimp: { value: 0 }, uPin: { value: new T.Vector2() }, uGA: { value: new T.Vector4() }, uGB: { value: new T.Vector4() }, uC0: { value: new V3() }, uC1: { value: new V3() }, uC2: { value: new V3() }, uC3: { value: new V3() }, uC4: { value: new V3() } }, BOT = -.440;
+  D.bag = { get open() { return BGU.uOpen.value; }, set open(k) { BGU.uOpen.value = clamp(k, 0, 1); }, show(on) { if (bagM) bagM.visible = !!on; }, place(p, q, s, sy) { bagM.position.copy(p); if (q) bagM.quaternion.copy(q); bagM.scale.set(s || 1, (s || 1) * (sy || 1), s || 1); bagM.updateMatrixWorld(true); BGU.uSoft.value = BGU.uLimp.value = BGU.uGA.value.w = BGU.uGB.value.w = 0; BGU.uPin.value.set(0, 0); },
+    /* 兩個拳頭的位置（世界）、抓多緊；place 之後呼叫 */
+    grab(a, wa, b, wb) { bagM.worldToLocal(V6.copy(a)); BGU.uGA.value.set(V6.x, V6.y, V6.z, wa); bagM.worldToLocal(V6.copy(b)); BGU.uGB.value.set(V6.x, V6.y, V6.z, wb); },
+    /* 整個袋子照五個點彎（世界座標，0 袋口 → 4 袋底） */
+    soft(pts, k, limp, pt, pb) { pts.forEach((p, i) => bagM.worldToLocal(BGU['uC' + i].value.copy(p))); BGU.uSoft.value = k; BGU.uLimp.value = limp; BGU.uPin.value.set(pt, pb); },
+    /* 場上打開給玩家看：只留袋子與飛鏢，其他道具先收起來 */
+    nest(on) { if (!!on === !!away) return; if (on) { D.show(true); away = D.root.children.filter(o => o.visible && o !== bagM && o !== dartMesh); away.forEach(o => { o.visible = false; }); } else { away.forEach(o => { o.visible = true; }); away = null; DV.forEach((q, i) => { darts[i].show(false).scale = 1; }); D.show(false); } },      // 袋子裡的飛鏢一起收掉，不然會留在酒館的半空中
+    /* 三支飛鏢插在袋子裡，尾翼從袋口岔出來 */
+    darts(k) { bagM.updateMatrixWorld(true); const s = bagM.scale.x; DV.forEach((q, i) => { V6.set(q[0], BOT + .015, -q[1]).applyMatrix4(bagM.matrixWorld); V7.set(q[2], .02, -q[3]).applyMatrix4(bagM.matrixWorld); V7.sub(V6).negate(); darts[i].show(k > .01, 'steel'); darts[i].pose(V6, V7, q[4], s * q[5] * k); }); } };
+  const DV = [[-.020, -.118, .118, .108, .55, 1.10], [.018, -.126, .158, .012, .25, 1.02], [.012, -.116, -.128, .092, .95, 1.06]];      // [尖端 x, y, 袋口那裡的 x, y, 自轉, 大小]
+  const V6 = new V3(), V7 = new V3();
   function bagInit() {
-    const LV = inside => inside ? 'varying vec3 vLiner, vLinerN;' : '', opt = (u, inside) => ({ u: u, vhead: BAG_V + LV(inside), vnorm: BAG_POS, vend: inside ? 'gl_Position.z = max(gl_Position.z, -0.9995 * gl_Position.w);' : '', vert: 'transformed = p0;' + (inside ? ' vLiner = p0; vLinerN = objectNormal;' : ''), nofog: inside, lamp: !inside, head: 'varying float vFold; uniform float uOpen, uScale, uDark; uniform sampler2D tLeather;' + LV(inside), surf: LEATHER, light: { env: .8 }, mat: { side: T.DoubleSide },
-      // 袋子裡只有洞口照進來的光：離洞越遠越暗，皺褶朝洞口的那一面亮，洞緣的皮被照透一點
-      post: inside ? `{ vec3 q = vLiner, L = vec3(uOpen * 0.05 * sin(q.x * 9.0), 0.0, 0.62) - q; float d = length(L), a = 0.02 + uOpen * uOpen * 0.55 + uOpen * 0.06, nl = abs(dot(normalize(vLinerN), L / d)); nl *= 1.0 + 2.4 * (dot(normal, normalize(vec3(-0.3, 0.8, 0.45))) - dot(normalize(vNormal), normalize(vec3(-0.3, 0.8, 0.45)))) * (vK.x < 1.5 ? 1.0 : 0.0); float li = a * (nl * 0.85 + 0.12) / (0.05 + d * d) * 0.42; vec3 lc = vec3(1.0, 0.68, 0.38); outgoingLight = diffuseColor.rgb * lc * li * 3.4; float lip = exp(-max(0.46 - q.z, 0.0) * 26.0) * step(vK.x, 1.5); outgoingLight += vec3(0.85, 0.30, 0.09) * lip * (0.05 + 0.28 * uOpen) * (0.55 + 0.45 * vFold); if (vK.x > 2.5 && vK.x < 3.5) outgoingLight *= 0.42; outgoingLight *= 1.0 - uDark; }` : '' });
-    bagM = new T.Mesh(bagGeo(false), material('bag', opt(BGU, false))); liner = new T.Mesh(bagGeo(true), material('lining', opt(LNU, true))); bagM.name = 'DartBag'; liner.name = 'DartBagInside'; [bagM, liner].forEach(m => { m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.visible = false; D.root.add(m); });
+    bagM = new T.Mesh(bagGeo(), material('bag', { u: BGU, vhead: BAG_V, vnorm: BAG_POS, vert: 'transformed = p0;', head: '\n#ifdef PC_BAKING\n#define LG 0.5\n#else\n#define LG a.r\n#endif\nvarying float vFold; uniform float uOpen, uScale; uniform sampler2D tLeather;', surf: LEATHER('', ''), light: { env: .35 }, mat: { side: T.DoubleSide },
+      // 皮面查圖（貼圖座標就是繞幾圈、多深），再疊一次皮革細紋；裡外各一塊；繩子是著色器畫的
+      bake: 'dartkit/bag', live: LEATHER('gO = gK; float lg = mix(texture2D(tLeather, vec2(vK.z * 5.0, vK.w * 2.4)).r, texture2D(tLeather, vec2(cos(vK.z * 6.28318), sin(vK.z * 6.28318)) * (1.0 - vK.w) * 1.6).r, smoothstep(0.58, 0.82, vK.w)); c *= (0.72 + 0.56 * lg) * 1.5; gR = max(gR, 0.84);\n#if 0\n', '\n#endif\n'),
+      pc: { uv: '(aK.x > 1.5 ? vec2(-2.0) : vec2(4.0 + aK.z * 1016.0, aK.x < 0.5 ? 372.0 + aK.w * 296.0 : 676.0 + aK.w * 344.0) / 1024.0)', uvHead: 'attribute vec4 aK;', bake: () => { const v = [BGU.uOpen.value, BGU.uScale.value]; BGU.uOpen.value = .6; return () => { BGU.uOpen.value = v[0]; BGU.uScale.value = v[1]; }; } } }));
+    bagM.name = 'DartBag'; wear(bagM); bagM.frustumCulled = false; bagM.castShadow = bagM.receiveShadow = false; bagM.visible = false; D.root.add(bagM);
   }
 
   /* ==================== 搞笑道具：橡皮雞、上發條的假牙 ==================== */
@@ -1131,7 +1176,7 @@ void main(){ if (vH < 0.012) discard; vec3 V = normalize(cameraPosition - vC), G
     }
   }
   const PARTS = [
-    { init: boardInit, update: boardUpdate, reset: boardReset }, { init: dartInit, update: dartUpdate, reset: dartReset }, { init: handInit, reset: () => H.reset() }, { init: bagInit, reset: () => { D.bag.show(false); D.bag.inside.show(false); D.bag.open = D.bag.inside.open = D.bag.inside.dark = 0; } },
+    { init: boardInit, update: boardUpdate, reset: boardReset }, { init: dartInit, update: dartUpdate, reset: dartReset }, { init: handInit, reset: () => H.reset() }, { init: bagInit, reset: () => { D.bag.show(false); D.bag.open = 0; } },
     { init: gagInit, update: (dt, t) => { for (const n in gags) gags[n].step(dt, t); }, reset: () => { for (const n in gags) gags[n].show(false).squash(0); } }, { init: mugInit, update: dt => mugs.forEach(m => m.step(dt)), reset: () => mugs.forEach(m => { m.show(false); m.fill = 1; }) },
     { init: splashInit, reset: () => { if (!hold) D.splash(0); } }, { init: coinInit, update: coinUpdate, reset: () => D.coins.clear() }
   ];
