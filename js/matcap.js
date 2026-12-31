@@ -11,6 +11,10 @@
  *            模型載入後換成有貼圖座標的版本。改過這些怪物的外形或花紋要重跑那支，不然會自動退回原本的畫法，並在主控台提醒。
  * GLB 怪物與主角：貼圖照舊，只把算光的那一段換掉。
  *
+ *   邊緣光   也畫在光球圖裡（下面的 MOOD）：每個場景一組，背光、側光各一種顏色，再加一點色調。所有怪物共用，畫怪物的時候不用另外算；
+ *            主角、大獎道具用的是最下面那一列，沒有邊緣光；第一人稱的手自己加（js/propcap.js 的 rim、js/darts.js 的 DartHand）。
+ *            網址加 ?rim=0 回到沒有場景邊緣光的樣子（對照用）
+ *
  * 身上不再接影子（地上的影子照舊）。 */
 (function () {
   'use strict';
@@ -18,6 +22,41 @@
   /* 模型的指紋：外形改過就對不上 */
   M.print = function (g) { const p = g.attributes.position.array, I = g.index.array; let h = p.length * 31 + I.length; for (let i = 0; i < p.length; i += 7) h = (h * 33 + Math.round(p[i] * 2000)) | 0; for (let i = 0; i < I.length; i += 11) h = (h * 33 + I[i]) | 0; return h >>> 0; };
   if (!M.on) return;
+
+  /* ==================== 每個場景的邊緣光 ==================== */
+  /* tone = 身上整體的色調（紅、綠、藍的倍率）；back = 背光（月亮、夕陽、霧光）、side = 側光（火把、路燈）：[顏色, 亮度, 光從哪裡來 x 右 y 上 z 前]。
+   * 光在怪物背後（z 是負的），邊緣才會亮；兩邊的顏色一冷一暖，輪廓才立體。M.rim = 全部一起調亮調暗（開發面板的「邊緣光」） */
+  const MOOD = M.MOOD = {
+    castle:   { tone: [1.05, 0.96, 0.87], back: [0x4f86ff, 1.05, [-0.55, 0.60, -0.60]], side: [0xff7020, 0.80, [0.90, -0.10, -0.40]] },
+    square:   { tone: [1.05, 1.02, 0.94], back: [0xffd88a, 1.15, [-0.70, 0.65, -0.30]], side: [0x6fb8ff, 0.65, [0.85, 0.30, -0.45]] },
+    shrine:   { tone: [0.76, 0.94, 1.22], back: [0x58b4ff, 0.85, [-0.45, 0.65, -0.60]], side: [0xff5fae, 0.60, [0.90, 0.05, -0.40]] },
+    hall:     { tone: [1.10, 0.97, 0.80], back: [0xff7a22, 0.80, [0.45, 0.35, -0.80]], side: [0x4f78ff, 0.50, [-0.90, 0.30, -0.30]] },
+    veilmoor: { tone: [0.93, 0.86, 1.16], back: [0x9a48ff, 1.00, [-0.45, 0.60, -0.65]], side: [0x3cffa8, 0.40, [0.90, -0.15, -0.40]] },
+    library:  { tone: [1.08, 1.00, 0.82], back: [0xffc258, 1.05, [0.30, 0.65, -0.70]], side: [0xff7a30, 0.50, [-0.90, 0.10, -0.40]] },
+    street:   { tone: [0.82, 1.05, 1.00], back: [0x30f0c0, 0.65, [-0.35, 0.55, -0.75]], side: [0xffa038, 0.65, [0.90, 0.15, -0.40]] },
+    // 大獎的專屬場地。酒館：左後方是鏢靶的霓虹，右邊是壁燈與壁爐；石臺：夕陽在左後方，右邊是冷的天光
+    pub:      { tone: [1, 1, 1], back: [0x2aa8ff, 0.90, [-0.80, 0.45, -0.40]], side: [0xff3a86, 0.75, [0.90, 0.10, -0.40]] },
+    duel:     { tone: [1, 1, 1], back: [0xff9a3c, 1.00, [-0.50, 0.55, -0.65]], side: [0x5a9cff, 0.55, [0.90, 0.10, -0.40]] }
+  };
+  M.rim = SG.qs.get('rim') === '0' ? 0 : 1;
+  /* 頭像沒有自己的一組：四周一圈淡淡的冷光，跟以前一樣 */
+  const PLAIN = { tone: [1, 1, 1], back: [0x5c688a, 0.2, [0, 0, 0]], side: [0, 0, [0, 0, 0]] };
+  const mood = () => M.rim > 0 && MOOD[SG.duel && SG.duel.on ? 'duel' : SG.cmat.place] || PLAIN;
+  const RU = { uTone: { value: new T.Vector3() }, uRimL: { value: [new T.Vector3(), new T.Vector3()] }, uRimC: { value: [new T.Vector3(), new T.Vector3()] }, uRimK: { value: 1 } };      // 光球圖與第一人稱的手（js/propcap.js）共用
+  /* 球上每一點的邊緣光。N = 法線（鏡頭座標）。L = 光的方向；全是 0 = 不分方向的一圈 */
+  const RIM = `
+uniform vec3 uTone, uRimL[2], uRimC[2];
+vec3 rimAt(vec3 N) {
+  vec3 s = vec3(0.0);
+  for (int i = 0; i < 2; i++) {
+    vec3 L = uRimL[i];
+    if (dot(L, L) < 0.01) { s += uRimC[i] * min(pow(1.0 - N.z, 3.0), 0.30) / 0.30; continue; }
+    float at = smoothstep(0.05, 0.85, dot(N.xy, L.xy) + 0.5 * max(0.0, -L.z));                    // 光在正後方時整圈都亮，偏一邊就只亮那一邊
+    s += uRimC[i] * at * (0.9 * (1.0 - smoothstep(0.02, 0.50, N.z)) + 0.1 * (1.0 - N.z));      // 最亮的邊有一段寬度：只剩一個像素寬的話，一動就會閃
+  }
+  return s;
+}
+`;
 
   /* ==================== 光球圖 ==================== */
   const CELL = 64, COLS = [[0.8, 0], [0.35, 0], [0.5, 1], [0.28, 1]], ROWS = [0, 1, 1.3, 2.25];      // 直的：粗糙、金屬；橫的：角色光的倍率（cmat.js 的 uCharK）
@@ -42,7 +81,7 @@
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(pos, 3));
       g.setAttribute('aBall', new T.Float32BufferAttribute(ball, 2)); g.setAttribute('aKind', new T.Float32BufferAttribute(kind, 2)); g.setIndex(idx);
       const m = new T.MeshStandardMaterial({ depthTest: false, depthWrite: false, fog: false }), u = {
-        uCharK: { value: k }, uStone: { value: 0 }, uHit: { value: new T.Vector4() }, uTint: { value: new T.Vector4(1, 1, 1, 0) }, uRim: { value: new T.Vector4(0, 0, 0, 3) } };
+        uTone: RU.uTone, uRimL: RU.uRimL, uRimC: RU.uRimC, uCharK: { value: k }, uStone: { value: 0 }, uHit: { value: new T.Vector4() }, uTint: { value: new T.Vector4(1, 1, 1, 0) }, uRim: { value: new T.Vector4(0, 0, 0, 3) } };
       m.customProgramCacheKey = () => 'mcap-ball';
       m.onBeforeCompile = function (sh) {
         SG.cmat.importedPBR(sh, u);
@@ -54,8 +93,17 @@
         f = put(f, '#include <normal_fragment_begin>', 'float faceDirection = 1.0, br = dot(vBall, vBall); vec3 normal = br < 1.0 ? vec3(vBall, sqrt(1.0 - br)) : vec3(vBall * inversesqrt(br), 0.0), geometryNormal = normal;');
         f = f.replace(SMOOTH, '');
         // 霧面、亮面：顏色 = 漫射（底色 1）、透明度 = 反光；金屬：整個都是反光
-        f = put(f, '#include <dithering_fragment>', 'gl_FragColor = vKind.y > 0.5 ? vec4(totalDiffuse + totalSpecular, 0.0) : vec4(totalDiffuse, dot(totalSpecular, vec3(0.3, 0.6, 0.1)));');
-        sh.fragmentShader = 'varying vec2 vBall, vKind;\n' + f;
+        // 邊緣光算在反光那一份（底色再暗也看得到）。反光只存得下亮度，顏色靠漫射帶：所以漫射的色相要往邊緣光靠
+        f = put(f, '#include <dithering_fragment>', `
+  const vec3 W = vec3(0.3, 0.6, 0.1);
+  vec3 dif = totalDiffuse, spc = totalSpecular, rim = vec3(0.0);
+  if (uCharK > 0.0) { dif *= uTone; spc *= uTone; rim = rimAt(normal); }
+  if (vKind.y > 0.5) gl_FragColor = vec4(dif + spc + rim * 1.3, 0.0);
+  else {
+    float ld = max(dot(dif, W), 0.0001); vec3 add = dif * (dot(spc, W) / ld) + rim, hue = dif * 0.25 + add;
+    gl_FragColor = vec4(hue * ((ld + 0.5 * dot(rim, W)) / max(dot(hue, W), 0.0001)), dot(add, W));
+  }`);
+        sh.fragmentShader = 'varying vec2 vBall, vKind;\n' + RIM + f;
       };
       const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; scene.add(mesh);
     });
@@ -64,7 +112,7 @@
   const put = (src, a, b) => { if (src.indexOf(a) < 0) throw Error('matcap：著色器少了 ' + a); return src.replace(a, () => b); };
   const SMOOTH = /\{\s*vec3 aaX = dFdx\(normal\)[\s\S]*?roughnessFactor = sqrt[^;]*;\s*\}/;      // cmat.js 的 F_AA：高光抗鋸齒，查圖用不到
 
-  const now = new Float32Array(40), was = new Float32Array(40).fill(-99), V = new T.Vector3(), C = new T.Color();
+  const now = new Float32Array(48), was = new Float32Array(48).fill(-99), V = new T.Vector3();
   let env = null;
   /* 每一幀畫之前：表演燈換成鏡頭座標；光有變才重拍 */
   M.update = function (cam) {
@@ -84,6 +132,7 @@
     light(e.hemi.color, e.hemi.intensity); light(e.hemi.groundColor, e.hemi.intensity);
     [c.uCharKey, c.uCharAmb, c.uCharFill].forEach(u => { const v = u.value; now[i++] = v.x * v.w; now[i++] = v.y * v.w; now[i++] = v.z * v.w; });
     now[i++] = cam.quaternion.x; now[i++] = cam.quaternion.y; now[i++] = cam.quaternion.z; now[i++] = cam.quaternion.w;
+    const md = mood(); now[i++] = M.rim * 9; [md.tone, [md.back[1], md.side[1]], [md.back[0] / 4e6, md.side[0] / 4e6]].forEach(a => a.forEach(v => { now[i++] = v; }));
     let same = env === SG.gfx.scene.environment;
     for (let j = 0; same && j < i; j++) same = Math.abs(now[j] - was[j]) < 0.015 + 0.02 * Math.abs(was[j]);
     if (same) return;
@@ -99,6 +148,8 @@
     [[s.sun, e.moon], [s.fill, e.fill]].forEach(p => { const on = p[1] && p[1].visible; p[0].intensity = on ? p[1].intensity : 0; if (on) { p[0].color.copy(p[1].color); p[0].position.copy(p[1].position); p[0].target.position.copy(p[1].target.position); } });
     s.sky.color.copy(e.hemi.color); s.sky.groundColor.copy(e.hemi.groundColor); s.sky.intensity = e.hemi.intensity;
     s.scene.environment = map; s.cam.quaternion.copy(cam.quaternion);
+    const md = mood(), rL = RU.uRimL.value, rC = RU.uRimC.value; RU.uTone.value.fromArray(md.tone); RU.uRimK.value = md === PLAIN ? 0 : M.rim;
+    [md.back, md.side].forEach((r, j) => { rC[j].fromArray(SG.lin(r[0])).multiplyScalar(r[1] * (md === PLAIN ? 1 : M.rim)); rL[j].fromArray(r[2]); if (rL[j].lengthSq() > 0) rL[j].transformDirection(cam.matrixWorldInverse); });
     R.setRenderTarget(ball); R.render(s.scene, s.cam); R.setRenderTarget(rt);
     M.shots++;
   };
@@ -111,10 +162,11 @@ varying vec3 vLamp;
 /* 底色、粗糙、金屬、反光倍率、法線、看過去的方向 → 顏色 */
 vec3 mcap(vec3 base, float rough, float metal, float spec, float row, vec3 N, vec3 V) {
   vec3 x = normalize(vec3(V.z, 0.0, -V.x)), y = cross(V, x);
-  vec2 q = vec2(dot(x, N), dot(y, N)) * 0.48 + vec2(0.5, 0.5 + row);
+  vec2 at = vec2(dot(x, N), dot(y, N)), w = fwidth(at);
+  vec2 q = at * (0.48 - 0.24 * min(row, 1.0) * smoothstep(0.25, 0.65, w.x + w.y)) + vec2(0.5, 0.5 + row);      // 毛束、爪子的窄縫一個像素內就轉彎，剛好掃到最亮的邊緣光，一動就閃：往球的中間靠（主角、道具沒有邊緣光，不動）
   float k = clamp((0.8 - rough) / 0.45, 0.0, 1.0);                                     // 三次方：照反光最亮處的實際亮度混，直接混會亮好幾倍
   vec4 s = mix(texture2D(uMcap, q * 0.25), texture2D(uMcap, vec2(q.x + 1.0, q.y) * 0.25), k * k * k);
-  if (rough < 0.28) s.a = mix(s.a, 0.25 * s.a + 0.8 * smoothstep(0.13, 0.05, length(vec2(dot(x, N), dot(y, N)) - vec2(0.08, 0.20))), clamp((0.28 - rough) / 0.06, 0.0, 1.0));      // 眼睛那麼滑的：一個小亮點
+  if (rough < 0.28) s.a = mix(s.a, 0.25 * s.a + 0.8 * smoothstep(0.13, 0.05, length(at - vec2(0.08, 0.20))), clamp((0.28 - rough) / 0.06, 0.0, 1.0));      // 眼睛那麼滑的：一個小亮點
   vec3 c = s.rgb * (base + spec * s.a / max(dot(s.rgb, vec3(0.3, 0.6, 0.1)), 0.001));
 #ifdef MC_BOX                             // 鐵件的粗糙度逐格不同：鐵、黃金兩格之間要漸變，不能一刀切
   if (metal > 0.02) c = mix(c, base * mix(texture2D(uMcap, vec2(q.x + 2.0, q.y) * 0.25).rgb, texture2D(uMcap, vec2(q.x + 3.0, q.y) * 0.25).rgb, smoothstep(0.55, 0.28, rough)), metal);
@@ -153,10 +205,15 @@ vec3 lamps(vec3 p, vec3 n) {
   ];
   function glb(mat, u) {
     const base = mat.onBeforeCompile, key = mat.customProgramCacheKey(), mc = row(u.uCharK.value);
-    mat.customProgramCacheKey = () => key + '|mc';
+    const lone = !mc.value.x;                                 // 主角：光球上沒有邊緣光，留著自己的輪廓光
+    mat.customProgramCacheKey = () => key + '|mc' + (lone ? '1' : '');
     mat.onBeforeCompile = function (sh, r) {
       base.call(mat, sh, r);
       Object.assign(sh.uniforms, U, { uMc: mc });
+      if (!lone) {
+        sh.fragmentShader = sh.fragmentShader.replace(/float rimK = [\s\S]*?#endif/, '').replace('outgoingLight += uRim.rgb * rimK;', '');
+        if (/rimK/.test(sh.fragmentShader)) throw Error('matcap：輪廓光沒有拿乾淨');
+      }
       let f = sh.fragmentShader, v = sh.vertexShader, own = '', ownHead = '';
       const a = f.indexOf('#include <lights_physical_fragment>'), z = 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;', b = f.indexOf(z);
       if (a < 0 || b < a) throw Error('matcap：找不到算光的那一段');
@@ -268,7 +325,7 @@ varying vec2 vUv2;
 varying vec4 vMc;                          // 粗糙、金屬、反光倍率、旗標
 varying vec3 vNormal, vViewPosition, vRest;
 uniform sampler2D uMap, uNoiseT;
-uniform vec4 uHit, uDiss, uRim, uTint;
+uniform vec4 uHit, uDiss, uTint;
 uniform float uStone, uGlowK;
 #ifdef MC_NMAP
 uniform sampler2D uNmap;
@@ -386,18 +443,14 @@ ${pearl}
   if (uStone > 0.0) base = mix(base, vec3(0.92, 0.96, 0.93) * (dot(base, vec3(0.3, 0.55, 0.15)) * 0.75 + 0.07), uStone);
   vec3 outgoingLight = mcap(base, mix(rough, 0.88, uStone), METAL * (1.0 - uStone), spec, row, normal, V) + totalEmissiveRadiance * (1.0 - uStone);
   float side = 1.0 - clamp(dot(normal, V), 0.0, 1.0);
-  float rim = 0.6 * min(pow(side, uRim.w), 0.30);
-#ifdef MC_EMBER
-  rim *= 1.0 - 0.6 * wing;
-#endif
-  outgoingLight += uRim.rgb * rim + uHit.rgb * (uHit.a * (0.35 + 0.65 * pow(side, 1.5)));
+  outgoingLight += uHit.rgb * (uHit.a * (0.35 + 0.65 * pow(side, 1.5)));
   if (uDiss.a > 0.0) outgoingLight += uDiss.rgb * (smoothstep(0.09, 0.0, ash) * 6.0 + smoothstep(0.25, 0.0, ash) * 0.8);
   gl_FragColor = vec4(outgoingLight, 1.0);
   #include <fog_fragment>
 }`;
 
   const un = (s, A) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new A(u.buffer); };
-  M.parts = { U, LIGHT, LAMP, SMOOTH, row, un };      // 大獎道具也用同一套（js/propcap.js）
+  M.parts = { U, LIGHT, LAMP, SMOOTH, row, un, RIM, RU };      // 大獎道具也用同一套（js/propcap.js）
   function geometry(key, g) {
     const P = (window.ASSETS.mc || {})[key];
     if (!P || P.print !== M.print(g)) { console.warn('[matcap] ' + key + ' 的模型跟貼圖對不上，先用原本的畫法。請重跑 node tools/matcap'); return null; }
@@ -453,13 +506,12 @@ ${pearl}
     u.uMap = { value: X['tex_mc_' + key + '_col'] }; if (nmap) u.uNmap = { value: nmap };
     u.uGlowK = u.uGlowK || { value: 1 }; const own = u.uGlowK, glowK = { value: mesh.geometry.userData.glowK };
     ['uDetA', 'uDetB', 'uDetA2', 'uDetB2'].forEach(k => { if (u[k]) u[k].value = null; });      // 鱗片、皮革這些細紋已經畫進貼圖，不用再送到顯示卡
-    if (u.uRim2) u.uRim = { value: key === 'dragon' ? u.uRim2.value : u.uRim.value };
     mat.vertexColors = false; mat.defines = Object.assign({}, D);
     mat.customProgramCacheKey = () => 'mc|' + Object.keys(D).join() + (key === 'fairy' ? 'wing' : '');
     mat.onBeforeCompile = function (sh, r) {
       base.call(mat, sh, r);                                  // 先照原本的跑一次：uniform 都接好，妖精翅膀、燙金、鷹眼的公式也從這裡拿
       const f = sh.fragmentShader;
-      Object.assign(sh.uniforms, U, { uMc: mc, uMap: u.uMap, uNmap: u.uNmap, uRim: u.uRim, uGlowK: glowK });
+      Object.assign(sh.uniforms, U, { uMc: mc, uMap: u.uMap, uNmap: u.uNmap, uGlowK: glowK });
       let head = '', thin = '', eye = '', live = '', gold = '', pearl = '';
       if (key === 'clown') {
         const part = (a, b) => between(f, '} else if (id < ' + a + ') {', '\n  } else if (id < ' + b + ')'), code = s => s.slice(s.indexOf('\n') + 1);
@@ -468,6 +520,7 @@ ${pearl}
 ${code(part('8.5', '9.5'))}
       vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), N = normalize(vNormal), r1 = cross(q1, N), r2 = cross(N, q0); float det = dot(q0, r1); vec3 gr = sign(det) * (dFdx(gH) * r1 + dFdy(gH) * r2);
       gr *= min(1.0, 0.7 * abs(det) / max(length(gr), 1e-9)); normal = normalize(abs(det) * N - gr); base = c * vMc.w; rough = hpR; spec = 1.0;
+      normal = (normal - V * dot(normal, V)) * 0.75; normal += V * sqrt(1.0 - dot(normal, normal));      // 頭髮不要邊緣光（使用者指定）：只查光球中間四分之三，最外圈才有邊緣光
     } else if (lk > 0.9) { vec4 vS = vec4(vLive.xyz, 5.0), vU = vec4(vLive.w, 0.0, 0.0, 0.0);
 ${code(part('6.0', '7.5'))}
       base = c * vMc.w; rough = hpR; spec = hpS; normal = normalize(vNormal);

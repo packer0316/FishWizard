@@ -212,7 +212,7 @@ void main(){
       SG.worlds.refresh(); e.torchLights.forEach((o, i) => { o.L.intensity = kept.torch[i].i; }); pub.reset(); return;      // 火把先放回原來的亮度，離場那一幀才不會黑一下
     }
     kept = { fill: e.fill.position.clone(), tone: e.fill.color.clone(), aim: e.moon.target.position.clone(), map: scene.environment, torch: e.torchLights.map(o => ({ c: o.L.color.clone(), p: o.L.position.clone(), d: o.L.distance, i: o.L.intensity })) };
-    e.moon.target.position.set(0, 0, 1); e.moon.target.updateMatrixWorld(); e.moon.position.set(7, 30, 15); bakeEnv(0); bakeEnv(1); level(0); SG.cmat.light();
+    e.moon.target.position.set(0, 0, 1); e.moon.target.updateMatrixWorld(); e.moon.position.set(7, 30, 15); bakeEnv(0); bakeEnv(1); level(0); SG.cmat.light({ place: 'pub' });
   };
 
   /* ==================== 對外 ==================== */

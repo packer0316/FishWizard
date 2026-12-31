@@ -720,7 +720,7 @@ void main(){
    * char = 這個場景的角色主光、補光（見 cmat.js 的 charLight，可省略） */
   env.bakeLamps = function (lamps, fill, char) {
     var fc = new THREE.Color(fill[0]);
-    SG.cmat.light(Object.assign({ fill: [fc.r, fc.g, fc.b, fill[1]] }, char));       // 同一份補光，怪物與巫師在自己的著色器裡算
+    SG.cmat.light(Object.assign({ fill: [fc.r, fc.g, fc.b, fill[1]], place: SG.worlds.current }, char));       // 同一份補光，怪物與巫師在自己的著色器裡算
     if (SG.lit.on) return;                                  // 建築、地板的光已經烘在貼圖裡
     var g = bakeGrid(), A = g.uLampA.value, B = g.uLampB.value, a = A.image.data, b = B.image.data, half = THREE.DataUtils.toHalfFloat;
     var fy = 6 / Math.hypot(2, 6, 24) * fill[1], fx = fy / 3, fz = fy * 4;       // 補光的方向 (2, 6, 24)

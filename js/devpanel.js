@@ -261,7 +261,8 @@
     { k: 'fog', name: '霧', min: 0, max: 0.03, step: 0.0005, dp: 4, get: function () { return fog() ? fog().density : 0; }, set: function (v) { if (fog()) fog().density = v; } },
     { k: 'charKey', name: '角色主光', min: 0, max: 4, step: 0.05, get: function () { return SG.cmat.charLight().uCharKey.value.w; }, set: function (v) { SG.cmat.charLight().uCharKey.value.w = v; } },
     { k: 'charFill', name: '角色正面光', min: 0, max: 4, step: 0.05, get: function () { return SG.cmat.charLight().uCharFill.value.w; }, set: function (v) { SG.cmat.charLight().uCharFill.value.w = v; } },
-    { k: 'charAmb', name: '角色補光', min: 0, max: 1.5, step: 0.01, get: function () { return SG.cmat.charLight().uCharAmb.value.w; }, set: function (v) { SG.cmat.charLight().uCharAmb.value.w = v; } }
+    { k: 'charAmb', name: '角色補光', min: 0, max: 1.5, step: 0.01, get: function () { return SG.cmat.charLight().uCharAmb.value.w; }, set: function (v) { SG.cmat.charLight().uCharAmb.value.w = v; } },
+    { k: 'rim', name: '怪物邊緣光', min: 0, max: 3, step: 0.05, get: function () { return SG.mcap.rim || 0; }, set: function (v) { SG.mcap.rim = v; } }
   ];
   function fmt(p, v) { return v.toFixed(p.dp || 2); }
   function lapply(p, v) {

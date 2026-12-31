@@ -204,6 +204,7 @@ reflectedLight.directSpecular *= mix(1.0, gAO, 0.6);
       var v = o && o[k[1]] || c[k[1]] || [0, 0, 0, 0];
       s[k[0]].value.set(v[0], v[1], v[2], v[3] * on);
     });
+    SG.cmat.place = o && o.place || '';                      // 現在是哪個場景：怪物的邊緣光用（js/matcap.js 的 MOOD）；頭像、大獎的專屬場地沒有
   }
 
   /* o = { detA, detB（細節貼圖名稱：bark/burlap/linen/leather/rock/skin/scales/feather/flat）,

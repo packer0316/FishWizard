@@ -104,22 +104,30 @@ vec3 propLight(vec3 base, float rough, float metal, vec3 N, vec3 V) {
   normal = normalize(Tn * (mapN.x * k) + Bn * (mapN.y * k) + normal * mapN.z);
 }
 `;
-  /* o：row 角色光倍率（預設照材質的 uCharK）、env 環境反射倍率、shine 材質光球強度、dull 金屬以外的反光倍率、tip = 完全不算表演燈，改用烘好的受光圖（顏色圖的透明度）乘上杖尖的亮度、front = 光的方向照鏡頭正前方查（一直貼在畫面角落的東西，例如手），vert 加在頂點的程式（道具自己的燈寫進 vLamp；vhead 是它要用的宣告）、patch(片段程式) 最後再改一次 */
+  /* 第一人稱的手加邊緣光：顏色、方向跟怪物同一組（js/matcap.js 的 MOOD）。手貼在畫面角落，邊緣要照實際看過去的方向算，不能只看法線朝不朝鏡頭 */
+  const HANDS = { hand: 1.1 };
+  const EDGE = k => `
+if (uRimK > 0.0) {
+  vec3 V = normalize(vViewPosition), x = normalize(vec3(V.z, 0.0, -V.x)), y = cross(V, x), n = normalize(mix(geometryNormal, normal, 0.3));      // 布紋的凹凸只留一點，邊緣才不會變成顆粒
+  totalDiffuse += rimAt(vec3(dot(x, n), dot(y, n), clamp(dot(V, n), 0.0, 1.0))) * (${k.toFixed(3)} * mix(0.3, 1.0, smoothstep(0.02, 0.15, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)))));      // 魔杖那麼深的只留一點
+}
+`;
+  /* o：rim 邊緣光的強度（預設沒有）、row 角色光倍率（預設照材質的 uCharK）、env 環境反射倍率、shine 材質光球強度、dull 金屬以外的反光倍率、tip = 完全不算表演燈，改用烘好的受光圖（顏色圖的透明度）乘上杖尖的亮度、front = 光的方向照鏡頭正前方查（一直貼在畫面角落的東西，例如手），vert 加在頂點的程式（道具自己的燈寫進 vLamp；vhead 是它要用的宣告）、patch(片段程式) 最後再改一次 */
   function relight(mat, o, baked) {
     const M = SG.mcap.parts, base = mat.onBeforeCompile, key = mat.customProgramCacheKey(), u = mat.userData.u, r = M.row(o.row !== undefined ? o.row : u && u.uCharK ? u.uCharK.value : 0).value;
     const pc = { value: new T.Vector4(r.x, r.y, o.env === undefined ? 1 : o.env, (o.shine === undefined ? 1 : o.shine) * SHOW) }; mat.userData.pc = pc.value;
     if (!U.uShine.value) { U.uShine.value = ball(); U.uMetal.value = metalBall(); }
-    mat.customProgramCacheKey = () => key + '|pc' + (baked ? 'b' : '') + (o.fine ? 'f' + (o.deep || 1) : '') + (o.front ? 'h' : '') + (o.tip ? 't' : '') + (o.dull === undefined ? '' : 'd' + o.dull);
+    mat.customProgramCacheKey = () => key + '|pc' + (baked ? 'b' : '') + (o.fine ? 'f' + (o.deep || 1) : '') + (o.front ? 'h' : '') + (o.tip ? 't' : '') + (o.rim ? 'e' + o.rim : '') + (o.dull === undefined ? '' : 'd' + o.dull);
     if (baked) { mat.vertexColors = false; mat.defines = Object.assign({}, mat.defines, { PC_BAKED: '' }); }
     mat.onBeforeCompile = function (sh, R) {
       base.call(mat, sh, R);
-      Object.assign(sh.uniforms, M.U, U, { uPcK: pc, uMc: { value: r } }, baked || {});
+      Object.assign(sh.uniforms, M.U, U, o.rim ? M.RU : null, { uPcK: pc, uMc: { value: r } }, baked || {});
       let f = sh.fragmentShader, v = sh.vertexShader;
       const a = f.indexOf('#include <lights_physical_fragment>'), z = '#include <transmission_fragment>', b = f.indexOf(z); if (a < 0 || b < a) throw Error('propcap：找不到算光的那一段');
       f = f.slice(0, a) + `
 vec3 pcV = ${o.front ? 'vec3(0.0, 0.0, 1.0)' : 'normalize(vViewPosition)'};
 vec3 totalDiffuse = propLight(diffuseColor.rgb, roughnessFactor, metalnessFactor, normal, pcV), totalSpecular = vec3(0.0);
-` + f.slice(b + z.length);
+` + (o.rim ? EDGE(o.rim) : '') + f.slice(b + z.length);
       f = f.replace(M.SMOOTH, '');
       if (f.indexOf(TRI[0]) >= 0) {                           // 怪物材質（cmat.js）：三個方向各查一次細節貼圖的那一段
         const i = f.indexOf(TRI[0]), j = f.indexOf(TRI[1], i);
@@ -134,7 +142,7 @@ vec3 totalDiffuse = propLight(diffuseColor.rgb, roughnessFactor, metalnessFactor
       } else if (baked) f = f.replace(/\/\*PC_NORMAL\*\/[\s\S]*?\/\*PC_END\*\//, NMAP);
       CUT.forEach(n => { f = f.replace('#include <' + n + '>', ''); });
       if (o.patch) f = o.patch(f);
-      sh.fragmentShader = OFF + '#define PC_DULL ' + (o.dull === undefined ? 1 : o.dull).toFixed(2) + '\n' + M.LIGHT + SHINE + 'vec4 pcT = vec4(0.0), pcN = vec4(0.5, 0.5, 0.8, 0.2); float pcMask = 0.0;\n' + (baked ? 'varying vec2 vPcUv; uniform sampler2D uPcMap, uPcNor;\n' : '') + f;
+      sh.fragmentShader = OFF + '#define PC_DULL ' + (o.dull === undefined ? 1 : o.dull).toFixed(2) + '\n' + M.LIGHT + SHINE + (o.rim ? 'uniform float uRimK;\n' + M.RIM : '') + 'vec4 pcT = vec4(0.0), pcN = vec4(0.5, 0.5, 0.8, 0.2); float pcMask = 0.0;\n' + (baked ? 'varying vec2 vPcUv; uniform sampler2D uPcMap, uPcNor;\n' : '') + f;
       if (baked) v = v.replace('vM = aM; vD = aD;', o.fine ? 'vM = vec4(0.0); vD = aD;' : 'vM = vec4(0.0); vD = vec4(0.0, 0.0, 0.0, 1.0);');
       sh.vertexShader = OFF + M.LAMP + (o.vhead || '') + '\n' + (baked ? (o.uv ? '' : 'attribute vec2 aPcUv; ') + 'varying vec2 vPcUv;\n' : '') + put(v, '#include <project_vertex>', `#include <project_vertex>
 vec3 pcN0 = normalize(transformedNormal);
@@ -164,7 +172,7 @@ vLamp = ${o.tip ? 'vec3(0.0)' : 'lamps(mvPosition.xyz, pcN0)'}; ${baked ? 'vPcUv
   }
   const done = new Map();
   P.use = function (key, mesh, o) {
-    o = o || {}; P.list[key] = { mesh: mesh, o: o, geo: mesh.geometry };
+    o = Object.assign(HANDS[key] ? { rim: HANDS[key] } : {}, o); P.list[key] = { mesh: mesh, o: o, geo: mesh.geometry };
     if (!P.on) return mesh;
     const page = key.split('/')[0], X = SG.assets.tex, tex = !o.flat && X['tex_pc_' + page + '_col'];
     let baked = null;

@@ -557,10 +557,10 @@ void main(){
     W.forEach((s, i) => { for (let q = 0; q < 4; q++) { SI[(n0 + i) * 4 + q] = s[q]; SW[(n0 + i) * 4 + q] = s[4 + q]; } }); for (let i = 0; i < g.index.count; i++) I.push(g.index.array[i]); for (let i = 0; i < sg.index.count; i++) I.push(n0 + sg.index.array[i]);
     const o = new T.BufferGeometry(); [['position', P, 3], ['normal', N, 3], ['aK', K, 4], ['aSI', SI, 4], ['aSW', SW, 4]].forEach(q => o.setAttribute(q[0], new T.BufferAttribute(q[1], q[2]))); o.setIndex(I); o.boundingSphere = new T.Sphere(new V3(), 2);
     const m = material('hand', { bake: 'darthand',
-      u: HU, lamp: false, nofog: true, vhead: `attribute vec4 aSI, aSW; uniform mat4 uB[${BONES}]; uniform float uHF;`,
+      u: Object.assign({ uRimK: SG.mcap.parts ? SG.mcap.parts.RU.uRimK : { value: 1 } }, HU), lamp: false, nofog: true, vhead: `attribute vec4 aSI, aSW; uniform mat4 uB[${BONES}]; uniform float uHF;`,
       vnorm: 'mat4 bm = uB[int(aSI.x)] * aSW.x + uB[int(aSI.y)] * aSW.y + uB[int(aSI.z)] * aSW.z + uB[int(aSI.w)] * aSW.w; objectNormal = mat3(bm) * normal;', vert: 'transformed = (bm * vec4(position, 1.0)).xyz;', vend: HPROJ,
       head: `
-uniform sampler2D tSkin, tLinen;
+uniform sampler2D tSkin, tLinen; uniform float uRimK;
 vec3 tri(sampler2D t, vec3 p, vec3 w){ return texture2D(t, p.zy).rgb * w.x + texture2D(t, p.xz).rgb * w.y + texture2D(t, p.xy).rgb * w.z; }
 void nail(vec3 c, vec3 n, vec3 d, float w, float l, inout vec3 col){
   vec3 q = vLp - c, s = cross(n, d); float u = dot(q, s) / w, v = dot(q, d) / l, h = dot(q, n) / w; if (h < 0.1 || abs(v) > 1.8 || abs(u) > 1.6) return;
@@ -601,7 +601,9 @@ float crease(vec3 c, vec3 d, vec3 o, float k){ vec3 q = vLp - c; k *= smoothstep
   A *= 1.0 + 0.9 * shirt; outgoingLight = A * lit * mix(ao, 1.0, 0.6 * shirt); outgoingLight += (skin - 0.5 * nk) * vec3(0.30, 0.070, 0.030) * (wr - k1) * 0.62 * ao;
   float g = mix(70.0, 9.0, sqrt(roughnessFactor)), s1 = pow(clamp(dot(normal, normalize(L1 + V)), 0.0, 1.0), g) * (g + 8.0) * 0.012; outgoingLight += vec3(1.0, 0.86, 0.68) * min(s1 * (0.20 + 0.5 * pow(1.0 - nv, 4.0)) * (1.0 + 0.9 * nk), 0.16 + 0.12 * nk) * ao * mix(0.5, 1.0, skin);
   outgoingLight *= mix(0.40, 1.0, smoothstep(0.05, 0.80, nv));
-  float fz = pow(1.0 - nv, 2.6) * smoothstep(0.55, 0.95, vK.y) * (1.0 - 0.6 * nk); outgoingLight += (ringTint(-0.9) * clamp(-normal.x * 1.2 + 0.1, 0.0, 1.0) + ringTint(0.9) * clamp(normal.x * 1.2 + 0.1, 0.0, 1.0)) * fz * mix(0.16, 0.20, skin) * ao; }`,
+  // 邊緣光：左邊吃鏢靶左半圈的顏色、右邊吃右半圈，燈環變色時跟著變。最亮的邊要有一段寬度，手一動才不會閃
+  vec3 sx = normalize(vec3(V.z, 0.0, -V.x)); float e = dot(sx, normal), fz = (0.9 * (1.0 - smoothstep(0.04, 0.55, nv)) + 0.1 * (1.0 - nv)) * smoothstep(0.45, 0.90, vK.y) * (1.0 - 0.6 * nk);
+  outgoingLight += (ringTint(-0.9) * smoothstep(0.05, 0.85, 0.25 - e) + ringTint(0.9) * smoothstep(0.05, 0.85, 0.25 + e)) * fz * uRimK * mix(0.12, 0.42, skin) * ao; }`,
       light: { front: true, env: .62, dull: .3 }
     });
     const mesh = new T.Mesh(o, m); mesh.name = 'DartHand'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = -20; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.onBeforeRender = (r, s, cam) => { mesh.matrixWorld.copy(cam.matrixWorld); }; return wear(mesh);
