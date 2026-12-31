@@ -38,18 +38,19 @@
   }
 
   // 同一隊共用路線和前進速率。用實際場地距離決定前後間距，後排從畫面外依序走入。
-  function spawnGroup(type, n, warm, dir, z0, z1) {
+  // route = 走樓梯或從霧裡出來的路線（routes.js），沒有就是從畫面一側直直走到另一側。
+  function spawnGroup(type, n, warm, dir, z0, z1, route) {
     const speed = type.speed * (.96 + Math.random() * .08);
-    const start = warm ? .49 : 0;
+    const start = route ? route.u : warm ? .49 : 0;
     if (warm) { z0 = -5.5; z1 = -2.5; }
     let length;
     for (let i = 0; i < n; i++) {
       const m = SG.game.spawn(type, {
-        dir, z0, z1, u: i ? start - i * 1.75 / length : start,
+        dir, z0, z1, route, u: i ? start - i * 1.75 / length : start,
         offZ: i % 2 ? .47 : -.47, size: 1
       });
       if (!m) break;
-      if (!i) length = Math.hypot(m.x1 - m.x0, m.z1 - m.z0);
+      if (!i) length = m.len;
       m.du = m.data.pace = speed / length;
       m.data.tail = i === n - 1;
       m.data.cycle = (i * .37 + m.seed * .12) % 1;

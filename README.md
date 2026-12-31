@@ -276,6 +276,7 @@ js/uikit.js         點陣數字的排字、介面圖片快取
 js/wincircle.js     獎圈：座位上方的六宮格
 js/overlay.js       2D 疊加層（鎖定準星、贏分飄字、表演標題）
 js/game.js          遊戲邏輯（出怪、瞄準、光彈、命中、派彩、鎖定與自動）
+js/routes.js        走路路線：圖書館的小怪從樓梯下來、街道的怪物從霧裡走出來（比例與種類在檔案開頭的 WORLDS）
 js/portraits.js     怪物頭像：用 3D 模型各拍一張去背的圖（平常讀預先拍好的 assets/pack_portraits.js）
 js/autopanel.js     自動面板
 js/platform.js      金碟遊樂場 SDK：積分、雲端存檔、送排行榜

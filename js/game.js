@@ -104,7 +104,6 @@
     m.meA = (C.meander !== undefined ? C.meander : 0.8) * (0.5 + rnd());
     m.meF = 0.6 + rnd() * 1.2; m.mePh = rnd() * TAU;
     var sp = def.speed * (0.88 + rnd() * 0.24) * (opt.speedK || 1);
-    m.du = sp / Math.hypot(m.x1 - m.x0, m.z1 - m.z0);
     m.u = opt.u || 0;
     m.fly = def.fly;
     m.alt = def.fly ? SG.lerp(def.fly[0], def.fly[1], opt.altK !== undefined ? opt.altK : rnd()) : 0;
@@ -114,6 +113,10 @@
     m.actCD = C.actEvery ? C.actEvery[0] + rnd() * (C.actEvery[1] - C.actEvery[0]) : 0;
     m.dieT = 0; m.dieK = 0; m.diss = 0; m.winMul = -1; m.held = m.cull = false; m.show = null; m.kx = m.kz = 0;
     m.offX = opt.offX || 0; m.offZ = opt.offZ || 0; m.offY = opt.offY || 0; m.lift = 0;
+    m.route = null; m.road = m.roadHeld = false; m.pace = 1; m.gy = 0; m.inst.mist = 0;
+    m.len = Math.hypot(m.x1 - m.x0, m.z1 - m.z0);
+    if (opt.route) SG.routes.enter(m, opt.route);             // 走樓梯、從霧裡出來的（routes.js）
+    m.du = sp / m.len;
     kit.tint(m.inst, 1, 1, 1, 0);
     kit.stone(m.inst, 0);
     kit.uniforms(m.inst, 0, 0, 0, 1, HIT_COL, DISS_COL);      // 實例是重複使用的：上一隻留下的閃光、溶解顏色要還原
@@ -129,8 +132,11 @@
 
   function place(m, dt) {
     var W = CFG.world, u = m.u, px = m.x, pz = m.z;
-    m.x = m.x0 + (m.x1 - m.x0) * u + m.offX + m.kx;
-    m.z = SG.clamp(m.z0 + (m.z1 - m.z0) * u + m.meA * Math.sin(u * m.meF * TAU + m.mePh), W.zFar - 1, W.zNear) + m.offZ + m.kz;
+    if (m.route) SG.routes.place(m);
+    else {
+      m.x = m.x0 + (m.x1 - m.x0) * u + m.offX + m.kx;
+      m.z = SG.clamp(m.z0 + (m.z1 - m.z0) * u + m.meA * Math.sin(u * m.meF * TAU + m.mePh), W.zFar - 1, W.zNear) + m.offZ + m.kz;
+    }
     if (dt > 0) { m.vx = (m.x - px) / dt; m.vz = (m.z - pz) / dt; }
   }
 
@@ -160,12 +166,13 @@
           m.actT += adt / C.actDur;
           if (C.actHit && pk < C.actHit && m.actT >= C.actHit && C.onAct && m.inst.group.visible) C.onAct(m);   // 被表演藏起來的：動作的特效、震動都不出
           if (m.actT >= 1) { m.act = 0; m.actT = 0; m.actCD = C.actEvery[0] + rnd() * (C.actEvery[1] - C.actEvery[0]); }
-        } else if ((m.actCD -= adt) <= 0 && m.u > 0.15 && m.u < 0.85) { m.act = 1; m.actT = 0; }
+        } else if ((m.actCD -= adt) <= 0 && !m.road && m.u > 0.15 && m.u < 0.85) { m.act = 1; m.actT = 0; }
       }
       var go = m.act ? 0 : 1;
       m.moveK = kit.damp(m.moveK, go, 6, dt);
       // 滾動角色按每幀的接地距離前進，其餘沿用固定路線速率。
       var moveDt = adt * m.moveK * (m.data.slow || 1);
+      if (m.road) moveDt *= m.pace * m.route.k;
       m.u += C.advance ? C.advance(m, moveDt) : m.du * moveDt;
       m.kx *= Math.exp(-4 * dt); m.kz *= Math.exp(-4 * dt);
       place(m, fdt > 0 ? fdt : dt);
@@ -173,7 +180,7 @@
       if (C.move) C.move(m, adt);                 // 自訂移動（飛行高度、亂飛…）
       else if (m.fly) m.y = m.alt + Math.sin(m.t * m.altF * TAU * 0.25 + m.seed * 6) * m.altA + m.offY;
       else m.y = 0;
-      m.y += m.lift;                              // 表演用：被震飛、被樹根舉起
+      m.y += m.gy + m.lift;                       // gy = 腳下的地面高度（樓梯）；lift = 表演用：被震飛、被樹根舉起
       m.ph += speed * fdt / (C.stride || 1.5) * TAU;
       // 朝向：面向前進方向，稍微轉向鏡頭（看得到臉）
       if (speed > 0.05) {
@@ -363,7 +370,9 @@
     b.active = true; b.x = tip.x; b.y = tip.y; b.z = tip.z; b.dx = TMP.x; b.dy = TMP.y; b.dz = TMP.z;
     b.bet = B; b.bounce = 0; b.life = 3.5; b.age = 0; b.tier = tierOf(bet()); b.skim = false;
     b.spread = sp; b.speed = sp ? S.speed : CFG.boltSpeed; b.rad = sp ? S.radius : CFG.boltRadius;
-    b.tgt = G.lockTarget || (sp ? G.aimM : null); b.tid = b.tgt ? b.tgt.id : 0;
+    b.tgt = G.lockTarget || (sp || (G.aimM && G.aimM.road) ? G.aimM : null);       // 還在樓梯上、街道深處的太遠，光彈飛到時牠已經走開，一般光彈也追蹤
+    b.tid = b.tgt ? b.tgt.id : 0;
+    b.edge = Math.min(CFG.world.edgeZ, G.aimM ? G.aimM.z - 3 : 0);      // 瞄準樓梯上、街道深處的怪物：光彈要飛得到
     if (SG.wizard) SG.wizard.cast(b.tier, sp);
     if (sp) SG.sfx.play('spread.cast', { x: tip.x, y: tip.y, z: tip.z, gain: 0.9 + 0.05 * b.tier });
     else {                                                     // 押注越高，施法聲越厚、越低沉
@@ -417,7 +426,7 @@
       if (!b.skim) { b.skim = true; if (SG.fx) SG.fx.skim(b); }
     }
     if (b.y < 0.05) { b.active = false; if (SG.fx) SG.fx.groundHit(b); return; }
-    if (b.z < CFG.world.edgeZ || b.z > 12 || b.y > 12) { b.active = false; if (SG.fx) SG.fx.fizzle(b); }
+    if (b.z < (m ? Math.min(b.edge, m.z - 3) : b.edge) || b.z > 12 || b.y > 12) { b.active = false; if (SG.fx) SG.fx.fizzle(b); }
   }
 
   /* 挨了一下：受擊閃光、後仰、往 (dx, dz) 方向被打退一小步 */
@@ -431,6 +440,7 @@
   function roll(odds) { return G.forceWin || rnd() < CFG.rtp / odds; }
   /* 開獎開到擊殺：stake = 算在這隻身上的押注 */
   function slay(m, stake) {
+    if (m.def.special && SG.routes) SG.routes.stage();       // 還在樓梯上、霧裡的不當這場表演的配角
     if (m.def.special && SG.shows && SG.shows.trigger(m, stake)) { /* 交給表演；贏得的倍率在表演結束時才知道（shows.js 會呼叫 G.won） */ }
     else { kill(m, stake); G.won(m.def.odds); }
   }
@@ -682,7 +692,7 @@
     if (total() < FIELD.max) return true;
     if (staging()) return false;
     var out = G.monsters.filter(function (m) { return m.active && m.state === 0 && !m.held && !m.def.band && m !== G.lockTarget; })
-      .sort(function (a, b) { return Math.abs(b.u - 0.5) - Math.abs(a.u - 0.5); })[0];
+      .sort(function (a, b) { return (b.road ? 0 : Math.abs(b.u - 0.5)) - (a.road ? 0 : Math.abs(a.u - 0.5)); })[0];
     if (out) release(out);
     return !!out;
   }
@@ -695,11 +705,10 @@
     var u = warm ? 0.05 + rnd() * 0.85 : 0;
     var dir = side || (rnd() < 0.5 ? 1 : -1), z0 = SG.lerp(CFG.world.zFar, CFG.world.zNear, 0.05 + rnd() * 0.9), z1 = SG.lerp(CFG.world.zFar, CFG.world.zNear, 0.05 + rnd() * 0.9);
     var altK = rnd();
-    // 共同行進的地面隊伍等整隊離場再補，避免中途補一隊疊在一起。
-    if (C.spawnGroup) {
-      if (!G.count[def.id] && n >= def.group[0]) C.spawnGroup(def, n, warm, dir, z0, z1);
-      return;
-    }
+    if (C.spawnGroup && (G.count[def.id] || n < def.group[0])) return;     // 共同行進的地面隊伍等整隊離場再補，避免中途補一隊疊在一起
+    var route = SG.routes.pick(def, n, warm, side);                        // 有些從樓梯下來、從霧裡走出來（routes.js）
+    if (C.spawnGroup) { C.spawnGroup(def, n, warm, dir, z0, z1, route); return; }
+    if (route) { spawn(def, { route: route, u: route.u }); return; }
     for (var i = 0; i < n; i++) {
       // 成群：同一條路線，彼此錯開一點
       var o = n > 1 ? { dir: dir, z0: z0, z1: z1, u: Math.max(0, u - i * 0.035), offZ: (rnd() - 0.5) * 1.6, offY: (rnd() - 0.5) * 0.6, altK: altK, speedK: 1 } : { u: u, dir: dir };
@@ -714,6 +723,7 @@
   }
 
   G.init = function (showcase) {
+    SG.routes.init(SG.gfx.scene);
     G.only = SG.qs.get('only');
     TYPES.forEach(function (t) { if (SG.CREATURES[t.key] && SG.CREATURES[t.key].ready) G.prewarm(t.key, (t.target || 1) + 2); });
     if (showcase) { G.showcase = showcase; initShowcase(showcase); return; }
@@ -769,17 +779,20 @@
         var dk = G.demo.key, dm = null;
         G.monsters.forEach(function (m) { if (m.active && m.state === 0 && m.def.key === dk && !dm) dm = m; });
         if (!dm && makeRoom()) dm = spawn(SG.TYPE_BY_KEY[dk], { u: 0.45 });
+        SG.routes.stage();
         if (dm && SG.shows) SG.shows.trigger(dm, bet(), parseFloat(SG.qs.get('T')) || 0);
         G.demo = null;
       }
     }
     // 怪物
+    SG.routes.step();
     for (i = 0; i < MAXM; i++) {
       var m = G.monsters[i];
       if (!m.active) continue;
       if (m.showcase) { m.ph += dt * 2.2; m.t += dt; showcaseStep(m, dt); continue; }
       updateMonster(m, dt);
     }
+    SG.routes.shade();
     // 瞄準與施法
     updateLock(dt);
     updateAim();

@@ -52,15 +52,17 @@
 
   function init(m) {
     const d = m.data, dx = m.x1 - m.x0, dz = m.z1 - m.z0;
-    d.length = Math.hypot(dx, dz);
+    d.length = m.len;
     d.heading = Math.atan2(dx, dz);
-    d.sign = Math.sign(dx);
+    d.sign = Math.sign(m.route ? m.x1 : dx);
     d.turn = d.sign * Math.PI / 2;
     d.clip = SIDE;
     d.time = m.seed * .24;
     d.rounds = 1 + m.id % 3;
     d.trick = m.id % 2 ? HOP : FORWARD;
     d.hitAt = -1;
+    d.from = 1;                                   // 上一段是不是側滾（1 是、0 不是），換動作時從那個方向轉過來
+    if (m.road) { d.clip = d.trick; d.time = 0; d.from = 0; }     // 下樓梯、從霧裡出來：臉朝前進方向，只往前翻和跳
     // 回收的實例要先拼回完整外殼，再交給滾動骨架。
     for (const p of def.pieces) {
       const bone = m.inst.bones[p.bone];
@@ -77,14 +79,15 @@
     return SG.lerp(a[i], a[i + 1], x - i);
   }
 
-  function next(d) {
+  function next(d, road) {
     if (d.clip === SIDE && --d.rounds > 0) return;
     if (d.clip === IDLE) {
       d.clip = d.next;
       if (d.clip === SIDE) d.rounds = 3;
     } else {
       // 僅在正立時轉身，側滾三圈後偶爾向前翻或跳過一段。
-      d.next = d.clip === SIDE ? d.trick : SIDE;
+      d.next = d.clip === SIDE || road ? d.trick : SIDE;
+      d.from = d.clip === SIDE ? 1 : 0;
       if (d.clip !== SIDE) d.trick = d.trick === HOP ? FORWARD : HOP;
       d.clip = IDLE;
     }
@@ -106,7 +109,7 @@
         dist += reverse ? arc(a, 1 - from) - arc(a, 1 - d.time) : arc(a, d.time) - arc(a, from);
       }
       dt -= span;
-      if (d.time >= 1 - 1e-8) { d.time = 0; next(d); }
+      if (d.time >= 1 - 1e-8) { d.time = 0; next(d, m.road); }
     }
     return dist * m.size / d.length;
   }
@@ -251,7 +254,7 @@
     let side = i === SIDE ? 1 : 0;
     if (i === IDLE) {
       const turn = SG.smooth(.15, .85, t);
-      side = d.next === SIDE ? turn : 1 - turn;
+      side = SG.lerp(d.from, d.next === SIDE ? 1 : 0, turn);
     }
     // 側滾向左時倒放，讓臉朝鏡頭。讓展示、頭像和其他怪物的運鏡自行決定方向。
     inst.rig.rotation.y = !d.started || m.showcase ? 0 :
@@ -271,7 +274,14 @@
     height: 1, stride: 3.23, margin: .8, mass: .78, meander: 0, faceCam: 0,
     hit: [['Roll', .474]], anchors: { head: ['Roll', [0, .1, .34]] },
     build, spawn, init, advance, animate,
-    move(m) { m.data.started = true; m.y = 0; },
+    move(m, dt) {
+      const d = m.data;
+      if (m.route && m.vx * m.vx + m.vz * m.vz > .01) {        // 路線會轉彎：滾動的方向跟著轉
+        const w = Math.atan2(m.vx, m.vz) - d.heading;
+        d.heading += Math.atan2(Math.sin(w), Math.cos(w)) * (d.started ? Math.min(1, 5 * dt) : 1);
+      }
+      d.started = true; m.y = 0;
+    },
     onHit(m) { if (!m.data.frozen && m.t - m.data.hitAt > .24) m.data.hitAt = m.t; },
     emberSource, onDie
   });
