@@ -6,7 +6,7 @@
  *   禁生特定怪物  按「選擇」在面板左邊打開勾選清單（格子跟自動面板一樣，每格一個勾選框），再按一下、按 ✕ 或 Esc 收起來。
  *              有勾的才會生。取消勾選 = 那一種不再出現、場上的也清掉，其他照常；勾回來馬上補滿。點了就生效，用來量某一種怪物的效能。
  *              「禁生怪物」開著時整份顯示沒勾，這時勾一種 = 只生那一種。清單存在 localStorage（重新整理還在），
- *              怕忘了，禁了幾種會標在「開發」鈕的角落。只有開著開發工具時才會套用
+ *              怕忘了，禁了幾種會標在「開發」鈕的角落。沒動過清單時照預設（config.js 的 CFG.ban）；存下來的清單只有開著開發工具時才會套用
  *   關閉陰影   開關。開 = 場景與怪物都不投影子（gfx.js 的 gfx.setShadows），用來比較陰影吃多少效能；切換當下不會卡。
  *              不會記住，重新整理就恢復有陰影
  *   召喚怪物   下拉選單挑種類（分兩欄，依倍率由低到高；會記得上次選的），按「召喚」立刻在場中央放一隻（G.summon），可以連按
@@ -127,12 +127,15 @@
   }
 
   /* ---------- 禁生特定怪物 ---------- */
-  var BKEY = 'starlight.ban.v1';
+  var BKEY = 'starlight.ban.v2', BOLD = 'starlight.ban.v1';      // v1：還沒有預設禁生（CFG.ban）時存的清單
+  function loadBan(key) {                           // 沒存過、讀不懂 = null
+    try { var v = JSON.parse(localStorage.getItem(key)); return Array.isArray(v) ? v.filter(function (k) { return SG.TYPE_BY_KEY[k]; }) : null; } catch (e) { return null; }
+  }
   function setBan(keys, sound) {                    // keys = 不生的種類（整份）
     var g = SG.game;
     g.setBan(keys);
     SG.sfx.play(sound);
-    try { localStorage.setItem(BKEY, JSON.stringify(keys)); } catch (e) { /* 存不了：重新整理後恢復全部都生 */ }
+    try { localStorage.setItem(BKEY, JSON.stringify(keys)); } catch (e) { /* 存不了：重新整理後恢復預設 */ }
     refresh();
   }
   function toggleBan(key) {
@@ -162,10 +165,9 @@
       b.addEventListener('click', function () { setBan(a[1].slice(), 'ui.click'); });
     });
     banHint = el('span', 'dv-hint', f);
-    var saved;
-    try { saved = JSON.parse(localStorage.getItem(BKEY) || '[]'); } catch (e) { saved = []; }
-    saved = Array.isArray(saved) ? saved.filter(function (k) { return SG.TYPE_BY_KEY[k]; }) : [];
-    if (saved.length) SG.game.setBan(saved);
+    var saved = loadBan(BKEY), old = saved ? null : loadBan(BOLD);
+    if (old) saved = old.concat(SG.CFG.ban.filter(function (k) { return old.indexOf(k) < 0; }));    // 舊清單併進預設
+    if (saved && !SG.game.only) SG.game.setBan(saved);      // 沒存過就維持預設；?only= 指定要看哪一種，不擋
   }
 
   function choose(key) {

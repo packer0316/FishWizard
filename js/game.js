@@ -729,6 +729,7 @@
     if (showcase) { G.showcase = showcase; initShowcase(showcase); return; }
     var win = SG.qs.get('win');
     G.setForceWin(win !== null ? win !== '0' : CFG.forceWin);
+    if (!G.only) CFG.ban.forEach(function (k) { G.ban[k] = true; });       // 預設不生的；開發面板有存清單就換成那一份
     TYPES.forEach(fill);                          // 小怪先放一批在場上，不要空蕩蕩的；常駐的大隻從場外走進來
     var demo = SG.qs.get('demo');
     if (demo) G.demo = { key: demo, t: 1.5 };
