@@ -5,11 +5,11 @@
  *   darts.C、R、RING            靶心（世界座標，靶面朝 +z）、雙倍圈外緣半徑、各圈的邊界（佔 R 的比例）
  *   board   set(prizes, bull, outer)、reveal(k)、at(i, ring, du, dv, out)、hit、glow、used、pick(k)、burst(k)、shake(k)；
  *           瞇牌：dark(k, 快慢)、peek(格號, 揭開到哪, 白色多少)、charge(k)、text(格號)、clear(格號, 點)
- *   chalk   write(side, lines, o)：靶櫃左右門內側的 LED 小螢幕，由上往下刷出來
+ *   chalk   靶櫃左右門內側的電子看板（js/dart_sign.js）：write(side, rows)、win(side, rows)、back(side)、party(k)
  *   dart(i) 0..8；hand 第一人稱右手；bag、bag.inside；gag('chicken'|'teeth')；mug(0|1)；splash(k)；coins
  *
  * 做法：
- *   電子鏢靶    一個網格、一份材質，畫一次。塑膠分區的小方孔、蛛網框、霓虹線、數字、LED 字全部在著色器裡算，再近都不會糊；
+ *   電子鏢靶    一個網格、一份材質，畫一次。塑膠分區的小方孔、蛛網框、霓虹線、數字、看板的燈全部在著色器裡算，再近都不會糊；
  *              字是距離場（自己的筆畫字型，不靠裝置上的字體），所以霓虹的光暈就是同一張距離場往外衰減，不靠後製
  *   霓虹的光    不加燈：LED 燈環照在每一點有多亮直接算（neon），靶櫃、門、插著的飛鏢都吃得到，左青藍、右洋紅
  *   飛鏢        實例化，9 支加手上那一支共畫一次；抖動、彎曲在頂點著色器
@@ -105,7 +105,7 @@
   const arr = (n, F) => ({ value: Array.from({ length: n }, F) }), v4s = n => arr(n, () => new T.Vector4());
   const CYAN = [.015, .62, 1.0], MAG = [1.0, .022, .36], GOLD = [1.0, .50, .035], LIME = [.30, 1.0, .03], ICE = [.42, .93, 1.0];
   const U = {
-    uT: { value: 0 }, tNoise: { value: null }, tAtlas: { value: null }, tScreen: { value: null }, tLeather: { value: null }, tLinen: { value: null }, tSkin: { value: null }, tBurlap: { value: null },
+    uT: { value: 0 }, tNoise: { value: null }, tAtlas: { value: null }, tLeather: { value: null }, tLinen: { value: null }, tSkin: { value: null }, tBurlap: { value: null },
     uC: { value: D.C }, uPick: { value: 1 }, uRingC: { value: new T.Vector4(0, 0, 0, 0) }, uRingP: { value: new T.Vector4(0, 0, 0, 0) },     // 燈環：要變成哪個顏色與比例；已經亮到第幾格、繞圈的速度、閃爍、亮度
     uBurst: { value: 0 }
   };
@@ -209,13 +209,13 @@ diffuseColor.rgb *= gO;
 
   /* ==================== 電子鏢靶、靶櫃、LED 小螢幕（一個網格、一份材質） ====================
    * 種類：0 靶面　1 鏢盤側面　2 LED 燈環　3 燈環的座　4 櫃子內襯　5 木頭　6 冠頂雕花　7 角落的圓形小螢幕　8 金屬　9 門上的 LED 螢幕 */
-  const B = D.board = {}, CH = D.chalk = {}, SEG = TAU / 20, RL = .720, BADGE = [[-.625, .625], [.625, .625]], KIND = { none: 0, coin: 1, mul: 2, dart: 3 }, RINGS = { s: 0, T: 1, S: 2, D: 3, O: 4, B: 5 };
+  const B = D.board = {}, SEG = TAU / 20, RL = .720, BADGE = [[-.625, .625], [.625, .625]], KIND = { none: 0, coin: 1, mul: 2, dart: 3 }, RINGS = { s: 0, T: 1, S: 2, D: 3, O: 4, B: 5 };
   const BU = {
     uSegA: v4s(22), uSegB: v4s(22), uSegC: v4s(22),                       // A：通電 0..1、常亮、斷電、命中的閃光　B：種類、常亮在哪一圈、閃在哪一圈、亂數　C：字的位置與縮放
     uHit: { value: new T.Vector4(0, 0, 9, 0) }, uHitC: { value: new V3() }, uJolt: { value: new V3() }, uLine: { value: 1 }, uScr: { value: new T.Vector4(0, 0, 0, 0) }, uShN: { value: 0 }, uSh: v4s(9),
     uPeek: { value: new T.Vector4(-1, -9, 0, 0) }                         // 瞇牌：哪一格、揭開到哪裡（字的橫座標，右邊已經看得到）、全靶熄燈多少、那一格先用白色（1 = 看不出是金額還是乘倍）
   };
-  let board = null, air = null, scrTex = null, scrCtx = null; const prizes = [], boxes = []; let revealK = 0, chargeK = -1, darkTo = 0, darkV = 5;
+  let board = null, air = null; const prizes = [], boxes = []; let revealK = 0, chargeK = -1, darkTo = 0, darkV = 5;
 
   /* 把字塞進那一格最大能放的地方：字保持接近正立，中心、大小、微傾一起找 */
   function fitCell(i, w, h) {
@@ -267,8 +267,10 @@ diffuseColor.rgb *= gO;
   B.clear = function (q, p) { const c = BU.uSegC.value[q], b = boxes[q] || [1, 1], x = (p.x - D.C.x) / MM - c.x, y = (p.y - D.C.y) / MM - c.y, k = Math.hypot(c.z, c.w) * CELL; return Math.hypot(Math.max(0, Math.abs(x * c.z - y * c.w) * CELL - b[0] / 2), Math.max(0, Math.abs(x * c.w + y * c.z) * CELL - b[1] / 2)) / k; };
   B.shake = k => { shakeV.set((rnd() - .5) * .6, (rnd() - .5) * .6, -1).multiplyScalar(k); B.jolt = 1; };
   B.cells = prizes; B.jolt = 0;
-  function boardReset() { usedTo.fill(0); for (let i = 0; i < 22; i++) { const a = BU.uSegA.value[i]; a.y = a.z = a.w = 0; BU.uSegB.value[i].y = BU.uSegB.value[i].z = -1; } BU.uHit.value.set(0, 0, 9, 0); B.jolt = 0; BU.uJolt.value.set(0, 0, 0); ringHold = ringA = 0; U.uRingC.value.w = 0; U.uRingP.value.set(0, 0, 0, 0); B.pick(1); B.burst(0); B.reveal(0); chargeK = -1; darkTo = 0; BU.uPeek.value.set(-1, -9, 0, 0); }
-  function boardUpdate(dt, t) {
+  const sign = SG.dartSign({ U, BU, C: D.C, colors: { CYAN, MAG, GOLD, LIME } }); D.chalk = sign.api;                          // 左右兩面看板
+  function boardReset() { sign.reset(); usedTo.fill(0); for (let i = 0; i < 22; i++) { const a = BU.uSegA.value[i]; a.y = a.z = a.w = 0; BU.uSegB.value[i].y = BU.uSegB.value[i].z = -1; } BU.uHit.value.set(0, 0, 9, 0); B.jolt = 0; BU.uJolt.value.set(0, 0, 0); ringHold = ringA = 0; U.uRingC.value.w = 0; U.uRingP.value.set(0, 0, 0, 0); B.pick(1); B.burst(0); B.reveal(0); chargeK = -1; darkTo = 0; BU.uPeek.value.set(-1, -9, 0, 0); }
+  function boardUpdate(dt, t, rt) {
+    sign.update(rt);
     for (let i = 0; i < 22; i++) { const a = BU.uSegA.value[i]; a.w = Math.max(0, a.w - dt * (a.w > .5 ? 1.5 : .75)); a.z += (usedTo[i] - a.z) * Math.min(1, dt * 5); }
     const h = BU.uHit.value; if (h.w > 0) { h.z += dt; if (h.z > 2.4) h.w = 0; }
     ringHold = Math.max(0, ringHold - dt); ringA += ((ringHold > 0 ? .92 : 0) - ringA) * Math.min(1, dt * (ringHold > 0 ? 14 : 2.5)); U.uRingC.value.set(ringTo[0], ringTo[1], ringTo[2], ringA);
@@ -277,27 +279,6 @@ diffuseColor.rgb *= gO;
     if (U.uBurst.value > 0) { const q = U.uBurst.value * .006; BU.uJolt.value.x += Math.sin(t * 71) * q; BU.uJolt.value.y += Math.cos(t * 83) * q; }
     const s = BU.uScr.value; s.x = Math.min(1.2, s.x + dt * .95); s.y = Math.min(1.2, s.y + dt * .95);
   }
-
-  /* ---------- LED 小螢幕：每面 256×512，字與光暈一起畫好，刷出來的效果在著色器 ---------- */
-  const SW = 256, SH = 512, SANS = "'Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif", css = c => { const g = c.map(x => Math.round(255 * Math.pow(clamp(x, 0, 1), 1 / 2.2))); return `rgb(${g[0]},${g[1]},${g[2]})`; };
-  function digits(g, s, cx, cy, size, half) {                             // 數字用跟靶面同一套筆畫
-    let x = cx - textW(s) * size / 2; g.lineCap = g.lineJoin = 'round';
-    for (const c of s) { const q = GLYPH[c] || GLYPH[' ']; g.lineWidth = half * 2 * size * (q.t || 1); q.s.forEach(p => { g.beginPath(); p.forEach((o, k) => { const X = x + o[0] * size, Y = cy - (o[1] - .5) * size; k ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); }); x += (q.w + GAP) * size; }
-  }
-  CH.write = function (side, lines, o) {
-    o = o || {}; const g = scrCtx, x0 = side < 0 ? 0 : SW, n = (lines = [].concat(lines || []).map(String)).length, y0 = 64, rowH = Math.min(150, (SH - 104) / Math.max(1, n)); if (!g) return;
-    g.save(); g.beginPath(); g.rect(x0, 0, SW, SH); g.clip(); g.fillStyle = '#000'; g.fillRect(x0, 0, SW, SH); g.translate(x0, 0); g.textAlign = 'center'; g.textBaseline = 'middle';
-    const cols = o.colors || [side < 0 ? CYAN : MAG, GOLD, LIME, ICE];
-    lines.forEach((s, k) => {
-      const cl = o.color || cols[k % cols.length], col = css(cl), lite = css(cl.map(x => mix(x, 1, .34))), m = /^(\D*?)\s*([×xX+\-]?[\d,.]+[萬KM]?)$/.exec(s), y = y0 + rowH * (k + .5) + (SH - 104 - rowH * n) / 2;
-      g.shadowColor = col; g.shadowBlur = 18; g.fillStyle = g.strokeStyle = col;
-      const text = (q, cy, z) => { g.font = '900 ' + z + 'px ' + SANS; const w = g.measureText(q).width; if (w > SW - 40) g.font = '900 ' + z * (SW - 40) / w + 'px ' + SANS; g.fillText(q, SW / 2, cy); };
-      const num = (q, cy, z) => { q = q.replace(/^[xX]/, '×'); z = Math.min(z, (SW - 46) / (textW(q) + .24)); digits(g, q, SW / 2, cy, z, .10); g.shadowBlur = 0; g.strokeStyle = lite; digits(g, q, SW / 2, cy, z, .050); };
-      if (m && m[1]) { text(m[1], y - rowH * .24, Math.min(40, rowH * .30)); num(m[2], y + rowH * .18, Math.min(62, rowH * .40)); } else if (m) num(m[2], y, Math.min(78, rowH * .52)); else text(s, y, Math.min(54, rowH * .44));
-    });
-    g.restore(); scrTex.needsUpdate = true; BU.uScr.value[side < 0 ? 'x' : 'y'] = o.now ? 1.2 : 0;
-  };
-  CH.clear = side => CH.write(side, [], { now: true });
 
   /* ---------- 造型 ---------- */
   function boardGeo() {
@@ -344,8 +325,8 @@ diffuseColor.rgb *= gO;
   }
 
   const HEAD = `
-uniform sampler2D tAtlas, tScreen; uniform vec4 uSegA[22], uSegB[22], uSegC[22], uHit, uScr, uSh[9]; uniform vec3 uHitC; uniform vec4 uPeek; uniform float uLine; uniform int uShN;
-const float W20 = ${f(SEG)}, MM = ${f(MM)};
+uniform sampler2D tAtlas; uniform vec4 uSegA[22], uSegB[22], uSegC[22], uHit, uScr, uSh[9]; uniform vec3 uHitC; uniform vec4 uPeek; uniform float uLine; uniform int uShN;
+${SG.dartSign.PANEL_HEAD}const float W20 = ${f(SEG)}, MM = ${f(MM)};
 vec3 kindCol(float k){ return k < 0.5 ? CY * 0.6 : k < 1.5 ? IC : k < 2.5 ? GD : LM; }
 /* 小方孔：1 = 孔、0 = 塑膠格子；看不清楚的距離就收成平均值，不會閃 */
 float gHF = 1.0;
@@ -438,11 +419,7 @@ void prize(int i, vec2 loc, float px, float hole, float along, inout vec3 e, ino
   else if (kd < 7.5) {                                                       // 圓形小螢幕：紅心、綠心的獎項
     int i = fract(vK.x) > 0.05 ? 21 : 20; vec2 p = vK.zw * 36.7; float rr = length(vK.zw), px = 0.7 * length(vec2(length(dFdx(p)), length(dFdy(p)))), hole = holes(p, 1.5, px), text = 0.0; c = vec3(0.004, 0.005, 0.008); gR = 0.2; vec3 e = vec3(0.0), zc = i == 20 ? MG : CY;
     prize(i, p, px, hole, 0.5 + 0.5 * vK.w, e, text); float on = (0.25 + 0.75 * uPick) * mix(1.0, 0.25, uSegA[i].z) * (1.0 - 0.75 * uPeek.z * step(0.5, abs(float(i) - uPeek.x))), d = abs(rr - 0.86) * 36.7; e += tube(d, 0.8, px, zc, on * (0.7 + uSegA[i].w * 1.6)); d = abs(rr - 0.74) * 36.7; e += zc * 0.10 * on * smoothstep(0.75, 0.2, rr) * hole; if (i == 20) e += tube(d, 0.4, px, zc, on * 0.4); gE = e; }
-  else {                                                       // 門上的 LED 螢幕
-    float s = fract(vK.x) > 0.05 ? 1.0 : 0.0, k = s < 0.5 ? uScr.x : uScr.y; vec2 uv = vK.zw, q = vec2((s + uv.x) * 0.5, uv.y), gp = uv * vec2(80.0, 205.0); float pw = max(fwidth(gp.x), fwidth(gp.y)); vec2 gl = abs(fract(gp) - 0.5); float dotk = mix(1.0, 1.75 * smoothstep(0.56, 0.26, length(gl)), smoothstep(0.8, 0.3, pw));
-    vec3 tx = texture2D(tScreen, pw < 0.5 ? mix(q, (floor(gp) + 0.5) / vec2(80.0, 205.0) * vec2(0.5, 1.0) + vec2(s * 0.5, 0.0), 0.0) : q).rgb; float line = 1.0 - k * 1.05, seen = smoothstep(line - 0.01, line + 0.01, uv.y), scan = k < 1.15 ? exp(-abs(uv.y - line) * 46.0) : 0.0; vec3 zc = s < 0.5 ? CY : MG;
-    float fr = max(abs(uv.x - 0.5) * 0.5 - 0.225, (abs(uv.y - 0.5) - 0.478) * 1.25), glow = exp(-abs(fr) * 160.0) * 0.6 + smoothstep(0.0022 + fwidth(fr), 0.0008, abs(fr)) * 0.9;
-    c = vec3(0.004, 0.005, 0.008); gR = 0.24; float pk = (0.35 + 0.65 * uPick) * (1.0 - 0.985 * uPeek.z); gE = ((tx * tx * 1.7 + tx * 0.25) * seen * (0.93 + 0.07 * sin(uv.y * 40.0 - uT * 5.0)) + zc * (scan * 0.9 + glow * 0.55) + zc * 0.018 * (0.6 + 0.8 * uv.y)) * dotk * pk; }
+  else {                                                       // 門上的 LED 看板（js/dart_sign.js）${SG.dartSign.PANEL} }
 `;
   const SURF_BOX = `
   float kd = floor(vK.x + 0.001);
@@ -470,13 +447,13 @@ void main(){
   }
 
   function boardInit() {
-    const cv = document.createElement('canvas'); cv.width = SW * 2; cv.height = SH; scrCtx = cv.getContext('2d', { willReadFrequently: true }); scrTex = new T.CanvasTexture(cv); scrTex.minFilter = T.LinearMipmapLinearFilter; scrTex.anisotropy = 4; U.tScreen.value = scrTex; scrCtx.fillStyle = '#000'; scrCtx.fillRect(0, 0, SW * 2, SH);
     const vt = { u: BU, vhead: 'uniform vec3 uJolt;', vert: 'if (aK.x < 1.5) transformed += uJolt * (1.0 + 0.4 * sin(position.x * 9.0)); else transformed += uJolt * 0.35;', light: { env: .55 } };
     const led = material('board-led', Object.assign({ head: HEAD, surf: SURF_LED, self: 'true', lamp: false }, vt)), box = material('board-box', Object.assign({ head: 'uniform sampler2D tAtlas;', surf: SURF_BOX, bake: 'dartboard', live: 'gO = gK; if (vK.x > 9.5) gE = ringTint(vLp.x / 0.8) * 0.55;' }, vt)), g = boardGeo(), I = g.index.array, K = g.attributes.aK, lit = [], dull = [];
     for (let i = 0; i < I.length; i += 3) { const k = K.getX(I[i]); (k < 2.5 || k > 6.6 && k < 7.5 || k > 8.6 && k < 9.5 ? lit : dull).push(I[i], I[i + 1], I[i + 2]); }
         const part = (ix, mat) => { const m = new Map(), id = [], o = new T.BufferGeometry(); ix.forEach(v => { if (!m.has(v)) m.set(v, m.size); id.push(m.get(v)); }); for (const k in g.attributes) { const a = g.attributes[k], z = a.itemSize, d = new Float32Array(m.size * z); m.forEach((n, v) => { for (let q = 0; q < z; q++) d[n * z + q] = a.array[v * z + q]; }); o.setAttribute(k, new T.BufferAttribute(d, z)); } o.setIndex(id); o.boundingSphere = g.boundingSphere; return new T.Mesh(o, mat); };
     board = part(lit, led); const frame = part(dull, box); frame.name = 'DartBoardFrame'; frame.receiveShadow = frame.castShadow = false; frame.renderOrder = -9; board.add(frame); wear(frame); board.name = 'DartBoard'; board.position.copy(D.C); board.receiveShadow = board.castShadow = false; board.renderOrder = -10; D.root.add(board);      // 最先畫：貼近時整個畫面都是它，後面的酒館就不用算
-    B.mesh = board; B.set([], null, null); boardReset(); CH.write(-1, [], { now: true }); CH.write(1, [], { now: true }); airInit();
+    B.mesh = board; B.set([], null, null); boardReset(); airInit();
+    sign.init(board, s => new T.Matrix4().makeRotationY(-s * .20).setPosition(s * (.865 + .012), 0, .030).multiply(new T.Matrix4().makeTranslation(s * .3125, -.10, -.006)));      // 跟 boardGeo 的門同一個位置
   }
 
   /* ==================== 第一人稱的右手 ====================
@@ -1188,6 +1165,6 @@ void main(){ if (vH < 0.012) discard; vec3 V = normalize(cameraPosition - vC), G
   };
   let clock = 0;
   D.show = function (on) { D.on = !!on; if (D.root) D.root.visible = D.on; };
-  D.update = function (dt, t) { if (!D.on) return; clock += dt; t = t >= 0 ? t : clock; U.uT.value = t % 600; PARTS.forEach(p => p.update && p.update(dt, t)); };
+  D.update = function (dt, t, rt) { if (!D.on) return; clock += dt; t = t >= 0 ? t : clock; U.uT.value = t % 600; PARTS.forEach(p => p.update && p.update(dt, t, rt === undefined ? dt : rt)); };
   D.reset = function () { if (D.built) PARTS.forEach(p => p.reset && p.reset()); };
 })();

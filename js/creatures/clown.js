@@ -910,7 +910,7 @@ ${LEATHER_GLSL(L)}
   var WK = 0.0045;                                          // 手腕太彎，手肘願意讓多少
   function elbowOut(DDv, HVv, J0v, J1v, J2v, a, h, s, N, k) {
     var i, b = 0, bc = elbowCost(DDv, HVv, J0v, J2v, a, h, s, 0), c, st, st0; if (bc > 1e-6) { for (i = -6; i <= 6; i++) { if (!i) continue; c = elbowCost(DDv, HVv, J0v, J2v, a, h, s, i * 0.24); if (c < bc) { bc = c; b = i * 0.24; } } st0 = b; for (st = 0.12; st > 0.02; st *= 0.5) { for (i = -1; i <= 1; i += 2) { c = elbowCost(DDv, HVv, J0v, J2v, a, h, s, b + i * st); if (c < bc) { bc = c; b += i * st; break; } } } }
-    b *= 1 - N.jw[k].w; var w = N.sw[k]; w = N.first ? b : w + (b - w) * (1 - Math.exp(-22 * N.step)); N.sw[k] = w; if (Math.abs(w) > 1e-4) { HVv.applyAxisAngle(DDv, w); J1v.copy(J0v).addScaledVector(DDv, a).addScaledVector(HVv, h); }
+    b *= 1 - N.jw[k].w; if (s > 0 && N.th) b *= 1 - N.th.w; var w = N.sw[k]; w = N.first ? b : w + (b - w) * (1 - Math.exp(-22 * N.step)); N.sw[k] = w; if (Math.abs(w) > 1e-4) { HVv.applyAxisAngle(DDv, w); J1v.copy(J0v).addScaledVector(DDv, a).addScaledVector(HVv, h); }
   }
 
   /* ---------- 手臂：肩 → 肘 → 腕。左手整個鏡射成右手來解，再鏡射回去 ---------- */
@@ -923,6 +923,35 @@ ${LEATHER_GLSL(L)}
     Nn.addScaledVector(F, -Nn.dot(F)).normalize(); RT2.crossVectors(Nn, F); var o = (r.off === undefined ? 0.13 : r.off) / sz;      // 右手的 T = N × F
     RT.addScaledVector(F, -DGA * o - RP.f * HGR).addScaledVector(RT2, DGB * o - RP.t * HGR).addScaledVector(Nn, -RP.n * HGR); W.lerp(RT, k);
   }
+  /* 把鏢丟到桌上的手臂（右手）：手肘往外抬高當軸 → 前臂往上收、手腕慢半拍往後翹 → 手肘先往下帶，前臂甩下來，手腕最後才甩過去 → 放手 → 餘勢：手腕往下折、手指張開 → 彈回來。
+   * 每一條都是「開始抬手之後幾秒 → 值」，由身體往手指一節比一節晚：el 上臂方向（往外、往上、往前）、fo 前臂仰角、dv 手腕往拇指側翹、ex 手腕往掌心折（負 = 往手背翹）、ro 掌心轉向前下方。第四個數字 1 = 跟放手那一刻的前臂仰角比
+   * 放手那一刻的仰角不是寫死的：手肘在哪、桌上那一點在哪，解出「鏢尖正好指著那一點」的角度，所以鏢順著甩的方向直直飛過去，不必在空中轉彎 */
+  var THR = { REL: 0.50, K: {
+    e0: [[0.04, 0.55], [0.34, 0.80], [0.50, 0.82], [0.60, 0.80], [0.86, 0.72]], e1: [[0.04, -0.68], [0.34, -0.10], [0.41, -0.12], [0.50, -0.36], [0.60, -0.33], [0.72, -0.36], [0.90, -0.60]], e2: [[0.04, 0.48], [0.34, 0.42], [0.50, 0.36], [0.58, 0.34], [0.80, 0.06]],
+    fo: [[0.04, 22], [0.28, 80], [0.385, 100], [0.50, 0, 1], [0.565, -8, 1], [0.64, -4, 1], [0.86, 40, 1]], dv: [[0.02, 0], [0.12, -16], [0.36, 24], [0.455, 27], [0.50, -10], [0.55, -14], [0.64, -10], [0.86, 4]],
+    ex: [[0.02, 6], [0.12, 30], [0.36, -50], [0.44, -48], [0.50, 0], [0.56, 38], [0.65, 29], [0.84, -20]], ro: [[0.04, 10], [0.36, 34], [0.44, 28], [0.50, 0], [0.57, 55], [0.65, 64], [0.86, 40]] } };
+  function pchip(P, t, add) {                              // 平滑、不會衝過頭的曲線
+    var n = P.length, i, v = function (q) { return q[1] + (q[2] ? add : 0); }; if (t <= P[0][0]) return v(P[0]); if (t >= P[n - 1][0]) return v(P[n - 1]);
+    for (i = 0; t > P[i + 1][0]; i++); var sl = function (j) { return (v(P[j + 1]) - v(P[j])) / (P[j + 1][0] - P[j][0]); }, m = function (j) { if (j <= 0 || j >= n - 1) return 0; var a = sl(j - 1), b = sl(j); return a * b <= 0 ? 0 : 2 * a * b / (a + b); };
+    return herm(v(P[i]), m(i), v(P[i + 1]), m(i + 1), P[i + 1][0] - P[i][0], t - P[i][0]);
+  }
+  var TS = new V3(), TE = new V3(), TU = new V3(), TN = new V3(), TA = new V3(), TB = new V3(), TC = new V3(), TD = new V3();
+  function throwArm(N, J0, W, F, Nn) {                     // J0 = 肩膀；算出手腕、指尖、掌心；N.th.e = 手肘；N.d.rel = 放手那一刻鏢尖在世界上的 { p, dir }
+    var H = N.th, r = N.d.reach, g = N.grp, sz = N.sz, K = THR.K, t = H.t, D2 = PI / 180; QI.copy(g.quaternion).invert(); TS.copy(r.p).sub(g.position).applyQuaternion(QI).multiplyScalar(1 / sz);
+    TE.set(pchip(K.e0, t), pchip(K.e1, t), pchip(K.e2, t)).normalize().multiplyScalar(L0).applyQuaternion(CQ).add(J0); (H.e || (H.e = new V3())).copy(TE);
+    // 甩的平面：穿過桌上那一點；鏢捏在掌心這一側，所以平面往掌心偏一點
+    TS.sub(TE); var ds = Math.hypot(TS.x, TS.z), nn = RP.n * HGR, sd = nn / ds, cd = Math.sqrt(1 - sd * sd), h = TS.y, a = ds * cd, dx = TS.x / ds, dz = TS.z / ds; TU.set(cd * dx + sd * dz, 0, cd * dz - sd * dx); TN.set(-TU.z, 0, TU.x);
+    var o = (r.off === undefined ? 0.13 : r.off) / sz, ff = DGA * o + RP.f * HGR, ft = DGB * o - RP.t * HGR, dr = pchip(K.dv, THR.REL) * D2, lo = -0.7, hi = 1.25, i, f, m, q, cx, sx, u, v, pu, pv;
+    for (i = 0; i < 16; i++) { m = (lo + hi) / 2; q = m + dr; cx = Math.cos(q); sx = Math.sin(q); pu = L1 * Math.cos(m) + cx * ff + sx * ft; pv = L1 * Math.sin(m) + sx * ff - cx * ft; u = DGA * cx + DGB * sx; v = DGA * sx - DGB * cx; if (u * (h - pv) - v * (a - pu) > 0) lo = m; else hi = m; }
+    var rp = N.d.rel || (N.d.rel = { p: new V3(), dir: new V3() }); rp.fo = m / D2; rp.pitch = Math.atan2(v, u) / D2;
+    rp.dir.copy(TU).multiplyScalar(u).setY(v).applyQuaternion(g.quaternion).normalize(); rp.p.copy(TU).multiplyScalar(pu).setY(pv).addScaledVector(TN, nn).add(TE).multiplyScalar(sz).applyQuaternion(g.quaternion).add(g.position);
+    // 現在這一刻
+    f = pchip(K.fo, t, rp.fo) * D2; var dv = pchip(K.dv, t) * D2, ex = pchip(K.ex, t) * D2, ro = pchip(K.ro, t) * D2;
+    TA.copy(TU).multiplyScalar(Math.cos(f)).setY(Math.sin(f)); TB.copy(TU).multiplyScalar(-Math.sin(f)).setY(Math.cos(f)); W.copy(TE).addScaledVector(TA, L1);
+    TC.copy(TN).multiplyScalar(Math.cos(ro)).addScaledVector(TB, -Math.sin(ro)); TD.copy(TB).multiplyScalar(Math.cos(ro)).addScaledVector(TN, Math.sin(ro));      // 掌心、拇指側
+    TA.multiplyScalar(Math.cos(dv)).addScaledVector(TD, Math.sin(dv)); F.copy(TA).multiplyScalar(Math.cos(ex)).addScaledVector(TC, Math.sin(ex)); Nn.copy(TC).multiplyScalar(Math.cos(ex)).addScaledVector(TA, -Math.sin(ex));
+  }
+  var TW = new V3(), TF = new V3(), TM = new V3(), KW = new V3(), KF = new V3(), KQN = new V3();
   function solveArm(B, k, p, N) {
     var s = k === 'L' ? -1 : 1, G = function (n) { return p[k + n]; };
     // 目標：胸口座標 → 模型座標（可以改成跟著頭、或固定在模型座標）
@@ -940,14 +969,16 @@ ${LEATHER_GLSL(L)}
     if (s > 0 && N.rk > 0.001 && N.d.reach) reach(N, W0, F, Nn);
     if (s < 0) { mirV(W0); mirV(F); mirV(Nn); }
     CQ.copy(S.chest.q); CP.copy(S.chest.p); if (s < 0) { mirQ(CQ); mirV(CP); }
+    var TH = s > 0 && N.th && N.th.w > 0.001 && N.d.reach ? N.th : null, toss = function (sh) { throwArm(N, sh, TW, TF, TM); W0.lerpVectors(KW, TW, TH.w); F.lerpVectors(KF, TF, TH.w).normalize(); Nn.lerpVectors(KQN, TM, TH.w).normalize(); };
+    if (TH) { KW.copy(W0); KF.copy(F); KQN.copy(Nn); toss(J0.copy(SV).sub(CH0).applyQuaternion(CQ).add(CP)); }
     // 肩膀跟著手抬、往前送
     var b = B['sh' + k]; AP.copy(W0).sub(CP).applyQuaternion(QI.copy(CQ).invert()).add(CH0);
     var up = 0.055 * G('u') + 0.060 * sm(1.35, 1.80, AP.y), fw = 0.050 * sm(0.30, 0.62, AP.z), inn = 0.045 * sm(0.30, 0.0, AP.x) * sm(0.1, 0.4, AP.z);
     SP0.copy(SV).add(AV.set(-inn - 0.02 * sm(1.6, 1.9, AP.y), up, fw)); b.position.set(s * SP0.x, SP0.y, SP0.z).sub(CH0);
-    J0.copy(SP0).sub(CH0).applyQuaternion(CQ).add(CP);
+    J0.copy(SP0).sub(CH0).applyQuaternion(CQ).add(CP); if (TH) toss(J0);
     DD.subVectors(W0, J0); var d = DD.length() || 1e-6, mx = L0 + L1 - 0.004, so = 0.03, dc = Math.max(d, 0.13); if (d > mx - so) dc = mx - so * Math.exp(-(d - mx + so) / so);
     DD.multiplyScalar(1 / d); J2.copy(J0).addScaledVector(DD, dc);
-    PO.copy(ARMP.pole).applyQuaternion(CQ).applyAxisAngle(DD, -G('e')); if (J.w > 0.001 && J.e) { AV.copy(J.e); if (s < 0) mirV(AV); PO.normalize().lerp(AV.sub(J0).normalize(), J.w); } NV.crossVectors(PO, DD).normalize(); HV.crossVectors(DD, NV).normalize();
+    PO.copy(ARMP.pole).applyQuaternion(CQ).applyAxisAngle(DD, -G('e')); if (J.w > 0.001 && J.e) { AV.copy(J.e); if (s < 0) mirV(AV); PO.normalize().lerp(AV.sub(J0).normalize(), J.w); } if (TH) PO.normalize().lerp(AV.copy(TH.e).sub(J0).normalize(), TH.w); NV.crossVectors(PO, DD).normalize(); HV.crossVectors(DD, NV).normalize();
     var a = (L0 * L0 - L1 * L1 + dc * dc) / (2 * dc), h = Math.sqrt(Math.max(0, L0 * L0 - a * a)); J1.copy(J0).addScaledVector(DD, a).addScaledVector(HV, h);
     EF.copy(F).normalize(); EN.copy(Nn).addScaledVector(EF, -Nn.dot(EF)).normalize();
     if (h > 0.02) { elbowOut(DD, HV, J0, J1, J2, a, h, s, N, k); NV.crossVectors(HV, DD).normalize(); }
@@ -975,7 +1006,7 @@ ${LEATHER_GLSL(L)}
     var fist = sm(0.66, 0.95, G('c')); if (fist > 0) { v[7] = lerp(v[7], 1.25, fist); v[8] = lerp(v[8], 0.20, fist); v[9] = lerp(v[9], 0.75, fist); }                   // 握拳：拇指蓋在手指外面
     if (H.w > 0.001) { var P0 = GRIPS[H.n], a = [P0.i0, P0.i1, P0.m0, P0.m1, P0.r0, P0.r1, P0.s, P0.to, P0.t0, P0.t1]; for (i = 0; i < 10; i++) v[i] = lerp(v[i], a[i], H.w); }
     var X = N.hx && N.hx[k], xm = 0, xr = 0; if (X && X.w > 0) { for (i = 0; i < 10; i++) v[i] = lerp(v[i], X.v[i], X.w); xm = (X.v[10] || 0) * X.w; xr = (X.v[11] || 0) * X.w; }      // 動作自己指定每一節手指；最後兩個 = 中指、無名指另外往旁邊張開多少
-    var W = N.jw[k], g = N.jh[s > 0 ? 1 : 0], rt = 24; if (W.w > 0.001 && g.sp !== undefined) { var ju = [1.30 * g.i, 1.55 * g.i, 1.30 * g.m, 1.60 * g.m, 1.34 * g.r, 1.65 * g.r, g.sp * 0.30 - 0.11, g.to * 0.95, g.tb * 0.55, g.tb * 1.10]; for (i = 0; i < 10; i++) v[i] = lerp(v[i], ju[i], W.w); rt = lerp(24, 90, W.w); }      // 丟球：手指要跟得上那一抖
+    var W = N.jw[k], g = N.jh[s > 0 ? 1 : 0], rt = 24; if (W.w > 0.001 && g.sp !== undefined) { var ju = [1.30 * g.i, 1.55 * g.i, 1.30 * g.m, 1.60 * g.m, 1.34 * g.r, 1.65 * g.r, g.sp * 0.30 - 0.11, g.to * 0.95, g.tb * 0.55, g.tb * 1.10]; for (i = 0; i < 10; i++) v[i] = lerp(v[i], ju[i], W.w); rt = lerp(24, 90, W.w); } if (s > 0 && N.th) rt = lerp(rt, 60, N.th.w);      // 丟球：手指要跟得上那一抖
     for (i = 0; i < 10; i++) q[i] = N.first ? v[i] : q[i] + (v[i] - q[i]) * (1 - Math.exp(-rt * N.step));
     var put = function (n, qa) { var b = B[n + k]; b.quaternion.copy(qa); if (s < 0) mirQ(b.quaternion); }, cur = function (a, x) { return QA.setFromAxisAngle(x, -a); };
     put('i0', cur(q[0], FAX[0]).premultiply(QB.setFromAxisAngle(vN, q[6]))); put('i1', cur(q[1], FAX[0])); put('m0', cur(q[2], FAX[1]).premultiply(QB.setFromAxisAngle(vN, q[6] * 0.05 + xm))); put('m1', cur(q[3], FAX[1])); put('r0', cur(q[4], FAX[2]).premultiply(QB.setFromAxisAngle(vN, -q[6] * 0.9 + xr))); put('r1', cur(q[5], FAX[2]));
@@ -1220,11 +1251,14 @@ ${LEATHER_GLSL(L)}
     [3.70, 'e', { py: 0.0, ft: 0, R: [0.340, 1.950, 0.180] }], [4.00, 's', { L: [0.42, 1.06, 0.40], pr: 0.05, cr: 0.06, hp: -0.38 }], [4.40, 's', { hp: -0.05, lk: 1, jaw: 0.55, R: [0.360, 1.890, 0.220] }], [4.7, 's', { py: -0.02 }]],
     fn: function (p, t, N) { var q = env(0.14, 0.24, 0.92, 1.0, t) + env(2.78, 2.86, 3.02, 3.10, t), a = N.t; p.Rx += 0.026 * Math.sin(a * 17) * q; p.Ry += 0.045 * Math.sin(a * 23 + 1) * q; p.Rz += 0.022 * Math.sin(a * 13 + 2) * q; p.Rc += 0.35 * Math.max(0, Math.sin(a * 19)) * q; p.Ru = (p.Ru || 0) + 0.6 * Math.max(0, Math.sin(a * 23 + 1)) * q; p.cr += 0.022 * Math.sin(a * 17) * q; p.py += 0.008 * Math.sin(a * 23) * q; p.Rx += 0.006 * Math.sin(t * 60) * env(3.5, 3.54, 3.6, 3.9, t); } };
 
-  /* 把飛鏢插進桌面：舉高 → 篤！ → 手彈開 */
+  /* 把飛鏢丟到桌上：抬手翹腕 → 甩下去 → 放手（at.rel），鏢自己飛過去釘住 → 手腕折下去再彈回來。右手由 throwArm 算，這裡的表只管身體、表情、手指；o = 從第幾秒開始抬手 */
+  function thr(N, t, up) { var q = N.th0 || (N.th0 = {}); q.t = up ? Math.max(t, 0.22 + 0.35 * t) : t; q.w = up ? env(0.04, 0.30, 0.66, 0.92, t) : env(0, 0.18, 0.66, 0.92, t); N.th = q; }      // up = 手本來就舉著，不必先放下來再抬
   var DN = dartHand([-0.05, -1, 0.10], [-0.95, 0.0, -0.30]);
-  C.stick = { dur: 1.1, at: { hit: 0.42 }, base: J(one(BELLY, 'L'), { R: [0.330, 1.450, 0.420], Rf: DN.f, Rn: DN.n, Rc: 0.4, Re: 0.45, smi: 0.7, lk: 0.6 }), keys: [
-    [0.26, 'o', { R: [0.370, 1.700, 0.280], cp: -0.10, sp: -0.05, hp: 0.10, b: 0.7, jaw: 0.3, py: 0.01 }], [0.42, 'I', { R: [0.523, 1.418, 0.598], cp: 0.22, sp: 0.09, pp: 0.05, hp: 0.06, cw: 0.10, cr: 0.06, py: -0.05, b: -0.6, jaw: 0, smi: 0.3, lid: 0.7, pz: -0.05 }],
-    [0.60, 'l', { lid: 0.2 }], [0.78, 'b', { R: [0.300, 1.360, 0.560], Rf: [-0.1, 0.45, 0.88], Rn: [-0.6, -0.6, 0.5], Rc: 0.0, Rs: 1, smi: 1, cp: 0.05, sp: 0.02, pp: 0.05, b: 0.5, py: -0.02, pz: 0 }], [1.1, 's', {}]], fn: function (p, t, N) { N.rk = env(0.24, 0.41, 0.56, 0.74, t); } };
+  function tossKeys(o, L) { return [
+    [o + 0.30, 'o', J({ R: [0.370, 1.700, 0.280], Rf: DN.f, Rn: DN.n, Rg: 0, Re: 0.45, Rc: 0.4, cp: -0.08, sp: -0.05, cw: 0.15, cr: 0.03, hp: 0.10, b: 0.7, jaw: 0.3, py: 0.012, lk: 0.6 }, L ? { hw: 0.10 } : {})], [o + 0.38, 's', { cp: -0.11, cw: 0.18, jaw: 0.38 }],
+    [o + 0.53, 's', J({ cp: 0.10, sp: 0.05, pp: 0.04, cw: -0.06, cr: 0.02, hp: 0.10, py: -0.035, pz: -0.03, b: -0.6, jaw: 0, smi: 0.3, lid: 0.7 }, L ? { L: [0.290, 1.225, 0.605] } : {}), o + 0.36], [o + 0.54, 's', { Rc: 0.0, Rs: 0.9, R: [0.420, 1.440, 0.440], Rf: [-0.1, 0.30, 0.95], Rn: [-0.6, -0.75, 0.2] }, o + 0.495],
+    [o + 0.66, 'o', { cp: 0.15, py: -0.05, lid: 0.2 }], [o + 0.90, 'b', J({ R: [0.330, 1.500, 0.430], Rf: [-0.15, 0.62, 0.77], Rn: [-0.65, -0.45, 0.6], Rs: 0.7, smi: 1, cp: 0.04, sp: 0.02, pp: 0.05, cw: 0, cr: 0, b: 0.5, py: -0.02, pz: 0 }, L ? { L: [0.255, 1.205, 0.625], hw: 0 } : {})]]; }
+  C.stick = { dur: 1.2, at: { rel: 0.50 }, base: J(one(BELLY, 'L'), { R: [0.330, 1.450, 0.420], Rf: DN.f, Rn: DN.n, Rc: 0.4, Re: 0.45, smi: 0.7, lk: 0.6 }), keys: tossKeys(0).concat([[1.2, 's', {}]]), fn: function (p, t, N) { thr(N, t); } };
   /* 從桌面拔一支飛鏢：眼睛先盯上、手張開伸過去 → 捏住 → 卡住、使勁 → 啵一聲拔起來 → 舉到眼前，得意地看你一眼。袋子、桌上的鏢由表演指定（d.reach） */
   C.take = { dur: 1.7, at: { grab: 0.52, out: 0.74, show: 1.08 }, base: J(one(BELLY, 'L'), { R: [0.330, 1.450, 0.420], Rf: [-0.10, 0.10, 0.98], Rn: [-0.75, -0.65, 0.1], Rc: 0.1, Rs: 0.7, smi: 0.7, lk: 0.8 }), keys: [
     [0.20, 's', { R: [0.400, 1.620, 0.440], Rf: DN.f, Rn: DN.n, b: 0.8, hp: 0.10, smi: 1, lw: 0.4, Rc: 0.42, Ri: -0.26, Rs: 0.2 }], [0.50, 's', { R: [0.523, 1.418, 0.598], cp: 0.22, sp: 0.09, pp: 0.05, hp: 0.10, cw: 0.10, cr: 0.06, py: -0.05, pz: -0.05, Rc: 0.62, Ri: -0.30, Rs: 0 }], [0.56, 'l', { Rc: 0.66, Ri: -0.25 }],
@@ -1233,18 +1267,15 @@ ${LEATHER_GLSL(L)}
 
   /* 提著袋子插飛鏢（袋子跟著左手，見 dart_show.js 的 late）。o = 從第幾秒開始舉高
    *   brag   一手提袋、一手高舉飛鏢，笑得發抖
-   *   stickB 把手上這一支插進桌面
-   *   draw   右手伸進袋子摸 → 抽出一支 → 插進桌面 */
+   *   stickB 把手上這一支丟到桌上
+   *   draw   右手伸進袋子摸 → 抽出一支 → 丟到桌上 */
   var BAGL = J(HOLDL, { L: [0.255, 1.205, 0.625] });
-  function stabKeys(o) { return [
-    [o + 0.26, 'o', { R: [0.370, 1.700, 0.280], Rf: DN.f, Rn: DN.n, Rg: 0, Re: 0.45, Rc: 0.4, cp: -0.08, sp: -0.04, hp: 0.10, hw: 0.20, b: 0.7, jaw: 0.3, py: 0.01, lk: 0.6 }], [o + 0.42, 'I', { R: [0.523, 1.418, 0.598], L: [0.300, 1.230, 0.600], cp: 0.20, sp: 0.08, pp: 0.05, hp: 0.06, cw: 0.10, cr: 0.05, py: -0.05, b: -0.6, jaw: 0, smi: 0.3, lid: 0.7, pz: -0.05 }],
-    [o + 0.60, 'l', { lid: 0.2 }], [o + 0.78, 'b', { R: [0.330, 1.440, 0.540], L: [0.255, 1.205, 0.625], Rf: [-0.1, 0.45, 0.88], Rn: [-0.6, -0.6, 0.5], Rc: 0.0, Rs: 1, smi: 1, cp: 0.05, sp: 0.02, pp: 0.05, cw: 0, cr: 0, b: 0.5, py: -0.02, pz: 0 }]]; }
   C.brag = { dur: 3.0, loop: true, at: {}, base: J(BAGL, { L: [0.420, 1.060, 0.400], R: [0.360, 1.890, 0.220], Rf: [-0.15, 0.96, 0.22], Rn: [-0.72, 0.05, 0.70], Rc: 0.55, Re: 0.2, Rg: 0, pr: 0.05, cr: 0.06, pp: -0.02, sp: -0.10, cp: -0.10, hp: -0.05, lk: 0.6, jaw: 0.6, smi: 1.1, py: -0.02 }), keys: [], fn: function (p, t, N) {
     var a = N.t * TAU * 4.3, h = Math.pow(0.5 + 0.5 * Math.sin(a), 0.7); p.cp += 0.030 * h; p.py -= 0.010 * h; p.jaw += 0.25 - 0.22 * h; p.Ru = 0.45 * h; p.hp += 0.03 * h - 0.10; p.hr += 0.05 * wob(N.t * 1.6); p.lid = 0.45; p.ck = 1; if (h > 0.96 && N.hh < 0.96) N.shake = 0.8; N.hh = h; } };
-  C.stickB = { dur: 1.1, at: { hit: 0.42 }, base: J(BAGL, { R: [0.330, 1.600, 0.420], Rf: DN.f, Rn: DN.n, Rc: 0.4, Re: 0.45, smi: 0.7, lk: 0.6 }), keys: stabKeys(0).concat([[1.1, 's', { R: [0.300, 1.440, 0.560] }]]), fn: function (p, t, N) { N.rk = env(0.24, 0.41, 0.56, 0.74, t); } };
-  C.draw = { dur: 1.62, at: { dip: 0.10, grab: 0.34, out: 0.50, hit: 0.96 }, base: J(BAGL, DOWN, { R: [0.110, 1.440, 0.600], Rc: 0.05, Rg: 1, Re: 0.85, pp: 0.04, sp: 0.04, cp: 0.08, hp: 0.25, lk: 0.1, smi: 0.9, b: 0.5 }), keys: [
+  C.stickB = { dur: 1.2, at: { rel: 0.50 }, base: J(BAGL, { R: [0.370, 1.850, 0.170], Rf: [-0.15, 0.96, 0.22], Rn: [-0.72, 0.05, 0.70], Rc: 0.4, Re: 0.30, smi: 0.7, lk: 0.6 }), keys: tossKeys(0, 1).concat([[1.2, 's', { R: [0.300, 1.440, 0.560] }]]), fn: function (p, t, N) { thr(N, t, 1); } };
+  C.draw = { dur: 1.72, at: { dip: 0.10, grab: 0.34, out: 0.50, rel: 1.02 }, base: J(BAGL, DOWN, { R: [0.110, 1.440, 0.600], Rc: 0.05, Rg: 1, Re: 0.85, pp: 0.04, sp: 0.04, cp: 0.08, hp: 0.25, lk: 0.1, smi: 0.9, b: 0.5 }), keys: [
     [0.12, 's', { R: [0.060, 1.330, 0.640], hw: -0.20, hp: 0.30 }], [0.26, 'b', { R: [0.040, 1.090, 0.665], cp: 0.14, cr: 0.08, uL: 0.6, uR: 0.5, gx: -0.3, ton: 0.5 }], [0.34, 'o', { Rc: 0.55, uL: 0, uR: 0, ton: 0, gx: 0, b: 1, jaw: 0.3 }],
-    [0.54, 'O', { R: [0.200, 1.560, 0.520], cp: 0.02, cr: 0, hp: 0.05, hw: 0.10, jaw: 0.5, smi: 1.1 }]].concat(stabKeys(0.54), [[1.62, 's', { R: [0.300, 1.440, 0.560] }]]), fn: function (p, t, N) { var q = env(0.12, 0.18, 0.30, 0.36, t), a = N.t; p.Rx += 0.020 * Math.sin(a * 23) * q; p.Ry += 0.030 * Math.sin(a * 29 + 1) * q; N.rk = env(0.78, 0.95, 1.10, 1.28, t); } };
+    [0.54, 'O', { R: [0.200, 1.560, 0.520], cp: 0.02, cr: 0, hp: 0.05, hw: 0.10, jaw: 0.5, smi: 1.1 }]].concat(tossKeys(0.52, 1), [[1.72, 's', { R: [0.300, 1.440, 0.560] }]]), fn: function (p, t, N) { var q = env(0.12, 0.18, 0.30, 0.36, t), a = N.t; p.Rx += 0.020 * Math.sin(a * 23) * q; p.Ry += 0.030 * Math.sin(a * 29 + 1) * q; thr(N, t - 0.52); } };
 
   /* 袋子空了：左手把袋子提高、右手抓住袋底 → 左手放開，袋子軟軟地垂下來、袋口朝下 → 抖三下，什麼都沒有 → 右手往肩後一丟。袋子是軟的，跟著手甩，見 dart_show.js 的 softBag */
   C.empty = { dur: 2.20, at: { grab: 0.36, drop: 0.46, s0: 0.80, s1: 1.02, s2: 1.24, release: 1.76 }, base: J(one(BELLY, 'R'), BAGL, { smi: 0.1, jaw: 0.2, b: 0.6, lk: 0.1, hp: 0.10 }), keys: [
@@ -1567,10 +1598,10 @@ ${LEATHER_GLSL(L)}
 
     // ---- 目標姿勢；換動作：把現在的姿勢與速度跟新動作的差距記下來，讓差距自己衰減掉 ----
     var T = rest(N.tgt), O = N.out, off = N.off, ofv = N.ofv, w, ed, sw1 = false, v0;
-    evaluate(cl, N.ct, T); N.rk = 0; N.hx = null; if (cl.fn) cl.fn(T, N.ct, N, d);
+    evaluate(cl, N.ct, T); N.rk = 0; N.hx = null; N.th = null; if (cl.fn) cl.fn(T, N.ct, N, d);
     if (N.first) { for (i = 0; i < NM.length; i++) off[NM[i]] = ofv[NM[i]] = 0; }
     else if (key !== N.clip) {
-      sw1 = true; N.wasJug = !!(C[N.clip] && C[N.clip].jug && N.J.on); var P2 = rest(N.tmp), h1 = 1 / 60; var rk = N.rk; evaluate(cl, N.ct + h1, P2); if (cl.fn) cl.fn(P2, N.ct + h1, N, d); N.rk = rk;
+      sw1 = true; N.wasJug = !!(C[N.clip] && C[N.clip].jug && N.J.on); var P2 = rest(N.tmp), h1 = 1 / 60; var rk = N.rk, th = N.th; evaluate(cl, N.ct + h1, P2); if (cl.fn) cl.fn(P2, N.ct + h1, N, d); N.rk = rk; N.th = th;
       for (i = 0; i < MIX.length; i++) { n = MIX[i]; if (n === 'yaw' || n === 'hk' || n === 'hn') { off[n] = ofv[n] = 0; continue; } v0 = (N.cur[n] - N.prev[n]) / Math.max(N.pdt, 1e-3); off[n] = N.cur[n] + v0 * dt - T[n]; ofv[n] = SG.clamp(v0 - (P2[n] - T[n]) / h1, -12, 12); }
       for (i = 0; i < 2; i++) N.F[i].off = Math.max(0, (N.F[i].y || 0) + (N.F[i].off || 0) + (N.F[i].st > 0 ? N.F[i].lift : 0) - T[(i ? 'r' : 'l') + 'y']) * (N.first ? 0 : 1);
       N.w = 5.0 / Math.max(0.04, N.mix); N.hits = {}; N.lct = N.ct - 1e-4;
@@ -1590,7 +1621,7 @@ ${LEATHER_GLSL(L)}
     if (kick > 0.3 && !N.kk) N.shake += 1.2; N.kk = kick > 0.3;
 
     // ---- 手指的握法 ----
-    var hold = d.hold && GRIPS[d.hold] ? d.hold : null; ['L', 'R'].forEach(function (k) { var H = N.hold[k], w = hold && (k === 'R' || hold === 'bag' || d.holdL) ? 1 : 0; if (w) H.n = hold; H.w = N.first ? w : H.w + (w - H.w) * (1 - Math.exp(-16 * dt)); });
+    var hold = d.hold && GRIPS[d.hold] ? d.hold : null; ['L', 'R'].forEach(function (k) { var H = N.hold[k], w = hold && (k === 'R' || hold === 'bag' || d.holdL) ? 1 : 0; if (w) H.n = hold; H.w = N.first ? w : H.w + (w - H.w) * (1 - Math.exp(-(k === 'R' && N.th && N.th.w > 0.5 ? 55 : 16) * dt)); });      // 丟出去的那一刻，手指馬上放開
 
     // ---- 腳 → 骨盆 → 上半身 ----
     N.swc = sw1 && dt > 0; feet(m, N, O, cl);

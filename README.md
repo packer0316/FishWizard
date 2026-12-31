@@ -475,7 +475,7 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，20 個 GLB
   - 胖小丑的合成器低音、電流沙沙聲、電子脈衝、肚子的彈性低音、飛鏢破空聲也是程式合成的。
   - 低頻衝擊、噪音上升音、夜風、轉盤的風切聲、心跳、斷頭台升起時的低沉魔法湧起、翻牌的魔法沙沙聲，以及鷹嘴獸對決的蓄力低鳴、風切與魔法劈啪是程式合成的。
 - **渲染引擎**：[three.js](https://threejs.org) r147（MIT），`lib/three.min.js` 有兩處本專案的修改，見檔頭。
-- **字型**：Cinzel（SIL Open Font License）。
+- **字型**：Cinzel（SIL Open Font License）。紅心豪賭的電子看板：Oxanium（數字）、Noto Sans TC（中文），都是 SIL Open Font License 1.1；`tools/dart_sign_font.py` 只取用到的字，烤成 `assets/pack_sign.js`。
 
 重新產生素材包：`cd tools && npm install && node fetch_assets.js`（下載的原始檔會快取在 `tools/raw/`）。
 重新拆介面圖：`node tools/ui_sprites.js [ZombieResource 的路徑] [DragonTycoon3Resource 的路徑]`。
