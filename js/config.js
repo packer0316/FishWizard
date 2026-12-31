@@ -94,7 +94,7 @@
       { key: 'cockatrice', name: '雞蛇', odds: 20, size: 1.5, speed: 1.0, fly: null, band: 'elite', tier: 2, ui: '#c8e06a', special: true },
       { key: 'treant', name: '古樹人', odds: 25, size: 1.18, speed: 0.62, fly: null, band: 'elite', tier: 2, ui: '#9bd46a', special: true },
       { key: 'dryad', name: '樹精', odds: 25, size: 1.18, speed: 0.62, fly: null, band: 'elite', tier: 2, ui: '#c0eb69', special: true },
-      { key: 'werewolf', name: '月夜狼人', odds: 30, size: 1.25, speed: 1.0, fly: null, band: 'elite', tier: 2, ui: '#b9c6e8', special: true },
+      { key: 'werewolf', name: '月夜狼人', odds: 30, size: 1.625, speed: 1.0, fly: null, band: 'elite', tier: 2, ui: '#b9c6e8', special: true },
       { key: 'giant', name: '山丘巨人', odds: 40, size: 1.0, speed: 0.55, fly: null, band: 'elite', tier: 2, ui: '#e8b48a', special: true },
       { key: 'miser', name: '鐵鍊守財奴', odds: 60, size: 1.75 * MISER_SCALE * MISER_FIELD, speed: 0.7, fly: null, band: 'boss', tier: 2, ui: '#e0a84a', special: true },
       { key: 'dragon', name: '古龍', odds: 100, size: 1.12, speed: 0.75, fly: null, band: 'boss', tier: 3, ui: '#ff7a3a', special: true },

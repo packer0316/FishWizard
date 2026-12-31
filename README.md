@@ -237,7 +237,7 @@ assets/models/wraith/Wraith_v5.glb  黑袍幽魂 V5 模型、骨架、動畫與 
 assets/models/treant/Treant_v5.glb  古樹人 V5 模型、骨架、動畫與 PBR 貼圖
 assets/models/dryad/Treant_v7.glb   樹精 V7 模型、骨架、動畫與 PBR 貼圖
 assets/models/gargoyle/Gargoyle_v4.glb  石像鬼 V4 模型、骨架、動畫與 PBR 貼圖
-assets/models/werewolf/Werewolf_v4.glb  月夜狼人 V4 模型、骨架、動畫與 PBR 貼圖
+assets/models/werewolf/Werewolf_v4.glb  月夜狼人 V4 模型、骨架、毛色圖與毛流的法線圖（貼圖由 tools/fine_werewolf.js 烘焙）
 assets/models/snowling/Snowling_v4.glb  小雪怪 V4 模型、骨架、動畫與 PBR 貼圖
 assets/models/pumpkin/Pumpkin_v4.glb    南瓜小怪 V4 模型、動畫、PBR 貼圖與逐幀滾動距離
 assets/models/wizard/PlayerWizard_v6.glb  玩家巫師 V6 模型、骨架、動畫與 PBR 貼圖
@@ -273,6 +273,7 @@ js/dice.js          巨石骰寶的骰子（模型、發光貼花、翻滾的劇
 js/wheel.js         九頭蛇的大獎轉盤「星輝命輪」（石輪模型、鎏金刻字、頭變成石板的過程、轉動與摩擦特效）
 js/duel.js          「雲巔鬥法」的石臺、雲海與夕陽、第一人稱的手與魔杖、卷軸、財寶、羽毛
 js/hippo_show.js    鷹嘴獸的特殊表演「雲巔鬥法」（分鏡、回合、鏡頭、計分板、派彩）
+js/wolf_show.js     月夜狼人的特殊表演「月下狂獵」（分鏡、鏡頭、爪痕、碎石、派彩）
 js/pub.js           胖小丑大獎的酒館「紅心」：場景、打光、火與灰塵
 js/darts.js         胖小丑大獎的霓虹鏢靶、飛鏢、第一人稱的手、飛鏢袋、橡皮雞、啤酒杯、潑酒、金幣
 js/dart_show.js     胖小丑的特殊表演「紅心豪賭」（劇本、分鏡、鏡頭、投鏢、瞇牌、計分板、派彩）
@@ -389,8 +390,8 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，20 個 GLB
   讀檔時用形體的指紋比對，改了形體忘了重烤也不會顯示舊外形，那幾塊會退回現場雕，只是載入變慢，主控台會提醒。`?bake=0` 可以全部現場雕，用來對照。
 - **怪物頭像預先拍好**（在 [js/portraits.js](js/portraits.js)）：19 張存在 `assets/pack_portraits.js`（約 0.7 MB）。再次開啟約快 0.4 秒；第一次開啟幾乎沒差（貼圖上傳顯示卡的工作移到後面的「準備各個場景」）。
   取景、模型檔或雕塑外形改過的，那幾隻會退回載入時現場拍，主控台會提醒；只改材質、貼圖內容（檔案大小沒變）或姿勢時遊戲看不出來，要自己重拍。`?portraits=live` 可以全部現場拍，用來對照。
-- **怪物貼圖縮成 75%**：`node tools/shrink_textures.js` 從 `tools/original_assets` 讀原圖，把怪物貼圖與墓園天空的圖縮小後寫進 `assets`。重跑過 `tools/matcap` 或 `tools/cut_maps.js` 之後，先把新的檔案複製到 `tools/original_assets` 的同一個位置，再跑這支，不然會變回原尺寸、多吃約 20 MB。寶箱、胖小丑不縮。手機模式的顯示卡貼圖總量（含陰影圖與畫面緩衝）439 → 296 MB（寶箱精細烘焙後 308 MB），iPhone 確定能玩的舊版是 433 MB。
-- **每隻怪物只有一張貼圖**：十隻 GLB 怪物與貪婪寶箱的木箱，由 `node tools/cut_maps.js` 把顏色圖拼成一張，凹凸畫進顏色，粗糙與金屬改成每種材質一個值，材質只留看起來真的不同的（共 68 → 31 種、貼圖 69 → 11 張、約 33 → 17 MB）。配方在 [cut_maps.json](tools/cut_maps.json)；重做時會自動先跑減面工具。
+- **怪物貼圖縮成 75%**：`node tools/shrink_textures.js` 從 `tools/original_assets` 讀原圖，把怪物貼圖與墓園天空的圖縮小後寫進 `assets`。重跑過 `tools/matcap` 或 `tools/cut_maps.js` 之後，先把新的檔案複製到 `tools/original_assets` 的同一個位置，再跑這支，不然會變回原尺寸、多吃約 20 MB。寶箱、胖小丑、月夜狼人不縮（狼人縮過之後被嫌糊，改由 `node tools/fine_werewolf.js` 從 2048 原圖重烘）。手機模式的顯示卡貼圖總量（含陰影圖與畫面緩衝）439 → 296 MB（寶箱、狼人精細烘焙後約 319 MB），iPhone 確定能玩的舊版是 433 MB。
+- **每隻怪物只有一張貼圖**（寶箱、月夜狼人另外多一張法線圖）：十隻 GLB 怪物與貪婪寶箱的木箱，由 `node tools/cut_maps.js` 把顏色圖拼成一張，凹凸畫進顏色，粗糙與金屬改成每種材質一個值，材質只留看起來真的不同的（共 68 → 31 種、貼圖 69 → 11 張、約 33 → 17 MB）。配方在 [cut_maps.json](tools/cut_maps.json)；重做時會自動先跑減面工具。
 - **怪物材質合併**（[js/slotmat.js](js/slotmat.js)）：一隻怪物身上的好幾種材質用同一支著色器一次畫完，每隻只要 2 次繪製（畫面、影子）。貼圖維持原尺寸，不放大。`?merge=0` 可以關掉對照。省到的主要是程式送資料的時間，顯示卡的時間跟不合併差不多。
 - **場景的光影全部烘在貼圖裡**（[js/lit.js](js/lit.js)、[tools/lit_worlds](tools/lit_worlds/index.js)）：每個像素只查一張圖就是最後的顏色，不算任何燈光。做法、代價與重做的方法見下方「場景的光影烘焙」。
 - **主角與場景也合併**（以下場景的部分是烘焙前的原始場景，`?lit=0` 與烘焙工具才會用到。同一支 [js/slotmat.js](js/slotmat.js)，`S.scene`、`S.tint`、`S.flats`）：主角 2 種材質併成 1 種。每個場景把不透明的部位併成一種、鏤空的植物併成一種，只差顏色的石材把顏色寫進頂點。
@@ -418,9 +419,9 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，20 個 GLB
   [MiserGrip7.js](js/creatures/MiserGrip7.js) 在第 13 至 17 段依剩餘張數調整握姿與指腹陰影。抽到鬼牌時，所選牌的位置決定哪隻手主拉，兩次拉回後才鬆手。部署 V13 模型時請保留此腳本。
   第 19 段落刀命中時（從 0 起算第 11 幀），雙臂開始卸力，手腕與手指順勢下垂，手銬和鏈節一起擺動。頭部落入籃中時，下側耳朵受壓彎折，上側耳朵延遲下垂。第 20 段保留落籃姿勢，獨立眼球與頭部同步消融。
   [miser.js](js/creatures/miser.js) 控制骨架動畫和消融，[cmat.js](js/cmat.js) 為原有 PBR 材質加上角色光、受擊閃光和石化，[env.js](js/env.js) 產生共用環境反射。卡牌與處刑台由 [cards.js](js/cards.js) 和 [scaffold.js](js/scaffold.js) 建立。
-- **黑袍幽魂 V5** 使用獨立的 [Wraith_v5.glb](assets/models/wraith/Wraith_v5.glb)。由 V3 的 14,584 面減到 7,901 個三角面（斗篷的貼圖重新攤平、細節烤進同樣大小的貼圖），檔內有 154 根骨骼、9 段動畫、4 種材質與 1 張貼圖。袖口和下襬的分片擺動已烘焙在動畫內。
+- **黑袍幽魂 V5** 使用獨立的 [Wraith_v5.glb](assets/models/wraith/Wraith_v5.glb)。由 V3 的 14,584 面減到 7,901 個三角面（斗篷的貼圖重新攤平、細節烤進同樣大小的貼圖），檔內有 154 根骨骼、4 種材質與 1 張貼圖。
   兜帽、袖口和下襬的深藍灰色已經乘進貼圖（原本是 `CinderWool` 材質的倍率）。改顏色直接改貼圖。
-  [wraith.js](js/creatures/wraith.js) 為每隻幽魂建立獨立骨架和動畫播放器。靈魂鎖鏈從提燈掛點出發，依 [shows.js](js/shows.js) 的出鏈、收鏈和引爆時間播放動作。
+  [wraith.js](js/creatures/wraith.js) 的動作全部即時算，不播模型附的 9 段動畫：安靜滑行，身體幾乎不動、兩手低垂、臉朝前進的方向（不看鏡頭），動的是拖在後面的袍子、袖口、鎖鏈、提燈；平均速度跟固定速度一樣。舉手是兩手一起慢慢浮到胸前再沉回去。靈魂鎖鏈從提燈掛點出發，依 [shows.js](js/shows.js) 的出鏈、收鏈和引爆時間播放動作：收鏈時身體立著，提燈一拍往上舉一節，舉到頂引爆。
 - **古樹人 V5** 使用獨立的 [Treant_v5.glb](assets/models/treant/Treant_v5.glb)。由 V3 的 14,662 面減到 7,960 個三角面，檔內有 59 根骨骼、10 段動畫、4 種材質與 1 張貼圖。眼部由 `Watchfire` 材質直接發光，沒有眼球或瞳孔。
   [treant.js](js/creatures/treant.js) 用第 04 段播放巡場砸地。擊殺時切到第 05 段，在 0.95 秒張開雙掌貼地，接第 06 段持續施法。[shows.js](js/shows.js) 從兩掌中心放出魔藤，處理牽引與派彩。
   魔藤一根短的 116 面、高的 142 面（原本 1,036／1,328 面），發光的紋路由著色器直接畫在藤身上。3D 血珠（[blood.js](js/blood.js)）最多 1,224 顆、約 7.8 萬面，預設關掉（`config.js` 的 `bloodDrops`）；藤上裹的血照樣有。
@@ -432,15 +433,16 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，20 個 GLB
   [gargoyle_light.js](js/gargoyle_light.js) 讓翼膜裂紋以 3.2 秒為週期明暗交替，每隻各有相位。雙眼維持藍光，與裂紋一起在墜地時熄滅。
 - **雞蛇 V4** 使用 [Cockatrice_v4.glb](assets/models/cockatrice/Cockatrice_v4.glb)，由 V2 的 11,366 面減到 5,966 個三角面，含 36 根動作骨、4 個掛點、8 段動畫、2 種材質與 1 張貼圖。
   用 `?showcase=cockatrice&act=1` 查看展翼啼叫，或用 `?only=cockatrice` 查看行走。石化凝視在第 1 秒從 `gazeSocket` 發射，動作由 `06_Gaze` 銜接左右倒地。目標選擇、定身時間與派彩仍由 [shows.js](js/shows.js) 控制。
-- **小雪怪 V4** 使用 [Snowling_v4.glb](assets/models/snowling/Snowling_v4.glb)，由 V2 的 7,498 面減到 3,668 個三角面（遊戲裡畫 3,960 面），含 28 根骨骼、6 段動畫、3 種材質與 1 張內嵌貼圖。
+- **小雪怪 V4** 使用 [Snowling_v4.glb](assets/models/snowling/Snowling_v4.glb)，由 V2 的 7,498 面減到 3,668 個三角面（遊戲裡畫 3,960 面），含 28 根骨骼、3 種材質與 1 張內嵌貼圖。
+  [snowling.js](js/creatures/snowling.js) 的動作全部即時算，不播模型附的 6 段動畫。一隊四隻各有個性（好奇、膽小、愛玩、愛睏），走路呆萌：短腿搖擺、頭慢半拍、手臂鬆鬆垂著跟身體甩。隊伍同時最多演一場小戲（撞到前面、嗅地、發呆、甩雪、蹦、互看、絆到），落後會小跑追上，大怪靠近會嚇一跳；平均速度跟固定速度一樣。
 - **南瓜小怪 V4** 使用 [Pumpkin_v4.glb](assets/models/pumpkin/Pumpkin_v4.glb)，含 2,992 個三角面、23 根骨骼、6 段動畫、2 種材質與 1 張內嵌貼圖。
   [pumpkin.js](js/creatures/pumpkin.js) 按模型內的 `rollingDistance` 逐幀計算位移。往左側滾時反向播放，讓笑臉朝向玩家。擊倒時從當下的姿勢銜接 `06_Burst`，沿用 GLB 的 fragments 資料與骨架動畫。14 塊帶切面的瓜皮和 6 顆瓜籽先散開彈跳（比 GLB 烘好的飛得更快、更遠、更高：`blast`、`FAR`、`HIGH`），同時用粒子噴出汁霧、汁液、碎瓜肉和火星（`spray`，一次約 260 顆，被石化的改噴石屑），0.95 秒後由材質消融，1.6 秒後回收。
-- **布朗尼家精 V5** 使用 [Brownie_v5.glb](assets/models/brownie/Brownie_v5.glb)，由 V2 的 14,826 面減到 3,953 個三角面，含 34 根骨骼、6 段動畫、3 種材質與 1 張內嵌貼圖。頭、含脖子與四肢的身體、衣服、燈籠各自獨立。
-  [brownie.js](js/creatures/brownie.js) 依行程取樣碎步，在步態上疊加張望與受擊。提燈暖光跟隨火焰骨骼，跪倒時與燈芯一起熄滅。影子照外形投實心的（`slots` 的 `solidShadow`），跟其他怪物用同一支著色器；不要改回照貼圖挖洞，那支只有牠在用，安卓手機回報過看不到影子。
+- **布朗尼家精 V5** 使用 [Brownie_v5.glb](assets/models/brownie/Brownie_v5.glb)，由 V2 的 14,826 面減到 3,953 個三角面，含 34 根骨骼、3 種材質與 1 張內嵌貼圖。頭、含脖子與四肢的身體、衣服、燈籠各自獨立。
+  [brownie.js](js/creatures/brownie.js) 的動作全部即時算，不播模型附的 6 段動畫：牠會自己決定走、躡手躡腳、停下來聽、小碎步快跑，看路、看玩家、回頭看背後、看旁邊的大怪（`brain`）；每隻腳踩定在地上，樓梯上兩隻腳各踩各的一階（`feet`、`ground`），膝蓋與手肘由腳和手的位置反推（`limb`）；燈籠、鬍子、兜帽、錢包、衣襬有慣性（`dangle`）。快慢用 `lead` 記帳，平均速度跟固定速度一樣，不影響牠在場上多久。提燈暖光跟隨火焰骨骼，跪倒時與燈芯一起熄滅。影子照外形投實心的（`slots` 的 `solidShadow`），跟其他怪物用同一支著色器；不要改回照貼圖挖洞，那支只有牠在用，安卓手機回報過看不到影子。
 
-- **月夜狼人 V4** 使用 [Werewolf_v4.glb](assets/models/werewolf/Werewolf_v4.glb)，由 V2 的 7,966 面減到 5,417 個三角面（遊戲裡畫 5,989 面），含 35 根骨骼、11 段動畫、3 種材質與 1 張內嵌貼圖。尾巴是獨立網格，由六節骨骼帶動。
-  [werewolf.js](js/creatures/werewolf.js) 依移動距離控制潛行，在步態上疊加嗅探與受擊。模型在遊戲中等比放大 6%，使壓低肩背後的高度接近原版。
-  月下狂獵沿用 [shows.js](js/shows.js) 的選敵和派彩，取 11_Hunt 的開場及收尾，在中間依每個目標身高銜接撲擊、跳躍與左右揮爪。08_Leap 的預覽跳高曲線會在載入時扣掉，實際高度由場上目標決定。
+- **月夜狼人 V4** 使用 [Werewolf_v4.glb](assets/models/werewolf/Werewolf_v4.glb)，由 V2 的 7,966 面減到 5,415 個三角面，含 35 根骨骼、3 種材質與 2 張內嵌貼圖（毛色、毛流的凹凸，各 908×1256）。貼圖由 `node tools/fine_werewolf.js` 從最早的 2048 原圖重新攤平、烘焙，不經過 tools/shrink_textures.js；動作全部即時算，模型裡不附動畫。尾巴是獨立網格，由六節骨骼帶動。
+  [werewolf.js](js/creatures/werewolf.js) 的動作全部即時算，不播模型附的 11 段動畫：腳踩定在地上，手臂像鐘擺跟腳反著擺（`MODE` 的 `arm`：往後擺手肘伸直、往前才彎），走路、潛行、追趕、聞風、聞地隨機接；長嚎、受擊、倒地、大獎都是姿勢表 `POSE` 過彈簧。模型在遊戲中等比放大 6%。
+  月下狂獵在 [wolf_show.js](js/wolf_show.js)：鎖定 → 長嚎震地 → 一隻接一隻撲殺 → 躍上夜空砸下來 → 收尾長嚎，鏡頭會跟著跑。選敵和派彩沿用 [shows.js](js/shows.js) 的 `take`、`payVictim`、`tally`。
 - **玩家巫師 V6** 使用 [PlayerWizard_v6.glb](assets/models/wizard/PlayerWizard_v6.glb)，由 V5 的 14,918 面減到 3,911 個三角面，細節烤進同樣大小的貼圖，含 41 根骨骼與 512 PBR 貼圖。
   [wizard.js](js/wizard.js) 以 `01_Idle` 為底，按目標、連發和集氣狀態即時計算持杖姿勢及圍巾、兜帽和袖擺的慣性。光彈和光痕使用 `wandTip` 的世界座標。玩家沿用場景背光及紫灰輪廓光，角色主光 `uCharK` 設為 0；古堡與宴會廳另有一點胸前的暖火光，寫在他自己的著色器裡（`WARM`）。
 - **其他生物**主要由程式雕塑（SDF）。貪婪寶箱的木箱本體使用下方 Poly Haven 的 `treasure_chest`（CC0），嘴、牙、舌頭、眼睛與四條腿由程式雕塑。

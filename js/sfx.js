@@ -516,7 +516,7 @@
   var FALL = { owl: ['fall.light', 0.78], brownie: ['fall.light', 0.85], gargoyle: ['stone.crash', 0.7], chest: ['fall.heavy', 0.35],
     snowling: ['fall.light', 0.5],
     pumpkin: ['fall.light', 0.38],
-    cockatrice: ['fall.heavy', 0.55], treant: ['fall.huge', 0.79], dryad: ['fall.huge', 1 / 2.4], werewolf: ['fall.heavy', 0.92], giant: ['fall.huge', 0.9],
+    cockatrice: ['fall.heavy', 0.55], treant: ['fall.huge', 0.79], dryad: ['fall.huge', 1 / 2.4], werewolf: ['fall.heavy', 0.54], giant: ['fall.huge', 0.9],
     dragon: ['fall.huge', 0.6], hydra: ['fall.huge', 0.5], miser: ['fall.heavy', 0.72], hippogriff: ['fall.huge', 0.43], clown: ['fall.huge', 0.73] };
   /* 擊殺：魔法爆散（依體型）＋ 這種怪物的叫聲 ＋ 晚一點倒地（game.js 的 kill 設好 dieDur 之後呼叫） */
   X.kill = function (m) {
