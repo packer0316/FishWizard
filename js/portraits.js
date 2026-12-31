@@ -154,7 +154,7 @@
       var v = VIEW[def.key] || {}, C = SG.CREATURES[def.key];
       var m = G.spawn(def, { u: 0.5, size: 1 });
       if (!m) return;
-      m.size = 1; m.x = O.x; m.y = O.y; m.z = O.z; m.yaw = 0; m.vx = 0; m.vz = 1;
+      m.size = 1; m.x = O.x; m.y = O.y; m.z = O.z; m.yaw = 0; m.vx = 0; m.vz = 1; m.portrait = v;      // 平常不看鏡頭的（樹精）靠 portrait 知道這時要看過來
       m.ph = v.ph !== undefined ? v.ph : 0.7; m.t = v.t !== undefined ? v.t : 0.5;
       m.moveK = 1; m.hitT = 0; m.kick = 0;
       if (v.act !== undefined) { m.act = 1; m.actT = v.act; }
@@ -211,7 +211,7 @@
       spots.forEach(function (s) { s.removeFromParent(); });
       if (m.act) { m.act = 0; m.actT = 0; }
       kit.stone(m.inst, 0);
-      G.release(m);
+      m.portrait = null; G.release(m);
     }
 
     // ---- 還原 ----

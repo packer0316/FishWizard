@@ -10,7 +10,7 @@
 
 Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會啟動本機伺服器並自動開啟遊戲網頁。遊戲期間請保留命令視窗，關閉該視窗就會停止這次啟動的伺服器。若重複雙擊，每個視窗會各自使用一個連接埠，從 8765 開始。
 也可以在專案根目錄執行 `node tools/serve.js`，開啟終端機顯示的網址。
-透過 HTTP 或 HTTPS 開啟遊戲會自動讀取二十個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/worlds/Street_v2.glb`、`assets/worlds/CloudTerrace_v1.glb`、`assets/models/miser/Miser_v14.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb`、`assets/models/cockatrice/Cockatrice_v4.glb`、`assets/worlds/DartPub_v1.glb`。
+透過 HTTP 或 HTTPS 開啟遊戲會自動讀取二十個 GLB。若直接雙擊 `index.html`，Chrome 和 Edge 會限制網頁讀取本機檔案，請依畫面提示依序選取 `assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/worlds/Street_v2.glb`、`assets/worlds/CloudTerrace_v1.glb`、`assets/models/miser/Miser_v14.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v7.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb`、`assets/models/cockatrice/Cockatrice_v4.glb`、`assets/worlds/DartPub_v1.glb`。
 
 要直接看鐵鍊守財奴，請在網址後加上 `?demo=miser` 觸發抽牌表演，或加上 `?only=miser` 觀察場上動作。
 要看黑袍幽魂 V2，請加上 `?demo=wraith` 觸發靈魂鎖鏈，或加上 `?only=wraith` 觀察場上動作。
@@ -104,7 +104,7 @@ Windows 裝有 Node.js 時，雙擊 [開啟遊戲.cmd](開啟遊戲.cmd) 就會�
   並送到排行榜（平台每人保留最高分；總分只增不減，所以榜上就是累積總分）。有新分數時每 15 秒送一次、切到背景與離開前也會送。遊戲畫面上不顯示積分。
 - 沒登入（試玩）時積分只存在這台裝置，不能上榜；直接開 `index.html`（沒有平台）時存在本機 localStorage。
 - 程式：[js/platform.js](js/platform.js)（SDK、存檔、送分）、[js/rankpanel.js](js/rankpanel.js)（排行榜面板，前 10 名＋自己的名次；目前遊戲裡沒有入口，`index.html` 也沒有載入）。
-- **上傳包**需保留 `assets/worlds/DartPub_v1.glb`、`assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/worlds/Street_v2.glb`、`assets/worlds/CloudTerrace_v1.glb`、`assets/models/miser/Miser_v14.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v6.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb` 和 `assets/models/cockatrice/Cockatrice_v4.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
+- **上傳包**需保留 `assets/worlds/DartPub_v1.glb`、`assets/worlds/Moonkeep_v4.glb`、`assets/worlds/Square_v3.glb`、`assets/worlds/Shrine_v4.glb`、`assets/worlds/AstrolabeHall_v3.glb`、`assets/worlds/Veilmoor_v4.glb`、`assets/worlds/RoyalLibrary_v3.glb`、`assets/worlds/Street_v2.glb`、`assets/worlds/CloudTerrace_v1.glb`、`assets/models/miser/Miser_v14.glb`、`assets/models/wraith/Wraith_v5.glb`、`assets/models/treant/Treant_v5.glb`、`assets/models/dryad/Treant_v7.glb`、`assets/models/gargoyle/Gargoyle_v4.glb`、`assets/models/werewolf/Werewolf_v4.glb`、`assets/models/snowling/Snowling_v4.glb`、`assets/models/pumpkin/Pumpkin_v4.glb`、`assets/models/wizard/PlayerWizard_v6.glb`、`assets/models/brownie/Brownie_v5.glb` 和 `assets/models/cockatrice/Cockatrice_v4.glb` 的相對路徑，少一個就會載入失敗。略過開發用的 `tools/`、`開啟遊戲.cmd` 與 `README.md`。封面是根目錄的 `cover.jpg`（1600×1000），
   設定在 [goldsaucer.json](goldsaucer.json)（橫向、16:9）。
 - **更新平台上的版本**：點兩下「上傳平台.bat」。選版本（目前的資料夾或 main）→ 打包試開 → 確認 → 輸入平台密碼 → 上傳並核對線上版本。平台不用審核，傳完立刻上線。
   密碼不會寫進專案；選擇記住的話由 Windows 加密存在 `%LOCALAPPDATA%\ChineseFish`，執行 `上傳平台.bat --forget` 清除。平台一個帳號只能登入一處，上傳後瀏覽器要重新登入。
@@ -235,7 +235,7 @@ assets/pack_props.js     大獎道具的花紋貼圖（js/propcap.js）與守財
 assets/models/miser/Miser_v14.glb  鐵鍊守財奴 V14 模型、骨架、動畫與 PBR 貼圖
 assets/models/wraith/Wraith_v5.glb  黑袍幽魂 V5 模型、骨架、動畫與 PBR 貼圖
 assets/models/treant/Treant_v5.glb  古樹人 V5 模型、骨架、動畫與 PBR 貼圖
-assets/models/dryad/Treant_v6.glb   樹精 V6 模型、骨架、動畫與 PBR 貼圖
+assets/models/dryad/Treant_v7.glb   樹精 V7 模型、骨架、動畫與 PBR 貼圖
 assets/models/gargoyle/Gargoyle_v4.glb  石像鬼 V4 模型、骨架、動畫與 PBR 貼圖
 assets/models/werewolf/Werewolf_v4.glb  月夜狼人 V4 模型、骨架、動畫與 PBR 貼圖
 assets/models/snowling/Snowling_v4.glb  小雪怪 V4 模型、骨架、動畫與 PBR 貼圖
@@ -293,6 +293,7 @@ js/main.js          啟動、輸入、主迴圈
 goldsaucer.json     平台設定（入口、封面、橫向）
 cover.jpg           平台封面（遊戲場景直接拍的）
 tools/              資源下載與打包（開發用，遊戲本身不需要 node）
+tools/dryad/        樹精整隻重雕的腳本（從 V3 原稿做出 Treant_v7.glb）：`bash tools/dryad/make.sh <空資料夾>`，要有 Blender
 tools/original_assets/  壓縮前的原始資源備份（2026-12-30，20 個 GLB 與全部 pack_*.js，結構跟 assets 一樣）。壓縮一律從這裡讀、寫進 assets；不會上傳，不要刪
 ```
 
@@ -423,8 +424,9 @@ tools/original_assets/  壓縮前的原始資源備份（2026-12-30，20 個 GLB
 - **古樹人 V5** 使用獨立的 [Treant_v5.glb](assets/models/treant/Treant_v5.glb)。由 V3 的 14,662 面減到 7,960 個三角面，檔內有 59 根骨骼、10 段動畫、4 種材質與 1 張貼圖。眼部由 `Watchfire` 材質直接發光，沒有眼球或瞳孔。
   [treant.js](js/creatures/treant.js) 用第 04 段播放巡場砸地。擊殺時切到第 05 段，在 0.95 秒張開雙掌貼地，接第 06 段持續施法。[shows.js](js/shows.js) 從兩掌中心放出魔藤，處理牽引與派彩。
   魔藤一根短的 116 面、高的 142 面（原本 1,036／1,328 面），發光的紋路由著色器直接畫在藤身上。3D 血珠（[blood.js](js/blood.js)）最多 1,224 顆、約 7.8 萬面，預設關掉（`config.js` 的 `bloodDrops`）；藤上裹的血照樣有。
-- **樹精 V6** 使用 [Treant_v6.glb](assets/models/dryad/Treant_v6.glb)，由 V4 的 14,978 面減到 7,708 個三角面（遊戲裡畫 7,982 面），含 107 個骨架節點、10 段動畫、3 種材質與 1 張貼圖。02 由十條根交替蠕行，04 與 05 站直、右手前伸半握，雙手分指施力。眼睛與笑口分開發光。
+- **樹精 V7** 使用 [Treant_v7.glb](assets/models/dryad/Treant_v7.glb)，由 V3 的高面數原稿整隻重雕：樹皮順著紋路磨平、手臂與手重做（比 V6 粗、長）、臉重雕，再減到 7,898 個三角面（遊戲裡畫 7,944 面），含 107 個骨架節點、10 段動畫、3 種材質與 1 張 512 貼圖。做法與重做的指令在 [tools/dryad](tools/dryad/make.sh)。02 由十條根交替蠕行，04 與 05 站直、右手前伸半握，雙手分指施力。眼睛與笑口分開發光。
   樹精和古樹人共用「根脈纏繞」的倍率表與演出。樹精在巡場 1.32 秒取 `groundCast`、擊殺 0.95 秒取 `groundShow` 的地面座標，手掌位置獨立。吸收完成才從 06 轉入 09 或 10 倒地。
+  骨盆以上的肢體動作由 [dryad_motion.js](js/creatures/dryad_motion.js) 即時算，疊在 GLB 動作上面（樹根照舊由 GLB 帶）：走一步送一次胯，胸口往反方向壓、頭穩住，動作從骨盆往上傳、越往上越慢半拍；手臂直接指定手腕位置再反算手肘。走路時穿插扶腰、撩髮、回眸、飛吻、勾手指，左右手與時間不固定，後兩種會停下腳步。施法與開獎改成右手從左肩往上揚開、左手扶腰，倒下前手背貼額頭，出手時間不變。平常不看鏡頭：看路、看旁邊、看自己的手，每 7～13 秒才瞄一眼；飛吻、勾手指、回眸只在送出的那一兩秒看過來（`ACTS` 的 `look`）。手的姿勢在檔案開頭的 `POSE`，小動作的順序與秒數在 `ACTS`；停步的時間由平常走快 12% 補回來，平均速度不變。
 - **石像鬼 V4** 使用 [Gargoyle_v4.glb](assets/models/gargoyle/Gargoyle_v4.glb)，內含 11,046 個三角面、31 根骨骼、6 段動畫、2 種材質與 1 張貼圖。裂紋與眼睛的藍光藏在這張圖的透明度裡。
   [gargoyle.js](js/creatures/gargoyle.js) 混合振翼、滑翔、咆哮、受擊與墜地動作。遊戲依鏡頭位置即時計算回首角度，預錄的 03_Gaze 留給模型檢視器。
   [gargoyle_light.js](js/gargoyle_light.js) 讓翼膜裂紋以 3.2 秒為週期明暗交替，每隻各有相位。雙眼維持藍光，與裂紋一起在墜地時熄滅。

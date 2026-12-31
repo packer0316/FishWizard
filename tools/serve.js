@@ -24,7 +24,7 @@ const GAME_FILES = [
   /^\/assets\/models\/miser\/Miser_v14\.glb$/,
   /^\/assets\/models\/wraith\/Wraith_v5\.glb$/,
   /^\/assets\/models\/treant\/Treant_v5\.glb$/,
-  /^\/assets\/models\/dryad\/Treant_v6\.glb$/,
+  /^\/assets\/models\/dryad\/Treant_v7\.glb$/,
   /^\/assets\/models\/gargoyle\/Gargoyle_v4\.glb$/,
   /^\/assets\/models\/werewolf\/Werewolf_v4\.glb$/,
   /^\/assets\/models\/snowling\/Snowling_v4\.glb$/,

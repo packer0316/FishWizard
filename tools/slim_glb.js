@@ -36,8 +36,6 @@ const RECIPE = {
     LanternMetal: { ...iron, faces: 660, gain: c => c.size[1] > 0.1 || c.size[1] < 0.005 ? 4 : 1 }, LanternFlame: { faces: 30, weight: metal } } },
   cockatrice: { from: 'assets/models/cockatrice/Cockatrice_v2.glb', to: 'assets/models/cockatrice/Cockatrice_v3.glb', mesh: {
     Verdigris_Mantle: { faces: 5760, weight: soft, steps, plump: 0.012, beside: [['Basilisk_Amber', 'Jet_Pupil'], 0.03] }, Basilisk_Amber: { faces: 160, weight: metal }, Jet_Pupil: { faces: 76, weight: metal } } },
-  dryad: { from: 'assets/models/dryad/Treant_v4.glb', to: 'assets/models/dryad/Treant_v5.glb', mesh: {
-    Chestnut_Bark: { faces: 7440, weight: soft, steps, mend: 3, plump: 0.03, beside: [['VerdantEyes', 'VerdantSmile'], 0.05] } } },
   treant: { from: 'assets/models/treant/Treant_v3.glb', to: 'assets/models/treant/Treant_v4.glb', mesh: {
     OldGrowth: { faces: 6020, weight: soft, plump: q => 0.02 + 0.06 * Math.min(1, Math.max(0, (q[1] - 3.4) / 0.3)), beside: [['Watchfire'], 0.05] }, Astrolabe: { faces: 500, weight: metal }, Watchfire: { faces: 180, weight: metal }, SawnIvory: { faces: 180, weight: metal }, Horologium: { faces: 520, weight: metal }, WinterBark: { faces: 360, weight: metal } } },
   werewolf: { from: 'assets/models/werewolf/Werewolf_v2.glb', to: 'assets/models/werewolf/Werewolf_v3.glb', mesh: {

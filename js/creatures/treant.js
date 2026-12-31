@@ -11,6 +11,7 @@
     : ['root','spine','pelvis','chest','head','haL','haR','ftL','ftR'];
   const strideLocal=2.1585565883;
   const showImpact=.95;
+  const motion=dryad?SG.dryadMotion():null;   // 樹精骨盆以上的肢體動作（dryad_motion.js）
   const grip=new T.Vector3(.104,-.397,.128);
   const palm=new T.Vector3(.101,-.409,.05); // 手腕局部空間的攤掌掛點。
   function sockets(inst,d) {
@@ -154,8 +155,10 @@
       for (let i=0;i<pos.count;i++) if(pos.getY(i)<.16)indices.push(i);
       if (indices.length) soles.push({mesh,indices});
     }
-    return {group,rig,bones,fx,u,soles,mesh:skins[0],skeleton:skins[0].skeleton,mats:[...materials.values()],
+    const inst={group,rig,bones,fx,u,soles,mesh:skins[0],skeleton:skins[0].skeleton,mats:[...materials.values()],
       mixer:new T.AnimationMixer(rig),actions:[],tick:0};
+    if(motion)motion.attach(inst);
+    return inst;
   }
 
   // 普通動作、走路相位與擊殺表演有三種時鐘。使用明確時間取樣，避免畫面掉幀後揮擊與藤蔓錯位。
@@ -179,7 +182,9 @@
       if (a.sampleTick!==inst.tick) a.stop();
       else if (a!==inst.actions[3]) samples++;
     }
+    if(motion)motion.restore(inst);
     inst.mixer.update(0);
+    if(motion)motion.save(inst);
     // 兩組各自貼地的骨架經球面插值後，腳根仍可能短暫下沉。從混合後的實際足底補償。
     inst.rig.position.y=0;
     if (samples<2 || !inst.soles.length) return;
@@ -207,6 +212,7 @@
     const D=m.data, sh=m.show;
     if (D.frozen && !sh && !m.dieK && inst.tick) return;
     inst.tick++;
+    let show=false,cast=0;
     if (m.dieK>0) {
       const id=(D.cast?9:7)+(m.seed<.5?1:0);
       const sec=m.dieK*def.actions[id].duration, k=smooth(0,.18,sec);
@@ -218,7 +224,7 @@
       const next=sh.t+dt;
       const t=sh.t<showImpact && next>=showImpact?showImpact:next;
       D.cast=true;
-      D.showTime=t;
+      D.showTime=t;show=true;
       if (t<def.actions[5].duration) {
         const k=smooth(0,.13,t);
         travel(inst,m,1-k); put(inst,5,t,k);
@@ -228,16 +234,18 @@
       }
     } else {
       const k=m.act?m.actT:0;
-      const cast=smooth(0,.065,k)*(1-smooth(.93,1,k));
+      cast=smooth(0,.065,k)*(1-smooth(.93,1,k));
       travel(inst,m,1-cast);
       put(inst,4,k*def.actions[4].duration,cast);
       const t=m.t-D.hitAt;
-      if(t>=0 && t<def.actions[3].duration) {
+      if(!motion && t>=0 && t<def.actions[3].duration) {   // 樹精的受擊在 dryad_motion.js，連續中彈才不會一直從頭播
         // 只有上半身旋轉增量疊到巡遊動作上，保留行進時已經踩穩的根足。
         put(inst,3,t,(1-cast)*(1-smooth(.53,.7,t))*D.hitPower);
       }
     }
     apply(inst);
+    if(motion)motion.layer(inst,m,{cast:show||cast>0,T:show?D.showTime:m.act?m.actT*def.actDur:0,hit:show?showImpact:def.actHit*def.actDur,
+      end:show?0:def.actDur,die:m.dieK>0?m.dieK*def.actions[7].duration:-1});
   }
   function light(inst,m) {
     const fx=inst.fx, d=m.data, t=m.t, show=m.show?.key===type, elapsed=d.showTime||0;
@@ -263,8 +271,9 @@
   }
   function animate(inst,m,dt=0){pose(inst,m,dt);if(!dryad)sockets(inst,m.data);light(inst,m);}
   const def=SG.kit.define(type,{
-    height:4.5, stride:2.4, mass:3, margin:3.2, meander:.5, faceCam:.45, dieDur:2.4,
+    height:4.5, stride:2.4, mass:3, margin:3.2, meander:.5, faceCam:dryad?.65:.45, dieDur:2.4,
     actEvery:[8,14], actDur:2.2, actHit:.6,
+    advance:motion?(m,dt)=>m.du*dt*motion.pace(m):undefined,
     hit:dryad ? [['Spine',.66,[0,.24,.01]],['Chest',.70,[0,.31,.06]],['Head',.48,[0,.20,.17]],['Pelvis',.64,[0,.02,.04]]]
       : [['spine',.85,[0,.3,.05]],['chest',.8,[0,.35,.05]],['head',.55,[0,.12,.25]],['pelvis',.65,[0,-.2,0]]],
     anchors:{mouth:['mouth',[0,0,0]],eyes:['eyes',[0,0,0]],heart:['heart',[0,0,0]],
@@ -301,6 +310,7 @@
     init(m) {
       const inst=m.inst;
       m.data.hitAt=-Infinity;
+      if(motion)motion.init(m);
       inst.mixer.stopAllAction();inst.tick=0;
       animate(inst,m);
     },
@@ -320,6 +330,7 @@
       const d=m.data;
       if(d.frozen||m.show||m.held||m.act||m.t-d.hitAt<.12)return;
       d.hitAt=m.t; d.hitPower=SG.clamp(1.18/m.size+.8*Math.max(0,m.kick),.6,1.6);
+      if(motion)motion.hit(m);
     },
     animate
   });

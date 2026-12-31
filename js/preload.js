@@ -68,7 +68,7 @@
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v14.glb', size: 6041084, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v5.glb', size: 2847008, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v5.glb', size: 1441076, loaded: 0 },
-    { key: 'dryad', name: '樹精', path: 'assets/models/dryad/Treant_v6.glb', size: 2808480, loaded: 0 },
+    { key: 'dryad', name: '樹精', path: 'assets/models/dryad/Treant_v7.glb', size: 2941872, loaded: 0 },
     { key: 'gargoyle', name: '石像鬼', path: 'assets/models/gargoyle/Gargoyle_v4.glb', size: 879232, loaded: 0 },
     { key: 'werewolf', name: '月夜狼人', path: 'assets/models/werewolf/Werewolf_v4.glb', size: 874916, loaded: 0 },
     { key: 'snowling', name: '小雪怪', path: 'assets/models/snowling/Snowling_v4.glb', size: 505236, loaded: 0 },
