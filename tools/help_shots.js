@@ -22,7 +22,7 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
  * seed：亂數種子（場上其他怪物的站位跟著變；BOSS 被擋住時換一個）。渲染倍率、出怪規則改了，同樣的秒數拍出來也會不一樣，要重挑。 */
 const SHOTS = [
   { key: 'clown', T: 120, extra: ['book', 'fairy', 'brownie', 'owl'], z: -8, t: 22.5, crop: [0, 0, 1280, 720] },   // 紅心豪賭：第一人稱舉鏢對著霓虹鏢靶，五秒倒數，小丑站在旁邊看
-  { key: 'hippogriff', T: 150, extra: ['book', 'fairy', 'brownie', 'owl'], z: -8, t: 47.5, crop: [0, 0, 1280, 720] },   // 雲巔鬥法：最後一回合，兩道光在中間對撞
+  { key: 'hippogriff', T: 150, extra: ['book', 'fairy', 'brownie', 'owl'], z: -8, t: 61, crop: [0, 0, 1280, 720] },   // 雲巔鬥法：最後一回合，兩道光在中間對撞
   { key: 'hydra', T: 300, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -10, t: 23.35, crop: [0, 0, 1280, 720] },
   { key: 'dragon', T: 150, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -10, t: 34.9, crop: [0, 0, 1280, 720] },   // 龍焰拉霸：最後一轉開出三個烈焰七
   { key: 'miser', T: 60, extra: ['book', 'fairy', 'brownie', 'owl', 'gargoyle', 'book'], z: -8, t: 21.3, crop: [0, 0, 1280, 720] },   // 斷頭抽牌：特寫翻開一張數字牌

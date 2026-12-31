@@ -22,5 +22,6 @@ module.exports = {
   hydra: { size: 1024, normal: 512, rules: "a.S[v*4+3]>.5&&a.S[v*4+3]<2.5?1:0", scale: [1, 2], glow: true, copies: 'head' },
   // 胖小丑：0 衣服兩側、1 臉、2 即時算的（頭髮、眼球）、3 手套、4 背心正面的鏢靶、5 背後與看不太到的、6 荷葉邊、7 帽子撲克牌鈕釦與腰上的皮袋、8 帽子與皮袋上的小飛鏢（會拍特寫）
   clown: { size: 2048, relief: 1.1, rules: "(function(p,x,y,z,arm,k){return p===16?8:p===17&&k>.5&&k<1.5?7:p===8||p===5?2:p===3||p===4||p===7?(p===3&&z<-.03?5:1):p===9?3:p===11?6:p===13||p===12||p===15||p===16?7:p===0&&z>.2&&Math.hypot(x,y-.985)<.40?4:p===0&&z<-.06&&arm<.5||p===17||p===10?5:0;})(Math.round(a.S[v*4+3]),a.P[v*3],a.P[v*3+1],a.P[v*3+2],a.U[v*4],a.S[v*4+2])", scale: [1.3, 3.5, 0.03, 2, 1.9, 0.55, 0.8, 1.3, 4], spec: 'hpS', roughA: true, occ: 'mix(1.0, gAO, 0.3)', bend: 0.3 },
-  hippogriff: { size: 1024, normal: 512, rules: "(function(p,k){return p===4||p===11&&k>6.5||p===12&&k>3.5?2:p===1||p===2||p===5?1:0;})(Math.round(a.S[v*4+3]),a.U[v*4])", scale: [1, 2.1, 0.3], spec: 'hpS', cutout: true, set: 'u.uFx.value.set(0,0,0,0)', charge: 'u.uFx.value.set(1,0,0,3.7)' }
+  // 鷹嘴獸：0 身體、1 頭與下喙（拉近看）、2 鍊子珠子、3 飛羽（深色、沒什麼花紋）、4 冠羽與脖子的披羽、5 腳與裝備
+  hippogriff: { size: 1536, normal: 768, pad: 4, rules: "(function(p,k){return p===4||p===11&&k>6.5||p===12&&k>3.5?2:p===1||p===2||p===5?1:p===6?(k<2.5?3:k>3.5?4:0):p===0||p===8?0:5;})(Math.round(a.S[v*4+3]),a.U[v*4])", scale: [0.95, 3.4, 0.3, 0.8, 1.25, 0.75], spec: 'hpS', cutout: true, set: 'u.uFx.value.set(0,0,0,0)', charge: 'u.uFx.value.set(1,0,0,3.7)' }
 };

@@ -14,7 +14,7 @@ const A = process.argv.slice(2), opt = (n, d) => { const i = A.indexOf('--' + n)
  *   clips         v = 遊戲裡的前進速度（公尺／秒）、y = 離地高度（影響尾巴、流蘇怎麼飄）、from = 從哪個動作接過來、mix = 幾秒內接完 */
 const WHO = {
   hippogriff: {
-    name: 'Hippogriff', size: 2048, seed: 0.3, strip: 'float occ = smoothstep(uEyeS.z + 0.02',
+    name: 'Hippogriff', size: 2048, seed: 0.3, strip: 'float occ = smoothstep(-0.03, -0.20, up.x)',
     rules: '(function(p,k){return p===4&&a.U[v*4+1]<.5?2:p===11&&k>6.5||p===12&&k>3.5?3:p===1||p===2||p===4||p===5?1:0;})(Math.round(a.S[v*4+3]),a.U[v*4])', scale: [1, 2.1, 7, 3],
     clips: {
       walk: { v: 1.78 / 1.4 }, gallop: { v: 4.4 / 0.55 }, fly: { v: 7, y: 3 }, glide: { v: 8, y: 3 }, dive: { v: 11, y: 3 },

@@ -55,12 +55,12 @@ const RECIPE = {
   'hydra.jawNear': { faces: 500, weight: { normal: 0.03, color: 0, ao: 0.02 } },
 
   // 鷹嘴獸：花紋（羽、毛、鱗、皮革、金飾）都由著色器逐點算，減面只要顧形狀；布塊、羽片、金飾是直接寫頂點的，不在這裡
-  'hippogriff.body': { faces: 1700, weight: { normal: 0.03, color: 0, ao: 0.02 } },
-  'hippogriff.skull': { faces: 760, weight: { normal: 0.03, color: 0, ao: 0.02 } },                                        // 臉會拉得很近
+  'hippogriff.body': { faces: 1440, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'hippogriff.skull': { faces: 730, weight: { normal: 0.03, color: 0, ao: 0.02 } },                                        // 臉會拉得很近
   'hippogriff.jaw': { faces: 170, weight: { normal: 0.03, color: 0, ao: 0.02 } },
-  'hippogriff.feet': { faces: 620, weight: { normal: 0.03, color: 0, ao: 0.02 } },
-  'hippogriff.hoof': { faces: 330, weight: { normal: 0.03, color: 0, ao: 0.02 } },
-  'hippogriff.saddle': { faces: 520, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'hippogriff.feet': { faces: 565, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'hippogriff.hoof': { faces: 284, weight: { normal: 0.03, color: 0, ao: 0.02 } },
+  'hippogriff.saddle': { faces: 430, weight: { normal: 0.03, color: 0, ao: 0.02 } },
   'hippogriff.bag': { faces: 190, times: 2, weight: { normal: 0.03, color: 0, ao: 0.02 } },
 
   'clown.body': { faces: 1960, weight: { normal: 0.03, color: 0, ao: 0.02 } },

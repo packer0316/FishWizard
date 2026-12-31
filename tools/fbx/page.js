@@ -59,7 +59,7 @@ window.__fbx = (function () {
       }
       out[name].at = k.at;
       // 貼圖上的眼睛看哪裡、瞳孔多大：照站著的樣子。左右對稱的面共用貼圖，兩眼要一模一樣，不然瞳孔會拼成兩半
-      if (name === 'stance') { const u = s.inst.mats[0].userData.u; X.eyes = { uEyeL: [u.uEyeL.value.x, u.uEyeL.value.y, 0, 0], uEyeR: [u.uEyeL.value.x, u.uEyeL.value.y, 0, 0], uEyeS: [u.uEyeS.value.x, u.uEyeS.value.y, u.uEyeS.value.z, 0], uFx: [0, 0, 0, 0] }; }
+      if (name === 'stance') { const u = s.inst.mats[0].userData.u; X.eyes = { uEyeL: [u.uEyeL.value.x, u.uEyeL.value.y, 0, 0], uEyeR: [u.uEyeL.value.x, u.uEyeL.value.y, 0, 0], uEyeS: [u.uEyeS.value.x, u.uEyeS.value.y, u.uEyeS.value.z, 0], uEyeT: u.uEyeT.value.toArray(), uFx: [0, 0, 0, 0] }; }
     }
     X.tracks = out;
     return { eyes: X.eyes, info: Object.keys(out).map(k => [k, out[k].frames.length, out[k].loop]) };

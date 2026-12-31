@@ -8,10 +8,10 @@
 (function () {
   'use strict';
   // 各檔大約的大小（位元組，未壓縮）。平台用 gzip 分塊傳輸、拿不到總長度，只能用這個估進度；不準也沒關係，每檔下載完就補滿
-  var FILES = [['assets/pack_veilmoor.js', 1285680], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 741646], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187427], ['assets/pack_portraits.js', 694009], ['assets/pack_sculpt.js', 8309949], ['assets/pack_slim.js', 1120681]];
+  var FILES = [['assets/pack_veilmoor.js', 1285680], ['assets/pack_chest.js', 655117], ['assets/pack_tex.js', 741646], ['assets/pack_detail.js', 1229623], ['assets/pack_sfx.js', 5187427], ['assets/pack_portraits.js', 688051], ['assets/pack_sculpt.js', 8310278], ['assets/pack_slim.js', 1116235]];
   FILES.push(['assets/pack_library.js', 139373]);
   FILES.push(['assets/pack_sfx_clown.js', 2171870]);      // 胖小丑「紅心豪賭」的音效（tools/sfx_clown.py）；js/sfx.js 會自動跟 pack_sfx.js 一起解碼
-  if (!/[?&]matcap=0/.test(location.search)) FILES.push(['assets/pack_matcap.js', 5613730], ['assets/pack_props.js', 4206154]);      // 角色、大獎道具改查光球圖（js/matcap.js、js/propcap.js）
+  if (!/[?&]matcap=0/.test(location.search)) FILES.push(['assets/pack_matcap.js', 6156365], ['assets/pack_props.js', 4206154]);      // 角色、大獎道具改查光球圖（js/matcap.js、js/propcap.js）
   var DL = 0.6;                                         // 下載佔整條進度的比例（其餘是 main.js 建場景的步驟）
   var $ = function (id) { return document.getElementById(id); };
   var root = $('loading'), bar = $('ldBar'), head = $('ldHead'), txt = $('ldText'), pct = $('ldPct'), shown = 0;
@@ -57,14 +57,14 @@
 
   /* ---------- 下載資源包 ---------- */
   var models = [
-    { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v4.glb', size: 856488, loaded: 0 },
-    { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v3.glb', size: 860548, loaded: 0 },
-    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v4.glb', size: 1263800, loaded: 0 },
-    { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v3.glb', size: 667972, loaded: 0 },
-    { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v4.glb', size: 1270764, loaded: 0 },
-    { key: 'library', name: '皇家魔法圖書館', path: 'assets/worlds/RoyalLibrary_v3.glb', size: 538708, loaded: 0 },
-    { key: 'street', name: '街道', path: 'assets/worlds/Street_v2.glb', size: 497516, loaded: 0 },
-    { key: 'duel', name: '雲巔石臺', path: 'assets/worlds/CloudTerrace_v1.glb', size: 1200196, loaded: 0 },
+    { key: 'castle', name: '月夜古堡', path: 'assets/worlds/Moonkeep_v4.glb', size: 842560, loaded: 0 },
+    { key: 'square', name: '老城廣場', path: 'assets/worlds/Square_v3.glb', size: 882424, loaded: 0 },
+    { key: 'shrine', name: '月桂祭壇', path: 'assets/worlds/Shrine_v4.glb', size: 1251316, loaded: 0 },
+    { key: 'hall', name: '星盤宴會廳', path: 'assets/worlds/AstrolabeHall_v3.glb', size: 658748, loaded: 0 },
+    { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v4.glb', size: 1279396, loaded: 0 },
+    { key: 'library', name: '皇家魔法圖書館', path: 'assets/worlds/RoyalLibrary_v3.glb', size: 539836, loaded: 0 },
+    { key: 'street', name: '街道', path: 'assets/worlds/Street_v2.glb', size: 483308, loaded: 0 },
+    { key: 'duel', name: '雲巔石臺', path: 'assets/worlds/CloudTerrace_v1.glb', size: 1137028, loaded: 0 },
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v14.glb', size: 6041084, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v5.glb', size: 2847008, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v5.glb', size: 1441076, loaded: 0 },

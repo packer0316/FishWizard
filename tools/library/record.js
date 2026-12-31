@@ -22,6 +22,7 @@ const SETUP=`(function(){
     for(var k=0;(SG.shows.list.length||SG.shows.summing()||G.heldWin>0)&&k<4200;k++){
       G.firing=k%40<14;SG.step(1/30);
       var sky=SG.duel.on;                                             // 雲巔石臺是另一個場景
+      if(sky&&!SG.duel.root.getObjectByName('DuelSky').visible)continue;   // 還在轉場的雲裡，石臺沒有畫
       if(k%3||!sky&&SG.worlds.current!=='library')continue;
       SG.cam.updateMatrixWorld(true);SG.cam.matrixWorld.decompose(p,q,s);
       out[sky?'duel':'lib'].push([p.x,p.y,p.z,q.x,q.y,q.z,q.w,SG.cam.fov]);

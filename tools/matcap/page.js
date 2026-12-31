@@ -109,6 +109,7 @@ window.__mc = (function () {
         x[i] = Math.min(1, Math.max(0.25, col.d[i * 4], col.d[i * 4 + 1], col.d[i * 4 + 2])); g[i] = e / x[i]; const w = Math.min(1, e / 0.03); for (let c = 0; c < 3; c++) col.d[i * 4 + c] += (E.d[i * 4 + c] / e * x[i] - col.d[i * 4 + c]) * w; K = Math.max(K, g[i]); }
       out.seamK = 0.55; for (let i = 0; i < N * N; i++) a[i] = E.d[i * 4 + 3] > 0.002 ? Math.pow(Math.min(1, E.d[i * 4 + 3]), 1 / 2.2) : x[i] < 0 ? Math.pow(Math.min(1, g[i] / 0.55), 1 / 2.2) : g[i] ? Math.pow(g[i] / K, 1 / 2.2) : 0;
     }
+    if (cover) grow(cover.d, cover.n, N, 4);                       // 鏤空的透明度也要補邊，否則貼圖塊邊緣會被挖出一排小洞
     const keepA = new Float32Array(N * N); for (let i = 0; i < N * N; i++) keepA[i] = cover ? cover.d[i * 4 + 3] : a ? 1 - 0.6 * a[i] : r.alpha ? col.d[i * 4 + 3] : 1;
     if (r.roughA) { const q = shrink(B[2], B.hit, S, f, 4, i => !cut(i)); for (let i = 0; i < N * N; i++) col.d[i * 4 + 3] = q.d[i * 4]; }
     grow(col.d, col.n, N, 4); if (r.roughA) for (let i = 0; i < N * N; i++) keepA[i] = Math.max(0.04, col.d[i * 4 + 3]);

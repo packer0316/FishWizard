@@ -3,7 +3,7 @@
  *   duel.init(scene, renderer)   載入時建好（藏著）；著色器跟其他東西一起由 SG.perf.programs 預先編譯
  *   duel.root                    整個場景的群組；visible 由主線切換
  *   duel.light(on)               打光：主光＝夕陽（逆光）、天光、正面補光、火盆、霧、環境反射；off 還原成目前場景的打光
- *   duel.update(dt, t, st)       st = { wind, storm, flash, rune（都是 0..1）, runeCol:[r,g,b] }
+ *   duel.update(dt, t, st)       st = { wind, storm, flash, rune（都是 0..1）, runeCol:[r,g,b], reach, foe }；reach = 玩家的火沿著地上的符文漫了多遠（0 = 沒有、1 = 到牠腳下），foe = 牠的電從另一頭漫過來多遠
  *   duel.sun                     太陽方向（從場地指向太陽）
  *   duel.hand                    set(姿勢)、aim、charge、strain、push、update(dt, cam, wind)、tip；sync(cam)＝鏡頭定案後重算杖尖
  *   duel.scroll                  take() → { group, width, write, set, free }，最多同時兩支
@@ -32,7 +32,7 @@
   duel.sun = dirOf(SUN_AZ, .30);                                       // 打光用的方向：比畫面上的太陽高一點，影子才不會長到整片地都是黑的
   const U = {
     uTime: { value: 0 }, uWind: { value: .4 }, uStorm: { value: .4 }, uFlash: { value: 0 }, uFlashAz: { value: .7 },
-    uRune: { value: .3 }, uRuneCol: { value: new V3(.36, .62, 1) }, uFire: { value: 1 }, uBake: { value: 0 },      // uBake：烘焙工具用，會動的雲氣先不畫
+    uRune: { value: .3 }, uRuneCol: { value: new V3(.36, .62, 1) }, uReach: { value: new T.Vector2() }, uFire: { value: 1 }, uBake: { value: 0 },      // uBake：烘焙工具用，會動的雲氣先不畫
     tNight: { value: null }, tPuff: { value: null }, tCloud: { value: null }, tNoise: { value: null }, tRock: { value: null }, tRune: { value: null }, tAO: { value: null }
   };
   const bind = (s, more) => Object.assign(s, U, more);
@@ -618,7 +618,7 @@ void main(){
   vLit = lit; vW = position; gl_Position = projectionMatrix * (viewMatrix * vec4(position, 1.0));
 ${floor ? '  vShadow = (uShadowMat * vec4(position.x, position.y + 0.04, position.z, 1.0)).xyz; vShadow.z -= 0.0005;' : ''}
 }`,
-      fragmentShader: `varying vec3 vLit, vW; uniform sampler2D tLit, tGlow, tRock; uniform float uRange, uAlbedo, uStage, uSun, uRune, uFire; uniform vec3 uMax, uShade, uAmb, uFlick, uRuneCol, uGlow[2]; uniform vec4 uAt[2], uView;
+      fragmentShader: `varying vec3 vLit, vW; uniform sampler2D tLit, tGlow, tRock; uniform float uRange, uAlbedo, uStage, uSun, uRune, uFire; uniform vec3 uMax, uShade, uAmb, uFlick, uRuneCol, uGlow[2]; uniform vec4 uAt[2], uView; uniform vec2 uReach;
 ${SKY}${floor ? SG.lit.MOON : ''}
 float fires(){ vec3 x = vW.x - vec3(${FIRES.map(p => f(p.x)).join(', ')}), z = vW.z - vec3(${FIRES.map(p => f(p.z)).join(', ')}); return 1.0 + dot(uFlick, 1.0 / (1.0 + 0.3 * (x * x + z * z))); }
 vec3 spells(vec3 c, vec3 n){                                         // 施法光、對撞光：底色用烘好的顏色反推
@@ -640,6 +640,11 @@ ${floor ? `
       float aa = atan(p.x, -p.y), flow = textureLod(tNoise, vec2(aa * 0.9, r * 0.35 - uTime * 0.05), 1.0).r, br = (0.55 + 0.45 * sin(uTime * 1.15 + aa * 2.0 + g.b * 6.28)) * (0.55 + 0.9 * flow);
       vec3 rc = uRuneCol * uRuneCol * 0.9 + uRuneCol * 0.10;
       c += (mix(rc, uRuneCol, 0.30) * g.r * uMax.x + rc * g.g * uMax.y) * mix(br, 1.0, uRune * uRune * 0.6) * (0.08 * uRune + 1.75 * uRune * uRune);
+      if (uReach.x + uReach.y > 0.01) {                                // 兩邊的魔法沿著刻痕漫開：火從玩家腳下往前、電從牠那邊過來；前緣參差、最亮
+        float n = textureLod(tNoise, p * 0.13 + vec2(0.0, uTime * 0.05), 0.0).r, side = (5.6 - p.y) / 11.2 + (n - 0.5) * 0.30, a = uReach.x * 1.16 - 0.06 - side, b = side - 1.06 + uReach.y * 1.16, ln = g.r * uMax.x, hz = g.g * uMax.y, fl = 0.55 + 0.9 * flow;
+        float fa = smoothstep(0.0, 0.16, a) * (0.55 + 1.3 * exp(-max(a, 0.0) * 7.0)) * smoothstep(0.0, 0.12, uReach.x), fb = smoothstep(0.0, 0.16, b) * (0.55 + 1.3 * exp(-max(b, 0.0) * 7.0)) * smoothstep(0.0, 0.12, uReach.y);
+        c += (vec3(1.25, 0.48, 0.085) * ln * 1.7 + vec3(0.62, 0.17, 0.022) * hz * 1.7) * fa * fl + (vec3(0.22, 0.52, 1.25) * ln * 1.7 + vec3(0.05, 0.16, 0.52) * hz * 1.7) * fb * fl;
+      }
     }
   }
   if (r > 3.0) {                                                       // 雲從崖邊漫上來，貼著地面流
@@ -674,7 +679,7 @@ ${floor ? `
   function feed(r, s, cam) {
     const e = SG.env, p = cam.position, m = cam.matrixWorld.elements, away = smooth(.6, 1.6, p.distanceTo(duel.eye)); let sum = 0;
     // 場外的鏡頭低低地朝著夕陽拍時，地面本來就會反光；其他角度平均只有一半亮，而且比較不黃
-    const face = -(m[8] * duel.sun.x + m[10] * duel.sun.z) / (Math.hypot(m[8], m[10]) * Math.hypot(duel.sun.x, duel.sun.z) + 1e-6), k = away * (1 - smooth(.72, 1, face) * smooth(4, 2, p.y));
+    const face = -(m[8] * duel.sun.x + m[10] * duel.sun.z) / (Math.hypot(m[8], m[10]) * Math.hypot(duel.sun.x, duel.sun.z) + 1e-6), k = away * (1 - smooth(.72, 1, face) * smooth(9, 6, p.y));
     STAGE.uView.value.set(mix(1, AWAY[0], k), mix(1, AWAY[1], k), mix(1, AWAY[2], k), AWAY[3] * k);
     [e.spellLight, e.hitLight].forEach((l, i) => { const k = l.visible ? l.intensity : 0; sum += k; STAGE.uAt.value[i].set(l.position.x, l.position.y, l.position.z, l.distance || 1000); STAGE.uGlow.value[i].set(l.color.r * k, l.color.g * k, l.color.b * k); });
     STAGE.uStage.value = sum; SG.lit.moonFeed();
@@ -719,7 +724,7 @@ ${floor ? `
   duel.update = function (dt, t, st) {
     st = st || {};
     U.uTime.value = t; U.uWind.value = st.wind === undefined ? .4 : st.wind; U.uStorm.value = st.storm === undefined ? .4 : st.storm; U.uRune.value = st.rune === undefined ? .3 : st.rune;
-    if (st.runeCol) U.uRuneCol.value.fromArray(st.runeCol);
+    if (st.runeCol) U.uRuneCol.value.fromArray(st.runeCol); U.uReach.value.set(st.reach || 0, st.foe || 0);
     // 遠方偶爾的閃電：亮一下、暗、再亮一下
     farT -= dt; if (farT < 0) { farT = mix(7, 2.6, U.uStorm.value) * (.6 + Math.random()); farF = 1; U.uFlashAz.value = SUN_AZ + .7 + (Math.random() - .5) * 2.6; }
     farF = Math.max(0, farF - dt * 2.6); const near = st.flash || 0, far = farF > 0 ? (farF > .72 ? 1 : farF > .55 ? .15 : farF / .55 * .8) * (.18 + .30 * U.uStorm.value) : 0;
@@ -1339,12 +1344,130 @@ void main(){
     update(dt, t) { if (!FE) return; FE.drift.value += dt * U.uWind.value; if (FE.mesh.visible && t > FE.until) FE.mesh.visible = false; }
   };
 
+  /* ==================== 穿雲：進出這個場景的轉場 ====================
+   * 牠帶起來的風暴雲把鏡頭捲進去，在雲裡飛一段，再從雲頂衝出來。全部是 3D 的：一片一片的雲立在鏡頭前面不同的距離，
+   * 鏡頭往前飛就迎面掠過、轉頭與側傾都會跟著動；分成牠後面與牠前面兩次畫，所以牠真的在雲裡。
+   *   veil.begin({ …起始值 })     veil.end()
+   *   veil.grow  0..1 雲從 src（世界座標的一點）往外湧出來，1 = 整個畫面都是雲
+   *   veil.top   雲頂在世界的哪個高度：低於雲頂的地方才有雲（null = 沒有上限）
+   *   veil.split 牠離鏡頭多遠（前後兩次的分界）；veil.thick 0..1 牠前面的雲有多濃，1 = 連牠都看不見
+   *   veil.speed 雲自己迎面吹過來的速度（公尺／秒，負的 = 往後退）；鏡頭自己的移動會另外算進去
+   *   veil.tun   0..1 牠（src）前面的雲被撞開多少；veil.floor = 地面的高度，雲貼到地面會變淡
+   *   veil.warm  0..1 夜裡的冷色 → 夕陽的暖色；veil.bolt(強度) 牠背後的雲裡閃一下電 */
+  const veil = duel.veil = { on: false, grow: 1, src: new V3(), top: null, split: 9, thick: 0, speed: 0, warm: 0, k: 1, tun: 0, floor: null };
+  const VU = { uM: { value: new T.Matrix3() }, uInv: { value: new T.Vector2() }, uGo: { value: new V3() }, uSrc: { value: new V3() }, uTop: { value: 99 }, uThick: { value: 0 }, uWarm: { value: 0 }, uSunP: { value: new V3() }, uBolt: { value: new V3() }, uK: { value: 1 }, uTun: { value: 0 }, uFloor: { value: -99 } };
+  const VEIL_F = `
+varying vec2 vN; uniform sampler2D tCloud, tPuff; uniform mat3 uM; uniform vec2 uInv; uniform vec3 uGo, uSrc, uSunP, uBolt; uniform float uTop, uThick, uWarm, uK, uSplit, uTun, uFloor;
+const float GAP = 3.4;
+/* 雲的厚薄：大團疊中團疊小團，圓頂一顆一顆擠在一起 */
+float puff(vec2 p, float lod, float a){
+  float b = textureLod(tPuff, p * 0.030 + a * 0.10, lod).r, c = textureLod(tPuff, p.yx * 0.088 - a * 0.16, lod).r, e = textureLod(tPuff, p * 0.27 + c * 0.05, lod).r;
+  return a * 0.52 + b * 0.48 + c * 0.30 + e * 0.07;
+}
+void main(){
+  vec3 r = uM * vec3(vN * uInv, -1.0); r.xy /= max(-r.z, 0.22);
+  vec3 cool = vec3(0.185, 0.230, 0.315), coolD = vec3(0.0100, 0.0140, 0.0255), hot = vec3(1.12, 0.57, 0.235), hotD = vec3(0.150, 0.078, 0.066);
+  float sd = length((r.xy - uSunP.xy) * vec2(0.8, 1.0)), glow = uWarm * exp(-sd * 1.15) * uSunP.z, up = clamp(r.y * 0.55 + 0.5, 0.0, 1.0);
+  vec3 lit = mix(cool * (0.55 + 0.75 * up), mix(vec3(0.330, 0.255, 0.315), hot, clamp(glow * 1.6, 0.0, 1.0)), uWarm), dark = mix(coolD, mix(vec3(0.030, 0.030, 0.054), hotD, glow), uWarm);
+  float q = length((r.xy - uSrc.xy) * vec2(0.72, 1.0)), bd = length((r.xy - uBolt.xy) * vec2(1.0, 0.8));
+  vec3 bolt = vec3(0.62, 0.78, 1.15) * uBolt.z * (0.05 + 1.9 * exp(-bd * 3.4));
+  vec3 C = vec3(0.0); float T = 1.0;
+  float n0 = floor(uGo.z / GAP), fr = uGo.z / GAP - n0;
+#ifdef BACK
+  const int N = 5; float z0 = uSplit;
+#else
+  const int N = 4; float z0 = 0.0;
+#endif
+  float i0 = max(ceil(z0 / GAP + fr - 0.02), 1.0);
+  for (int i = 0; i < N; i++) {
+    float id = i0 + float(i), z = (id - fr) * GAP; if (z < z0) continue;
+#ifndef BACK
+    if (z > uSplit) break;
+#endif
+    float key = id + n0, h1 = fract(sin(key * 12.9898) * 43758.5453), h2 = fract(sin(key * 78.233) * 12543.123);
+    vec2 w = r.xy * z, p = w + uGo.xy; p.x *= h1 < 0.5 ? -1.0 : 1.0; p += vec2(h1, h2) * 173.0;
+    // 高過雲頂就沒有雲；湧出來的時候離源頭越遠越晚到，遠的那幾片先滿
+    float high = clamp((uTop - w.y) * 0.24, -1.6, 1.0), out1 = clamp((uSrc.z * 3.5 - 0.35 - q - 0.018 * (22.0 - z)) * 1.5, -1.6, 1.0), have = min(high, out1);
+    float lod = clamp(1.8 - z * 0.45, 0.0, 1.8), a = textureLod(tCloud, p * 0.0125, 1.0).r, n = puff(p, lod, a), d = smoothstep(0.62, 0.86, n + have * 0.40 - 0.10) * mix(smoothstep(uFloor, uFloor + 3.5, w.y), 1.0, uThick); if (d < 0.004) continue;
+    float m = puff(p + vec2(0.25, 0.80), lod + 0.4, a), edge = clamp((n - m) * 4.4 + 0.34, 0.0, 1.0), crown = smoothstep(0.52, 1.02, n);
+    float al = d * smoothstep(0.3, 2.6, z) * mix(0.70, 0.94, clamp(have, 0.0, 1.0));
+#ifndef BACK
+    al *= 1.0 - uTun * exp(-q * q * 2.6);                                                                                  // 牠撞開的雲：正前方那一團比較薄，看得到牠
+#endif
+    vec3 c = mix(dark, lit, edge * (0.30 + 0.70 * crown)); c += lit * (1.0 - d) * d * (0.25 + 1.5 * glow);              // 薄的邊緣透光
+    c += bolt * (0.35 + 0.65 * crown) * (0.5 + 0.8 * edge);
+    c = mix(c, mix(dark, lit, 0.36) + bolt * 0.5, 1.0 - exp(-z * 0.017));                                                        // 遠的那幾片泡在霧裡
+    C += T * al * c; T *= 1.0 - al; if (T < 0.02) break;
+  }
+  float far = mix(smoothstep(uFloor, uFloor + 3.5, r.y * uSplit), 1.0, uThick) * clamp((uTop - r.y * 26.0) * 0.12 + 0.2, 0.0, 1.0) * clamp((uSrc.z * 3.5 - 0.9 - q) * 1.6, 0.0, 1.0);
+  vec3 mist = mix(dark, lit, 0.40 + 0.5 * glow) + bolt * 0.6;
+#ifdef BACK
+  float bg = far;
+#else
+  float bg = uThick;
+#endif
+  C += T * bg * mist; T *= 1.0 - bg;
+  gl_FragColor = vec4(C * uK, (1.0 - T) * uK);
+}`;
+  /* 雲很柔，用小圖算就好：先把前後兩層各算成一張 640 寬的小圖（veil.render，鏡頭定案之後、畫場景之前），畫面上只貼圖，
+   * 每個像素查一次。直接整個畫面算的話，內顯每幀要多 2 ms */
+  let VB, VF, vPrev = null, VQ = null;
+  const VW = 640, VH = 360;
+  function buildVeil(s) {
+    const geo = new T.PlaneGeometry(2, 2), cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const make = back => {
+      const rt = new T.WebGLRenderTarget(VW, VH, { type: T.HalfFloatType, depthBuffer: false }), uSplit = { value: 9 }, q = new T.Scene();
+      const calc = new T.Mesh(geo, new T.ShaderMaterial({
+        name: back ? 'DuelVeilBackCalc' : 'DuelVeilFrontCalc', defines: back ? { BACK: 1 } : {}, depthWrite: false, depthTest: false, fog: false, blending: T.NoBlending, uniforms: Object.assign({ tCloud: U.tCloud, tPuff: U.tPuff, uSplit: uSplit }, VU),
+        vertexShader: 'varying vec2 vN; void main(){ vN = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: VEIL_F
+      })); calc.frustumCulled = false; q.add(calc);
+      const o = new T.Mesh(geo, new T.ShaderMaterial({
+        name: 'DuelVeil', transparent: true, depthWrite: false, depthTest: back, fog: false, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { tV: { value: rt.texture }, uSplit: uSplit },
+        // 後面那一層放在牠背後的深度上：比牠遠的東西（場景）才會被蓋住
+        vertexShader: 'varying vec2 vU; uniform float uSplit; void main(){ vU = position.xy * 0.5 + 0.5; vec4 c = projectionMatrix * vec4(0.0, 0.0, -uSplit, 1.0); gl_Position = vec4(position.xy, ' + (back ? 'c.z / c.w' : '0.0') + ', 1.0); }',
+        fragmentShader: 'varying vec2 vU; uniform sampler2D tV; void main(){ gl_FragColor = textureLod(tV, vU, 0.0); }'
+      }));
+      o.name = back ? 'DuelVeilBack' : 'DuelVeilFront'; o.frustumCulled = false; o.castShadow = o.receiveShadow = false; o.renderOrder = back ? 48 : 990; o.visible = false; o.userData.fx = true; s.add(o); o.uS = uSplit; o.rt = rt; o.q = q; return o;
+    };
+    VB = make(true); VF = make(false); VQ = cam; veilDraw();                 // 先畫一次：著色器與貼圖在載入時就準備好
+  }
+  function veilDraw() {
+    const t = R3.getRenderTarget(), a = R3.autoClear; R3.autoClear = false;
+    [VB, VF].forEach(o => { R3.setRenderTarget(o.rt); R3.clear(true, false, false); R3.render(o.q, VQ); });
+    R3.setRenderTarget(t); R3.autoClear = a;
+  }
+  veil.render = function (cam) { if (veil.on) { cam.updateMatrixWorld(); veilFrame(cam); veilDraw(); } };
+  const vR = new V3(), vF = new V3(), vD = new V3(), vP = new V3(), vM4 = new T.Matrix4();
+  /* 鏡頭定案之後才算：把鏡頭的轉動、側傾、移動都換成雲的移動。鏡頭切換（跳了一大段）不算移動，雲才不會跳 */
+  function veilFrame(cam) {
+    const e = cam.matrixWorld.elements, P = cam.projectionMatrix.elements;
+    vF.set(-e[8], 0, -e[10]); if (vF.lengthSq() < 1e-4) vF.set(-e[4], 0, -e[6]); vF.normalize(); vR.set(-vF.z, 0, vF.x);           // 水平的前方、右方
+    const row = (x, y, z) => [e[0] * x + e[1] * y + e[2] * z, e[4] * x + e[5] * y + e[6] * z, e[8] * x + e[9] * y + e[10] * z], a = row(vR.x, 0, vR.z), b = row(0, 1, 0), c = row(-vF.x, 0, -vF.z);
+    VU.uM.value.set(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); VU.uInv.value.set(1 / P[0], 1 / P[5]);
+    vP.set(e[12], e[13], e[14]); const yaw = Math.atan2(vF.x, -vF.z), g = VU.uGo.value;
+    if (vPrev) {
+      vD.subVectors(vP, vPrev.p); let dy = yaw - vPrev.yaw; dy -= TAU * Math.round(dy / TAU);
+      if (vD.length() < 3 && Math.abs(dy) < .3) { g.x += vD.dot(vR) + dy * 9; g.y += vD.y; g.z += vD.dot(vF); }
+      vPrev.p.copy(vP); vPrev.yaw = yaw;
+    } else vPrev = { p: vP.clone(), yaw: yaw };
+    const at = (out, x, y, z) => { const l = x * vR.x + z * vR.z, f = Math.max(.15, x * vF.x + z * vF.z); out.x = l / f; out.y = y / f; return f; };
+    at(VU.uSrc.value, veil.src.x - vP.x, veil.src.y - vP.y, veil.src.z - vP.z); VU.uSrc.value.z = veil.grow >= 1 ? 40 : veil.grow;
+    const sx = Math.sin(SUN_AZ), sz = -Math.cos(SUN_AZ); at(VU.uSunP.value, sx, .05, sz); VU.uSunP.value.z = Math.max(0, sx * vF.x + sz * vF.z);
+    VU.uTop.value = veil.top === null ? 99 : veil.top - vP.y; VU.uThick.value = veil.thick; VU.uTun.value = veil.tun; VU.uFloor.value = veil.floor === null ? -99 : veil.floor - vP.y; VU.uWarm.value = veil.warm; VU.uK.value = veil.k; VB.uS.value = VF.uS.value = veil.split;
+  }
+  veil.begin = function (o) { Object.assign(veil, { grow: 1, top: null, split: 9, thick: 0, speed: 0, warm: 0, k: 1, tun: 0, floor: null }, o); veil.on = true; vPrev = null; VU.uBolt.value.set(0, 0, 0); VB.visible = VF.visible = true; };
+  veil.end = function () { veil.on = false; if (VB) VB.visible = VF.visible = false; veil.world(true); };
+  veil.bolt = function (k, x, y) { VU.uBolt.value.set(x || 0, y || 0, k); };
+  veil.update = function (dt) { if (!veil.on) return; VU.uGo.value.z += veil.speed * dt; const b = VU.uBolt.value; b.z = b.z > .02 ? b.z * Math.exp(-dt * 11) : 0; };
+  /* 整個人都在雲裡的時候，石臺、天空、草都看不到：先不要畫 */
+  veil.world = function (on) { if (duel.root) duel.root.children.forEach(o => { if (/^Duel(Sky|Air|Grass|Floor|Rocks)/.test(o.name)) o.visible = on; }); };
+
   /* ==================== 建立 ==================== */
   duel.keep = o => o === duel.root;                                      // 沒有放在 duel.root 外面的東西
   /* 收乾淨：財寶、卷軸、羽毛、手、天候都回到剛載入的樣子。duel.light(false) 會自己呼叫；下一場的環境反射是照天候烘的，留著上一場的暴風會變暗 */
   duel.reset = function () {
-    duel.loot.clear(); duel.scroll.clear(); duel.feathers.clear(); hand.reset(); farT = 3; farF = 0;
-    U.uTime.value = 0; U.uWind.value = .4; U.uStorm.value = .4; U.uFlash.value = 0; U.uFlashAz.value = .7; U.uRune.value = .3; U.uRuneCol.value.set(.36, .62, 1);
+    veil.world(true); duel.loot.clear(); duel.scroll.clear(); duel.feathers.clear(); hand.reset(); farT = 3; farF = 0;
+    U.uTime.value = 0; U.uWind.value = .4; U.uStorm.value = .4; U.uFlash.value = 0; U.uFlashAz.value = .7; U.uRune.value = .3; U.uRuneCol.value.set(.36, .62, 1); U.uReach.value.set(0, 0);
   };
   duel.init = function (s, renderer) {
     if (duel.built) return; scene = s; R3 = renderer; const X = SG.assets.tex, root = duel.root = new T.Group(); root.name = 'Duel'; root.visible = false;
@@ -1357,6 +1480,6 @@ void main(){
     H = buildHand(); H.mesh.visible = shown; root.add(H.mesh); hand.mesh = H.mesh; hand.bones = H.uB; stats.DuelHand = H.tris; H.uB.forEach(m => m.identity());
     stats.scroll = buildScrolls(root); buildLoot(root); buildFeathers(root); stats.loot = MAXL * 4; stats.feathers = MAXF * 4;
     root.children.forEach(o => { if (o.isMesh && o !== H.mesh) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
-    scene.add(root); duel.built = true;
+    scene.add(root); buildVeil(scene); duel.built = true;
   };
 })();

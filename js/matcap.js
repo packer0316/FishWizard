@@ -279,7 +279,7 @@ varying vec3 vBack;
 #endif
 #ifdef MC_EYE
 varying vec4 vEye;
-uniform vec4 uFx, uEyeL, uEyeR, uEyeS;
+uniform vec4 uFx, uEyeL, uEyeR, uEyeS, uEyeT;
 float nz(vec2 p){ return texture2D(uNoiseT, p).r; }
 float fade(float px, float a, float b){ return 1.0 - smoothstep(a, b, px); }
 #endif
@@ -369,7 +369,7 @@ ${live}
   if (abs(vEye.w) > 0.5) {
     vec3 c = vec3(0.5), hpE = vec3(0.0); float gH = 0.0, hpR = 0.06, hpS = 0.8, T = uFx.w; vec4 vS = vec4(vEye.xyz, 4.0), vU = vec4(vEye.w, 0.0, 0.0, 0.0);
 ${eye}
-    base = c; totalEmissiveRadiance = hpE; rough = 0.35; spec = hpS; normal = normalize(vNormal);
+    base = c; totalEmissiveRadiance = hpE; rough = max(hpR, 0.35); spec = hpS; normal = normalize(vNormal + V * 0.7);
   }
   if (gem > 0.5) {                         // 鍊子、金幣、珍珠
     vec3 c = vec3(0.5); float gH = 0.0, hpR = 0.3, hpM = 0.0, kd = 6.0 + gem; vec4 vS = vec4(gem > 1.5 && gem < 2.5 ? vUv2.x * 2.0 - 1.0 : vUv2.x, vUv2.y * 2.0 - 1.0, 0.0, 0.0);
@@ -430,7 +430,7 @@ ${pearl}
     }
     if (key === 'hippogriff') {
       const eye = new Int8Array(n * 4);
-      for (let i = 0; i < n; i++) { const v = map[i] * 4; if (Math.round(aS[v + 3]) !== 4 || aU[v + 1] > 0.5) continue; const l = Math.hypot(aS[v], aS[v + 1], aS[v + 2]) || 1; for (let j = 0; j < 3; j++) eye[i * 4 + j] = Math.round(aS[v + j] / l * 127); eye[i * 4 + 3] = aU[v] < 0 ? -127 : 127; }
+      for (let i = 0; i < n; i++) { const v = map[i] * 4; if (Math.round(aS[v + 3]) !== 4) continue; const l = Math.hypot(aS[v], aS[v + 1], aS[v + 2]) || 1; for (let j = 0; j < 3; j++) eye[i * 4 + j] = Math.round(aS[v + j] / l * 127); eye[i * 4 + 3] = aU[v] < 0 ? -127 : 127; }
       for (let i = 0; i < n; i++) {        // 鍊子（7）、金幣（8）、珍珠（寶石的 4）：貼圖座標改放「沿長度、橫向」，旗標記是哪一種
         const v = map[i] * 4, id = Math.round(aS[v + 3]), k = id === 11 && aU[v] > 6.5 ? (aU[v] < 7.5 ? 1 : 2) : id === 12 && aU[v] > 3.5 ? 3 : 0; if (!k) continue;
         mc[i * 4 + 1] = k < 3 ? 242 : 0; mc[i * 4 + 3] = k * 85; uv[i * 2] = Math.round(c01(k === 2 ? aS[v] * 0.5 + 0.5 : aS[v]) * 65535); uv[i * 2 + 1] = Math.round((aS[v + 1] * 0.5 + 0.5) * 65535);
@@ -487,7 +487,7 @@ ${key === 'fairy' ? 'if (uFade' : 'gl_FragColor'}${out}
     return;
   }`;
       }
-      if (key === 'hippogriff') { const all = between(f, '} else if (id < 4.5) {\n', '\n  } else if (id < 5.5)'), i = all.indexOf('} else {'); eye = all.slice(i + 8, all.lastIndexOf('}')); gold = between(f, '} else if (id < 11.5 && kd > 6.5) {\n', '\n    } else if (id < 11.5) {'); pearl = between(f, '// 珠鍊\n', '\n      } else {'); }
+      if (key === 'hippogriff') { eye = between(f, '} else if (id < 4.5) {\n', '\n  } else if (id < 5.5)'); gold = between(f, '} else if (id < 11.5 && kd > 6.5) {\n', '\n    } else if (id < 11.5) {'); pearl = between(f, '// 珠鍊\n', '\n      } else {'); }
       sh.vertexShader = VS;
       sh.fragmentShader = FS(head, thin, eye, live, gold, pearl);
       if (key === 'fairy') sh.fragmentShader = sh.fragmentShader.replace('uniform float uStone, uGlowK;', 'uniform float uStone, uGlowK, uGlowOwn;').replace('base * (g * uGlowK)', 'base * (g * uGlowK * uGlowOwn)');
