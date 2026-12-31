@@ -974,10 +974,11 @@ ${LEATHER_GLSL(L)}
     var ci = c + G('i'), v = [1.30 * ci, 1.70 * ci, 1.30 * c, 1.75 * c, 1.34 * (c + 0.03), 1.80 * (c + 0.03), sp * 0.30 - 0.11, 0.2 + G('o') * 0.95 - 0.2, (G('t') - 0.2) * 0.55, (G('t') - 0.2) * 1.10], i;
     var fist = sm(0.66, 0.95, G('c')); if (fist > 0) { v[7] = lerp(v[7], 1.25, fist); v[8] = lerp(v[8], 0.20, fist); v[9] = lerp(v[9], 0.75, fist); }                   // 握拳：拇指蓋在手指外面
     if (H.w > 0.001) { var P0 = GRIPS[H.n], a = [P0.i0, P0.i1, P0.m0, P0.m1, P0.r0, P0.r1, P0.s, P0.to, P0.t0, P0.t1]; for (i = 0; i < 10; i++) v[i] = lerp(v[i], a[i], H.w); }
+    var X = N.hx && N.hx[k], xm = 0, xr = 0; if (X && X.w > 0) { for (i = 0; i < 10; i++) v[i] = lerp(v[i], X.v[i], X.w); xm = (X.v[10] || 0) * X.w; xr = (X.v[11] || 0) * X.w; }      // 動作自己指定每一節手指；最後兩個 = 中指、無名指另外往旁邊張開多少
     var W = N.jw[k], g = N.jh[s > 0 ? 1 : 0], rt = 24; if (W.w > 0.001 && g.sp !== undefined) { var ju = [1.30 * g.i, 1.55 * g.i, 1.30 * g.m, 1.60 * g.m, 1.34 * g.r, 1.65 * g.r, g.sp * 0.30 - 0.11, g.to * 0.95, g.tb * 0.55, g.tb * 1.10]; for (i = 0; i < 10; i++) v[i] = lerp(v[i], ju[i], W.w); rt = lerp(24, 90, W.w); }      // 丟球：手指要跟得上那一抖
     for (i = 0; i < 10; i++) q[i] = N.first ? v[i] : q[i] + (v[i] - q[i]) * (1 - Math.exp(-rt * N.step));
     var put = function (n, qa) { var b = B[n + k]; b.quaternion.copy(qa); if (s < 0) mirQ(b.quaternion); }, cur = function (a, x) { return QA.setFromAxisAngle(x, -a); };
-    put('i0', cur(q[0], FAX[0]).premultiply(QB.setFromAxisAngle(vN, q[6]))); put('i1', cur(q[1], FAX[0])); put('m0', cur(q[2], FAX[1]).premultiply(QB.setFromAxisAngle(vN, q[6] * 0.05))); put('m1', cur(q[3], FAX[1])); put('r0', cur(q[4], FAX[2]).premultiply(QB.setFromAxisAngle(vN, -q[6] * 0.9))); put('r1', cur(q[5], FAX[2]));
+    put('i0', cur(q[0], FAX[0]).premultiply(QB.setFromAxisAngle(vN, q[6]))); put('i1', cur(q[1], FAX[0])); put('m0', cur(q[2], FAX[1]).premultiply(QB.setFromAxisAngle(vN, q[6] * 0.05 + xm))); put('m1', cur(q[3], FAX[1])); put('r0', cur(q[4], FAX[2]).premultiply(QB.setFromAxisAngle(vN, -q[6] * 0.9 + xr))); put('r1', cur(q[5], FAX[2]));
     put('t0', QA.setFromAxisAngle(vF, q[7]).multiply(QB.setFromAxisAngle(vN, -q[8]))); put('t1', QA.setFromAxisAngle(vN, -q[9]));
   }
 
@@ -1261,19 +1262,33 @@ ${LEATHER_GLSL(L)}
     [2.42, 'b', { A: [0.520, 0.860, 0.260], Af: [-0.50, -0.05, 0.86], An: [-0.55, 0.83, -0.10], hw: 0, cw: 0, pw: 0, hp: 0.62, cp: 0.12, py: -0.05, Ac: 0.15 }], [2.62, 'b', { Ay: 0, bel: 0.5, A: [0.510, 0.930, 0.280], hp: 0.62, jaw: 0.3 }], [2.90, 'l', {}], [3.05, 'i', { A: [0.560, 0.880, 0.270], bel: 0, hp: 0.30 }],
     [3.32, 'b', J({ A: [0.560, 1.180, 0.310], Af: [0.55, 0.05, 0.83], An: [-0.1, 1, 0], Ac: 0.05, As: 0.9, Au: 1 }, { hp: 0.0, hr: 0.14, smi: -0.8, lid: 0, lk: 1, bi: 1, b: 0.8, cp: 0, py: -0.02, jaw: 0 })], [3.6, 's', { Au: 0.2, hr: 0, gx: 0 }]].map(function (k) { delete k[2].Ay; return k; }), hits: [3.05] };
 
-  /* 摘下帽子 → 手一翻，帽子翻個身、帽頂坐進左手掌心，帽口斜斜朝著右手 → 探頭看一眼、右手懸在帽口上 → 順著帽口的方向伸進去掏 → 抽出一支金鏢 → 帽子翻回來戴上
-   *   HATG = 左手捏住帽簷的姿勢（頭的座標）；HATC = 帽口中心、帽口往帽頂的方向（身體座標）：前臂、手掌、帽子同一個方向，手腕才不會折 */
-  var HATG = { x: 0.215, y: 1.812, z: 0.020, f: [-0.93, 0.05, 0.05], n: [0.10, -0.98, 0.05] };
-  var HATC = { p: [0.000, 1.400, 0.545], d: norm([-0.80, -0.40, 0.45]) }, TRAY = { L: [0.210, 1.363, 0.581], Lf: [-0.60, -0.50, 0.62], Ln: [-0.80, 0.40, -0.45] };
-  function inHat(k, up) { return add(add(HATC.p, HATC.d, -k), [0, up || 0, 0]); }                  // 右手腕：離帽口多遠（沿著帽口的方向）
-  var HDIP = { Rf: HATC.d, Rn: norm([-0.50, 0.10, -0.86]) };
-  C.hatdart = { dur: 3.7, at: { off: 0.50, dip: 1.32, out: 1.92, on: 3.05 }, base: J(BELLY, { smi: 0.3 }), keys: [
-    [0.18, 'b', { b: 1, lid: -0.5, jaw: 0.4, R: [0.300, 1.560, 0.300], Rf: [-0.15, 0.98, 0.1], Rn: [-0.95, 0.1, -0.2], Rc: 0.55, Ri: -0.75, hp: -0.05 }], [0.44, 's', { L: [HATG.x, HATG.y, HATG.z], Lf: HATG.f, Ln: HATG.n, Lh: 1, Lc: 0.35, Lt: 0.6, Lo: 0.5, Le: 0.8, hk: 0, jaw: 0.1, smi: 0.8 }], [0.50, 'x', { hk: 1 }],
-    [0.92, 's', J(TRAY, { Lh: 0, Le: 0.15, hp: 0.36, hw: 0.02, lk: 0.1, Lc: 0.10, Ls: 0.5, Lt: 0.2, Lo: 0.25 })], [0.92, 's', { hn: 1 }, 0.62], [0.94, 's', J(HDIP, { R: inHat(0.245), Rc: 0.12, Ri: 0, Rs: 0.35, Re: 1.05, Rg: 0 }), 0.50],
-    [1.12, 's', { R: inHat(0.262, 0.010), Rs: 0.6, hp: 0.44, b: 0.8, lid: 0.1, cp: 0.05 }], [1.32, 'b', { R: inHat(0.095), Rs: -0.2, Rc: 0.18, ton: 0.7, lid: 0.4, cp: 0.10, cr: 0.05, hr: 0.06, hp: 0.30, hw: -0.12, b: 0.2 }], [1.48, 's', { R: inHat(0.118), hr: 0.13 }], [1.62, 's', { R: inHat(0.088), hr: 0.02, Rc: 0.30 }], [1.72, 's', { Rc: 0.62, ton: 0, lid: -0.3, b: 1, hw: 0 }],
-    [1.92, 'O', J({ R: [0.370, 1.665, 0.370], Rc: 0.35, Re: 0.3, cp: -0.08, cr: 0, hr: 0, hp: -0.36, hw: 0.14, jaw: 0.9, smi: 1, lid: -0.8, b: 1, py: 0.02 }, dg([-0.15, 0.55, 0.85], [-0.85, 0.2, 0.1]))],
-    [2.44, 's', { hp: -0.30, py: -0.02 }], [2.70, 's', { L: [0.300, 1.840, 0.180], Lf: [-0.90, 0.20, -0.10], Ln: [0.10, -0.95, 0.1], Lh: 1, Le: 0.8, Lc: 0.35, Lt: 0.6, Lo: 0.5, Ls: 0.1 }], [2.68, 's', { hn: 0 }, 2.40], [3.00, 's', { L: [HATG.x, HATG.y, HATG.z], Lf: HATG.f, Ln: HATG.n, hp: 0.05, hw: 0 }, 2.70], [3.05, 'x', { hk: 0 }], [3.12, 'o', { hp: 0.16, jaw: 0.2, lid: 0.3, py: -0.05 }], [3.54, 'b', J(one(BELLY, 'L'), { Lh: 0, Lt: 0.2, Lo: 0.25, hp: 0.0, lk: 1, lid: 0.05, py: -0.02, R: [0.340, 1.620, 0.400] })], [3.7, 's', {}]],
-    fn: function (p, t, N) { var q = env(1.30, 1.38, 1.62, 1.72, t), a = N.t; p.Rx += 0.008 * Math.sin(a * 21) * q; p.Ry += 0.009 * Math.sin(a * 27 + 1) * q; p.Lx += 0.006 * Math.sin(a * 21 + 0.5) * q; p.Ly += 0.006 * Math.sin(a * 27 + 1.5) * q; } };
+  /* 摘下帽子 → 往上一提、輕輕一拋，帽子在空中翻個身，左手從外側接住帽頂，帽口斜斜朝著右手 → 探頭看一眼、右手懸在帽口上 → 順著帽口的方向伸進去掏 → 直直抽出來，手上一支金鏢 → 帽子拋回頭上
+   *   HATG = 左手捏住帽簷的姿勢（頭的座標）；HATC = 帽口中心、帽口往帽頂的方向（身體座標）；TRAY = 左手托住帽頂；HATP2、HATQ2 = 這時帽子相對於左手的位置、方向
+   *   這幾組數字連同 HGL（左手：捏帽簷、托帽頂）、HGR2（右手：手指併攏、拇指收進掌心）的每一節手指，都是用實際的網格解出來的：手指貼著帽子、不穿過去。帽口內徑只有 15 公分、深 13 公分，手張開會穿出去；要改就要重解 */
+  var HATG = { x: 0.2618, y: 1.7679, z: 0.0513, f: [-0.8033, 0.5869, 0.1010], n: [-0.4669, -0.8716, -0.1494] };
+  var HATC = { p: [0.0029, 1.4238, 0.5601], d: norm([-0.8498, -0.2711, 0.4521]) }, TRAY = { L: [0.2348, 1.3542, 0.5857], Lf: [-0.4792, 0.1323, 0.8676], Ln: [-0.8461, 0.1956, -0.4959] };
+  var HATP2 = [0.09093, -0.23061, 0.02423], HATQ2 = [-0.18862, 0.69838, -0.37474, -0.57988], HLIFT = [0.030, 0.150, 0.080];
+  var HGL = { brim: [0.367, 1.186, 0.548, 1.112, 0.238, 0.901, -0.247, 1.015, 0.294, -0.069], tray: [0.088, 0.578, 0.083, 0.645, 0.095, 0.453, -0.096, -0.171, 0.104, 0.429], open: [-0.05, 0.12, -0.05, 0.12, -0.05, 0.12, 0.05, -0.30, -0.10, -0.10] }, HGR2 = [0.450, 1.199, 0.369, 1.139, 0.465, 0.971, -0.250, 1.385, 0.565, 0.066], HGV = [[], []];
+  function inHat(k) { return add(add(HATC.p, HATC.d, -k), [0.0184, -0.0305, 0.0164]); }             // 右手腕：離帽口多遠（沿著帽口的方向）；0.08 = 指尖快碰到帽底，0.26 = 整隻手在外面
+  function onHat(x, y, z) { return { L: [HATG.x + x, HATG.y + y, HATG.z + z], Lf: HATG.f, Ln: HATG.n }; }        // 左手捏著帽簷，離戴好的位置多遠
+  var HDIP = { Rf: HATC.d, Rn: [-0.4763, 0.7622, -0.4383] };
+  C.hatdart = { dur: 3.86, at: { off: 0.50, dip: 1.42, grab: 1.82, out: 1.99, on: 3.04 }, base: J(BELLY, { smi: 0.3 }), keys: [
+    [0.18, 'b', { b: 1, lid: -0.5, jaw: 0.4, R: [0.300, 1.560, 0.300], Rf: [-0.15, 0.98, 0.1], Rn: [-0.95, 0.1, -0.2], Rc: 0.55, Ri: -0.75, hp: -0.05 }], [0.44, 's', J(onHat(0, 0, 0), { Lh: 1, Lc: 0.35, Lt: 0.6, Lo: 0.5, Le: 0.83, hk: 0, jaw: 0.1, smi: 0.8 })], [0.50, 'x', { hk: 1 }],
+    // 往上提、拋出去；左手順著帽簷往外滑開（手指不張開，張開會戳到帽身），繞一個弧到帽頂那一側接住
+    [0.62, 's', onHat(HLIFT[0], HLIFT[1], HLIFT[2])], [0.82, 's', { Lx: 0.500 }], [1.10, 's', { Lx: TRAY.L[0] }, 0.90], [1.10, 's', { Ly: TRAY.L[1], Lz: TRAY.L[2] }, 0.70], [1.00, 's', { Lf: TRAY.Lf, Ln: TRAY.Ln, Lh: 0, Le: 0.15, hp: 0.36, hw: 0.02, lk: 0.1, Lc: 0.10, Ls: 0.5, Lt: 0.2, Lo: 0.25 }, 0.70], [1.10, 's', { hn: 1 }, 0.62],
+    // 右手等帽子翻好才靠過去，沿著帽口的方向直直進去、直直出來
+    [0.88, 's', J(HDIP, { R: [0.420, 1.500, 0.400], Rc: 0.12, Ri: 0, Rs: 0.35, Re: 0.20, Rg: 0 }), 0.50], [1.14, 's', { R: inHat(0.300) }], [1.22, 's', { R: inHat(0.285), hp: 0.44, b: 0.8, lid: 0.1, cp: 0.05 }],
+    [1.42, 's', { R: inHat(0.095), ton: 0.7, lid: 0.4, cp: 0.10, cr: 0.05, hr: 0.06, hp: 0.30, hw: -0.12, b: 0.2 }], [1.54, 's', { R: inHat(0.128), hr: 0.13 }], [1.66, 's', { R: inHat(0.086), hr: 0.02 }], [1.76, 's', { R: inHat(0.100), ton: 0, lid: -0.3, b: 1, hw: 0, Rc: 0.62 }], [1.88, 's', { R: inHat(0.300) }],
+    [2.04, 'O', J({ R: [0.370, 1.665, 0.370], Rc: 0.35, Re: 0.3, cp: -0.08, cr: 0, hr: 0, hp: -0.36, hw: 0.14, jaw: 0.9, smi: 1, lid: -0.8, b: 1, py: 0.02 }, dg([-0.15, 0.55, 0.85], [-0.85, 0.2, 0.1]))],
+    // 身體一沉一挺把帽子拋回頭頂，左手從外側滑進來捏住帽簷，往下戴好再滑開
+    [2.32, 's', { py: -0.05, cp: 0.02 }, 2.16], [2.46, 's', { hp: -0.30, py: 0.00, cp: -0.08 }], [2.62, 's', { Lx: 0.430 }, 2.42], [2.80, 's', { Ly: HATG.y + HLIFT[1] + 0.004, Lz: HATG.z + HLIFT[2], Lf: HATG.f, Ln: HATG.n, Lh: 1, Le: 0.83, Lc: 0.35, Lt: 0.6, Lo: 0.5, Ls: 0.1 }, 2.44], [2.86, 's', { Lx: HATG.x + HLIFT[0] }, 2.66], [2.86, 's', { hn: 0 }, 2.42],
+    [3.02, 's', J(onHat(0, 0, 0), { hp: 0.05, hw: 0, py: -0.02 })], [3.04, 'x', { hk: 0 }], [3.20, 's', onHat(0.140, 0.032, 0.000), 3.04],
+    [3.26, 'o', { hp: 0.16, jaw: 0.2, lid: 0.3, py: -0.05 }], [3.70, 'b', J(one(BELLY, 'L'), { Lh: 0, Lt: 0.2, Lo: 0.25, hp: 0.0, lk: 1, lid: 0.05, py: -0.02, R: [0.340, 1.620, 0.400] })], [3.86, 's', {}]],
+    fn: function (p, t, N) {
+      var q = env(1.38, 1.46, 1.68, 1.78, t), a = N.t, x = 0.008 * Math.sin(a * 21) * q, y = 0.008 * Math.sin(a * 27 + 1) * q, i, s = env(0.72, 1.00, 2.50, 2.70, t), o = env(0.76, 0.86, 0.98, 1.10, t) + env(2.38, 2.45, 2.52, 2.68, t), g = 0.10 * q * Math.sin(a * 19);
+      p.Rx += x; p.Ry += y; p.Lx -= x; p.Ly += y;                                        // 掏的時候兩手跟帽子一起晃，手才不會撞穿帽子
+      for (i = 0; i < 10; i++) { HGV[0][i] = lerp(lerp(HGL.brim[i], HGL.tray[i], s), HGL.open[i], o); HGV[1][i] = HGR2[i] + (i < 6 ? g : 0); }
+      N.hx = { L: { v: HGV[0], w: env(0.26, 0.42, 3.22, 3.42, t) }, R: { v: HGV[1], w: env(0.88, 1.12, 1.80, 1.88, t) } }; } };
 
   /* 請你拿：單手平伸、手心向上，另一手按在胸口，身體微微一鞠 */
   C.present = { dur: 1.6, hold: true, at: { out: 0.62 }, base: J(BELLY, { smi: 0.6 }), keys: [
@@ -1289,9 +1304,15 @@ ${LEATHER_GLSL(L)}
     [0.28, 's', { R: [0.260, 1.450, 0.330], Rf: [-0.35, 0.90, 0.20], Rn: [-0.90, -0.30, -0.10], Rc: 0.75, Ri: -0.88, Rt: 0.6, Ro: 0.8, b: 0.7, hw: -0.12, Re: 0.55 }], [0.40, 'l', { R: [0.150, 1.440, 0.330] }], [0.55, 'b', { R: [0.028, 1.392, 0.232], Rf: [-0.14, 0.985, -0.03], Rn: [-0.96, -0.20, -0.15], Rh: 1, Re: 0.30, pk: 1, smi: -0.1, lid: -0.35, b: 1, hp: 0.12, hw: 0, cp: 0.10, sp: 0.06, py: -0.07, Au: 0.8, jaw: 0.10 }], [1.0, 's', { hw: 0.10 }], [1.35, 's', { hw: -0.10, uL: 0.95 }], [1.5, 's', { uL: -0.3 }], [1.7, 's', { hw: 0 }]] };
 
   /* 不敢看：兩手啪一下把眼睛整個遮住、縮成一團發抖（0～1.3）→ 忍不住，左手往外挪開一點，一隻眼睛瞪大了偷看 → 又嚇得遮回去 */
-  var COVER = { A: [0.092, 1.630, 0.262], Af: [-0.10, 0.88, -0.46], An: [0.02, -0.46, -0.88], Ah: 1, Ac: 0.12, As: -0.30, Ae: -0.60, At: 0.1, Ao: 0.1 };
+  /* 遮眼：手從兩側伸過來，蓋住眼睛的是手指（不是掌心）；偷看時手不動，食指往上、其他手指往下張開，眼睛從縫裡露出來。每一節手指都是數值解出來的：[合起來, 張開]，順序同 N.hx */
+  var COVER = { Ah: 1, Ac: 0.12, At: 0.3, Ao: 0.5, R: [0.236, 1.625, 0.193], Rf: [-0.904, 0.407, 0.127], Rn: [-0.781, -0.055, -0.623], Re: 0.83, L: [0.239, 1.661, 0.208], Lf: [-0.950, 0.307, 0.061], Ln: [-0.767, -0.289, -0.573], Le: 0.53 };
+  var CVF = { R: [[0.177, 0.196, 0.175, 0.320, 0.065, 0.232, -0.289, 0.854, 0.468, 0.339, -0.009, 0.000], [0.141, 0.417, -0.035, 0.572, 0.193, 0.336, 0.002, 0.854, 0.468, 0.339, -0.233, -0.328]], L: [[0.256, 0.016, 0.281, 0.241, 0.202, 0.232, -0.289, 0.800, 0.134, 0.165, 0.024, 0.000], [0.032, 0.532, -0.023, 0.647, 0.127, 0.446, -0.007, 0.800, 0.134, 0.165, -0.281, -0.204]] }, CVV = { R: new Float32Array(12), L: new Float32Array(12) }, CVH = { R: { w: 1, v: CVV.R }, L: { w: 1, v: CVV.L } };
   C.cringe = { dur: 3.6, loop: true, at: { peek: 1.35 }, base: J(COVER, { Au: 1, py: -0.10, pp: 0.05, sp: 0.10, cp: 0.12, hp: 0.10, fx: -0.05, fo: -0.05, smi: -0.9, jaw: 0.30, upl: 0.6, b: 0.6, bi: 1, lk: 0.7, lid: 0.95 }), keys: [
-    [0.0, 'l', {}], [1.30, 'l', {}], [1.42, 's', { hp: 0.06, smi: -0.4 }], [1.62, 'b', { L: [0.200, 1.575, 0.262], Lf: [0.12, 0.88, -0.45], uL: -0.7, bL: 1, hw: 0.08, hr: 0.05, jaw: 0.12 }, 1.35], [2.05, 'l', { gx: -0.15 }], [2.35, 'l', { gx: 0.15 }], [2.52, 's', { L: COVER.A, Lf: COVER.Af, uL: 0.95, bL: 0.6, hw: -0.04, hr: 0, hp: 0.13, jaw: 0.35, smi: -0.9, gx: 0 }], [3.6, 's', { hw: 0, hp: 0.10 }]], fn: function (p, t, N) { var q = 0.0045 * Math.sin(N.t * 43); p.px += q; p.hr += 2 * q; p.Lx += q; p.Rx -= q; } };
+    [0.0, 'l', {}], [1.12, 'l', {}], [1.22, 's', { hp: 0.07, smi: -0.5 }], [1.36, 'b', { uR: -0.7, bR: 1, hw: -0.05, hr: -0.03, jaw: 0.14 }, 1.18], [1.52, 'b', { uL: -0.7, bL: 1 }, 1.36], [1.62, 's', { hw: 0.03, hr: 0.02 }, 1.40], [2.02, 'l', { gx: -0.18 }, 1.80], [2.34, 'l', { gx: 0.18 }], [2.52, 's', { uL: 0.95, uR: 0.95, bL: 0.6, bR: 0.6, hw: -0.04, hr: 0, hp: 0.13, jaw: 0.35, smi: -0.9, gx: 0 }, 2.40], [3.6, 's', { hw: 0, hp: 0.10 }]],
+    fn: function (p, t, N) {
+      var q = 0.0045 * Math.sin(N.t * 43), s, i, k, b; p.px += q; p.hr += 2 * q; p.Lx += q * 0.4; p.Rx += q * 0.4;
+      for (s = 0; s < 2; s++) { k = s ? 'R' : 'L'; var a = CVF[k], o = env(s ? 1.16 : 1.34, s ? 1.34 : 1.50, 2.40 + 0.03 * s, 2.50 + 0.03 * s, t), v = CVV[k]; for (i = 0; i < 12; i++) v[i] = lerp(a[0][i], a[1][i], o); b = 0.6 * o * (1 - o); v[0] -= b; v[2] -= b; v[4] -= b; }      // 先張開一隻手，另一隻再跟著；開合的途中手指抬起來一點，不擦到臉
+      N.hx = CVH; if (t > 1.1 && t < 2.5) N.bt = Math.max(N.bt, 0.4); } };                    // 偷看的時候不眨眼
 
   /* 跳起來歡呼：蹲 → 跳（兩拳往上）→ 落地肚子彈 → 再揮兩拳 */
   C.cheer = { dur: 2.2, at: { jump: 0.34, land: 0.86 }, base: J(BELLY, { smi: 1 }), keys: [
@@ -1379,8 +1400,14 @@ ${LEATHER_GLSL(L)}
     var q = handQ(-HATG.f[0], HATG.f[1], HATG.f[2], -HATG.n[0], HATG.n[1], HATG.n[2], new Q4());                                           // 左手：T = -(N × F)，這裡用鏡射來算才會跟手臂一致
     q = mirQ(handQ(HATG.f[0], HATG.f[1], HATG.f[2], HATG.n[0], HATG.n[1], HATG.n[2], new Q4()).multiply(RH)); var w = new V3(-HATG.x, HATG.y, HATG.z), h = av(add(HC, HATP));
     HATM.q.copy(q).invert(); HATM.p.copy(h).sub(w).applyQuaternion(HATM.q);
-    q = mirQ(handQ(TRAY.Lf[0], TRAY.Lf[1], TRAY.Lf[2], TRAY.Ln[0], TRAY.Ln[1], TRAY.Ln[2], new Q4()).multiply(RH)).invert(); HATM2.p.copy(av(HATC.p)).sub(new V3(-TRAY.L[0], TRAY.L[1], TRAY.L[2])).applyQuaternion(q); HATM2.q.copy(q).multiply(QT.setFromUnitVectors(av(HATU), av(HATC.d)));        // 帽頂坐在掌心
+    HATM2.p.fromArray(HATP2); HATM2.q.fromArray(HATQ2).normalize();                                                                       // 帽頂坐在掌心
   })();
+  /* 拋帽子：hn 0 → 1 = 從頭頂上方翻到左手接住的地方（1 → 0 = 拋回去）。在空中不跟著手走，手才讓得開；結果放 AP（位置）、QA（方向） */
+  var HAIR = { p0: av(add(sub(add(HC, HATP), [0, 1.560, -0.012]), [-HLIFT[0], HLIFT[1], HLIFT[2]])), p1: av(sub(HATC.p, [0, 1.225, -0.040])), q1: mirQ(handQ(TRAY.Lf[0], TRAY.Lf[1], TRAY.Lf[2], TRAY.Ln[0], TRAY.Ln[1], TRAY.Ln[2], new Q4()).multiply(RH)).multiply(HATM2.q), a: new V3(), q: new Q4() };
+  function hatToss(k) {
+    var a = Math.sin(PI * k); AP.copy(HAIR.p0).applyQuaternion(S.head.q).add(S.head.p); HAIR.a.copy(HAIR.p1).applyQuaternion(S.chest.q).add(S.chest.p); AP.lerp(HAIR.a, k); AP.y += 0.08 * a * a; AP.z += 0.14 * a;
+    QA.copy(S.head.q).slerp(HAIR.q.copy(S.chest.q).multiply(HAIR.q1), k);
+  }
   function nerves(inst, m) {
     var N = inst.nerve;
     if (!N || N.owner !== m || N.id !== m.id) {              // 位子與模型都是重複使用的：同一個 m 重新出場也要從頭來，不要接著上一隻倒地的姿勢
@@ -1540,7 +1567,7 @@ ${LEATHER_GLSL(L)}
 
     // ---- 目標姿勢；換動作：把現在的姿勢與速度跟新動作的差距記下來，讓差距自己衰減掉 ----
     var T = rest(N.tgt), O = N.out, off = N.off, ofv = N.ofv, w, ed, sw1 = false, v0;
-    evaluate(cl, N.ct, T); N.rk = 0; if (cl.fn) cl.fn(T, N.ct, N, d);
+    evaluate(cl, N.ct, T); N.rk = 0; N.hx = null; if (cl.fn) cl.fn(T, N.ct, N, d);
     if (N.first) { for (i = 0; i < NM.length; i++) off[NM[i]] = ofv[NM[i]] = 0; }
     else if (key !== N.clip) {
       sw1 = true; N.wasJug = !!(C[N.clip] && C[N.clip].jug && N.J.on); var P2 = rest(N.tmp), h1 = 1 / 60; var rk = N.rk; evaluate(cl, N.ct + h1, P2); if (cl.fn) cl.fn(P2, N.ct + h1, N, d); N.rk = rk;
@@ -1614,7 +1641,7 @@ ${LEATHER_GLSL(L)}
     if (d.bag === 0) b.scale.setScalar(0.0001);
     // 帽子：坐在頭上、拿在左手、被震得跳起來
     b = B.hat; e = jiggle(N.hat, wp(S.head.p, HANDW), gh.copy(QB).multiply(S.head.q), dt, first, 5.0, 0.25, 0.5, 0.02, 0); b.position.y += Math.max(0, e.y) + O.hy; b.rotation.set(e.z * 3, 0, -e.x * 3);
-    if (O.hk > 0.5) { var H = HANDS.L, hn = c01(O.hn); QA.copy(H.q).multiply(QT.copy(HATM.q).slerp(HATM2.q, hn)); AP.copy(HATM.p).lerp(HATM2.p, hn).applyQuaternion(H.q).add(H.p); AP.y += 0.10 * Math.sin(PI * hn); AP.sub(S.head.p).applyQuaternion(QI.copy(S.head.q).invert()); b.position.copy(AP); b.quaternion.copy(QI.multiply(QA)); }
+    if (O.hk > 0.5) { var H = HANDS.L, hn = c01(O.hn); QA.copy(H.q).multiply(QT.copy(HATM.q).slerp(HATM2.q, hn)); AP.copy(hn < 0.5 ? HATM.p : HATM2.p).applyQuaternion(H.q).add(H.p); if (hn > 0 && hn < 1) hatToss(hn); AP.sub(S.head.p).applyQuaternion(QI.copy(S.head.q).invert()); b.position.copy(AP); b.quaternion.copy(QI.multiply(QA)); }
     if (dead && N.ct > 1.98) hatFly(B, N);
     if (d.hat === 0) b.scale.setScalar(0.0001);
     face(B, O, N, LK);

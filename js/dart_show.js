@@ -415,8 +415,9 @@
       shot(sh, function (k, P, Q) { spot(b, 'head', A1); P.set(-0.55, 2.6, lerp(1.15, 0.75, k)); Q.set(b.p.x, lerp(2.2, A1.y - 0.16, ss(0.3, 0.9, k)), b.p.z); return 0.02; }, { fov: function (k) { return lerp(44, 41, ss(0.3, 0.9, k)); }, dur: ts + to });
     }
     if (u > end + ts && once(d, 'r')) { again(b, 'hatdart', 0.2, hr); b.c.t = h0; b.mood = 'sly'; b.look = cam.position; b.lookK = 0.8; }
-    if (d.f.r && passed(b, 'hatdart', 'out', 0.8) && once(d, 'g')) { carry(d, 3); X.dart(3).show(true, 'gold'); X.dart(3).glow(1); sfx.play('dart.plus'); snd('clown.yay', b.p); sfx.play('pub.cheer', { gain: 0.5 }); shake(d, 0.3); b.mood = 'happy'; }
-    if (d.f.g && u > end + ts + to + 0.75 && once(d, 'p')) { again(b, 'stick', 0.2, rate); reachTo(b, slot(d, 3)); shot(sh, function (k, P, Q) { P.set(-0.7, 2.6, 1.1); Q.set(1.32, 1.96, -1.5); return -0.02; }, { fov: 42, dur: 1, b: 0.3 }); }
+    if (d.f.r && passed(b, 'hatdart', 'grab', 0.75) && once(d, 'gg')) { carry(d, 3); X.dart(3).show(true, 'gold'); X.dart(3).glow(1); sfx.play('dart.pull', { gain: 0.8 }); }      // 指尖一離開帽口，金鏢就在手上
+    if (d.f.r && passed(b, 'hatdart', 'out', 0.8) && once(d, 'g')) { sfx.play('dart.plus'); snd('clown.yay', b.p); sfx.play('pub.cheer', { gain: 0.5 }); shake(d, 0.3); b.mood = 'happy'; }
+    if (d.f.g && u > end + ts + to + 0.90 && once(d, 'p')) { again(b, 'stick', 0.2, rate); reachTo(b, slot(d, 3)); shot(sh, function (k, P, Q) { P.set(-0.7, 2.6, 1.1); Q.set(1.32, 1.96, -1.5); return -0.02; }, { fov: 42, dur: 1, b: 0.3 }); }
     if (d.f.p && passed(b, 'stick', 'hit', 0.45) && once(d, 'z')) { stab(sh, 3); d.pz = u; }
     if (d.f.z && u > d.pz + 0.35) go(d, 'board');
   };
@@ -593,8 +594,8 @@
     if (i !== k.j) {
       k.j = i; sfx.play('dart.reveal'); if (t.last || i === k.n - 1) sfx.play('heartbeat', { gain: 0.8 });
       if (t.last && k.n > 1 && i === k.n - 1 && once(d, 'cl')) {      // 最後一鏢、只剩最前面那個字：先看他從指縫偷看
-        k.hold = 0.85; k.s = i; place(b, SPOT.beside); b.yaw = -0.1; again(b, 'cringe', 0); b.c.t = 0.95; b.mood = null; b.look = C; b.lookK = 0.6;
-        shot(sh, function (kk, P, Q) { spot(b, 'head', A1); P.set(A1.x - 0.55, A1.y + 0.02, A1.z + lerp(1.65, 1.45, kk)); Q.copy(A1); Q.y -= 0.02; return 0.03; }, { fov: 34, dur: 0.9 }); return;
+        k.hold = 1.0; k.s = i; place(b, SPOT.beside); b.yaw = -0.1; again(b, 'cringe', 0); b.c.t = 0.95; b.mood = null; b.look = C; b.lookK = 0.6;
+        shot(sh, function (kk, P, Q) { spot(b, 'head', A1); P.set(A1.x - 0.55, A1.y + 0.02, A1.z + lerp(1.65, 1.45, kk)); Q.copy(A1); Q.y -= 0.02; return 0.03; }, { fov: 34, dur: 1.05 }); return;
       }
     }
     var c = k.T.cuts[k.n - 1 - i], e = k.s - i, m = e < 0.62 ? 0.42 * ss(-0.35, 0.62, e) : 0.42 + 0.58 * ss(0.62, 1, e);      // 每個字先露一點點邊，猶豫一下，才整個翻開
