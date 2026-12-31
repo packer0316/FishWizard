@@ -18,7 +18,7 @@ module.exports = {
   owl: { size: 512, relief: 0.8, rules: "/head/.test(bone(v))?1:0", scale: [1, 1.7], glow: true },
   chest: { size: 1024, normal: 1024, ss: 2, rules: '__mc.grp[t]', scale: [1.05, 0.08, 1, 1.45, 0.22, 4, 0.6], fine: { diff: 'treasure_chest_diff.webp', nor: 'treasure_chest_nor_gl.webp', arm: 'treasure_chest_arm.webp' } },
   giant: { size: 1024, normal: 512, rules: "a.K[v]>.5?1:/head|jaw/.test(bone(v))?2:0", scale: [1, 0.8, 1.6], glow: true },
-  dragon: { size: 1024, normal: 512, rules: "a.K[v]<.5?0:/head|jaw/.test(bone(v))?2:1", scale: [1, 1, 1.9], flat: 0, glow: true, set: 'u.uGlow.value=1', set2: 'u.uGlow.value=2.1', spec: 'vK < 0.5 ? 0.0 : 1.0', thin: 'vK < 0.5 ? gThin : 0.0' },
+  dragon: { size: 1152, normal: 576, rules: "a.K[v]<.5?0:a.S[v*4]<-5?3:/head|jaw/.test(bone(v))?2:1", scale: [1, 1, 1.9, 1.7], flat: 0, glow: true, set: 'u.uGlow.value=1', set2: 'u.uGlow.value=2.1', spec: 'vK < 0.5 ? 0.0 : 1.0', thin: 'vK < 0.5 ? gThin : 0.0' },
   hydra: { size: 1024, normal: 512, rules: "a.S[v*4+3]>.5&&a.S[v*4+3]<2.5?1:0", scale: [1, 2], glow: true, copies: 'head' },
   // 胖小丑：0 衣服兩側、1 臉、2 即時算的（頭髮、眼球）、3 手套、4 背心正面的鏢靶、5 背後與看不太到的、6 荷葉邊、7 帽子撲克牌鈕釦與腰上的皮袋、8 帽子與皮袋上的小飛鏢（會拍特寫）
   clown: { size: 2048, relief: 1.1, rules: "(function(p,x,y,z,arm,k){return p===16?8:p===17&&k>.5&&k<1.5?7:p===8||p===5?2:p===3||p===4||p===7?(p===3&&z<-.03?5:1):p===9?3:p===11?6:p===13||p===12||p===15||p===16?7:p===0&&z>.2&&Math.hypot(x,y-.985)<.40?4:p===0&&z<-.06&&arm<.5||p===17||p===10?5:0;})(Math.round(a.S[v*4+3]),a.P[v*3],a.P[v*3+1],a.P[v*3+2],a.U[v*4],a.S[v*4+2])", scale: [1.3, 3.5, 0.03, 2, 1.9, 0.55, 0.8, 1.3, 4], spec: 'hpS', roughA: true, occ: 'mix(1.0, gAO, 0.3)', bend: 0.3 },

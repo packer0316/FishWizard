@@ -181,7 +181,8 @@ void main(){
       var m = G.monsters[i], L = m.active && m.inst && m.inst.halos;
       if (!L || !m.inst.group.visible) continue;
       for (var j = 0; j < L.length; j++) {
-        var h = L[j], c = h.material.color, k = h.material.opacity;
+        var h = L[j]; if (h.view) h.view(cam);                       // 有朝向的光暈（古龍的眼睛）先看鏡頭在哪邊
+        var c = h.material.color, k = h.material.opacity;
         if (!h.visible || k <= 0 || wN >= MAX + 255) continue;
         h.updateWorldMatrix(true, false); e = h.matrixWorld.elements;
         var sx = HX.setFromMatrixColumn(h.matrixWorld, 0).length(), sy = HY.setFromMatrixColumn(h.matrixWorld, 1).length(), a = h.material.rotation;

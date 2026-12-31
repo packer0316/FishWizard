@@ -318,7 +318,7 @@ void main() {
 #endif
   #include <fog_vertex>
 }`;
-  const FS = (head, thin, eye, live, gold, pearl) => `
+  const FS = (head, thin, eye, live, gold, pearl, dragon) => `
 #include <common>
 #include <fog_pars_fragment>
 varying vec2 vUv2;
@@ -331,8 +331,9 @@ uniform float uStone, uGlowK;
 uniform sampler2D uNmap;
 #endif
 #ifdef MC_EMBER
-uniform float uGlow;
+uniform float uGlow, uEye;
 varying vec3 vBack;
+${dragon}
 #endif
 #ifdef MC_EYE
 varying vec4 vEye;
@@ -390,6 +391,7 @@ ${thin}
   float wing = vMc.z * (1.0 - vMc.w);      // 透明度在翼膜上 = 多透光；在眼睛、口腔 = 自發光；其他地方 = 腹甲的縫，噴火時才亮
   spec = 1.0 - 0.6 * wing;
   totalEmissiveRadiance = totalEmissiveRadiance * vMc.w * mix(1.0, uGlow, vMc.z) + vec3(1.0, 0.27, 0.035) * (g * 0.55 * max(0.0, uGlow - 1.1) * (1.0 - vMc.w) * (1.0 - vMc.z)) + vBack * MC_BLOOD * (0.13 * g * wing);
+  { vec3 ec, ee; float aa = length(fwidth(vRest)); vec2 ey = dragonEye(vRest, aa, uNoiseT, ec, ee); base = mix(base, ec * 0.5, ey.x); totalEmissiveRadiance = totalEmissiveRadiance * (1.0 - ey.x) + ee * uEye; rough = mix(rough, 0.2, ey.x); }      // 眼睛（公式在 dragon.js 的 EYE_GLSL）
 #endif
 #ifdef MC_NMAP
 #ifdef MC_BOX
@@ -398,6 +400,9 @@ ${thin}
   vec3 nt = texture2D(uNmap, vUv2).xyz;
 #endif
 #if !defined(MC_EYE) && !defined(MC_BOX)
+#ifdef MC_EMBER
+  if (vMc.y < 0.5)                         // 古龍的金飾不變霧：超過 0.4 會換成鐵的光球
+#endif
   rough = sqrt(sqrt(rough * rough * rough * rough + nt.z * nt.z));      // 太細、法線圖放不下的起伏 → 反光變霧
 #endif
   {
@@ -512,7 +517,8 @@ ${pearl}
       base.call(mat, sh, r);                                  // 先照原本的跑一次：uniform 都接好，妖精翅膀、燙金、鷹眼的公式也從這裡拿
       const f = sh.fragmentShader;
       Object.assign(sh.uniforms, U, { uMc: mc, uMap: u.uMap, uNmap: u.uNmap, uGlowK: glowK });
-      let head = '', thin = '', eye = '', live = '', gold = '', pearl = '';
+      let head = '', thin = '', eye = '', live = '', gold = '', pearl = '', dragon = '';
+      if (key === 'dragon') dragon = between(f, '// [龍眼\n', '// 龍眼]');
       if (key === 'clown') {
         const part = (a, b) => between(f, '} else if (id < ' + a + ') {', '\n  } else if (id < ' + b + ')'), code = s => s.slice(s.indexOf('\n') + 1);
         live = `    vec3 c = vec3(0.5), R = vRest; float gH = 0.0, hpR = 0.8, hpM = 0.0, hpS = 1.0;
@@ -542,7 +548,7 @@ ${key === 'fairy' ? 'if (uFade' : 'gl_FragColor'}${out}
       }
       if (key === 'hippogriff') { eye = between(f, '} else if (id < 4.5) {\n', '\n  } else if (id < 5.5)'); gold = between(f, '} else if (id < 11.5 && kd > 6.5) {\n', '\n    } else if (id < 11.5) {'); pearl = between(f, '// 珠鍊\n', '\n      } else {'); }
       sh.vertexShader = VS;
-      sh.fragmentShader = FS(head, thin, eye, live, gold, pearl);
+      sh.fragmentShader = FS(head, thin, eye, live, gold, pearl, dragon);
       if (key === 'fairy') sh.fragmentShader = sh.fragmentShader.replace('uniform float uStone, uGlowK;', 'uniform float uStone, uGlowK, uGlowOwn;').replace('base * (g * uGlowK)', 'base * (g * uGlowK * uGlowOwn)');
     };
     const d = mesh.customDepthMaterial;

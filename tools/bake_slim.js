@@ -43,7 +43,7 @@ function plates(board, keep) {
  *      keep(v) = 這個頂點不准動（眼睛、嘴巴）；v = { y, z, rough, emis, det1, det2, amt }
  *      split(v) = 要減到很少、顏色保不住時才用：先分類、把邊界切開，{ g: 哪一類, far: [離第 0 類的純色多遠, 第 1 類…] }。邊界會變成一格一格的，只適合牙齒、骨板這種本來就分明的
  *      pose = { bone: 第幾根骨頭, at: 軸的位置, angle }：先擺成這個姿勢再算誤差（嘴巴閉著的時候上下兩片貼在一起，看不出誤差）
- * 2. 薄片（翅膀、骨刺、牙、爪）：grid = [{ nu, nv, u: [要留的欄], v: [要留的列] }]，nu × nv 照抄 M.sheet 的格數
+ * 2. 薄片（翅膀、骨刺、牙、爪）：grid = [{ nu, nv, u: [要留的欄], v: [要留的列], tip }]，nu × nv 照抄 M.sheet 的格數；tip = 最後一列收成尖端（圓錐）
  *      翅膀攤平的時候幾乎是平的，用 1 的做法會被減到只剩幾面，一收起來就破；小牙齒則會整顆不見
  * 3. 道具（寶箱的木箱、骰子、命輪、拉霸石機）：有寫 crease 或 parts 的就是，欄位說明在下面的 hard()。處刑台是方塊組成的，直接在 js/scaffold.js 裡少切幾面 */
 const RECIPE = {
@@ -74,13 +74,13 @@ const RECIPE = {
   'giant.nails': { grid: [{ nu: 16, nv: 10, u: [0, 2, 4, 6, 8, 16], v: [0, 4, 8, 10] }] },
   'giant.club': { faces: 500, weight: { normal: 0.02, color: 0.3, ao: 0.02 } },
 
-  'dragon.body': { faces: 3200, weight: { normal: 0.02, color: 0.25, ao: 0.02 } },                                           // 腹甲由著色器逐點算，減面主要顧形狀
-  'dragon.head': { faces: 2500, weight: { normal: 0.02, color: 0.35, ao: 0.02, emis: 0.3 }, pose: { bone: 12, at: [0, 4.739, 3.648], angle: 0.45 }, keep: v => v.emis > 0.5 },
-  'dragon.fine': { faces: 950, weight: { normal: 0.02, color: 0.2, ao: 0.02 } },
+  'dragon.body': { faces: 2700, weight: { normal: 0.02, color: 0.25, ao: 0.02 } },                                           // 腹甲由著色器逐點算，減面主要顧形狀
+  'dragon.head': { faces: 2150, weight: { normal: 0.02, color: 0.35, ao: 0.02, emis: 0.3 }, pose: { bone: 12, at: [0, 4.739, 3.648], angle: 0.45 }, keep: v => v.emis > 0.5 },
+  'dragon.fine': { faces: 800, weight: { normal: 0.02, color: 0.2, ao: 0.02 } },
   'dragon.spikes': { grid: [
-    { nu: 6, nv: 3, u: [0, 2, 4, 6], v: [0, 2, 3] },                                                                         // 背棘、骨刺
-    { nu: 5, nv: 2, u: [0, 2, 3, 5], v: [0, 2] },                                                                            // 牙
-    { nu: 10, nv: 10, u: [0, 2, 4, 6, 8, 10], v: [0, 3, 6, 8, 10] }] },                                                      // 爪
+    { nu: 6, nv: 3, u: [0, 2, 4, 6], v: [0, 2, 3], tip: true },                                                              // 背棘、骨刺
+    { nu: 5, nv: 2, u: [0, 2, 3, 5], v: [0, 2], tip: true },                                                                 // 牙
+    { nu: 10, nv: 10, u: [0, 2, 4, 6, 8, 10], v: [0, 4, 7, 10], tip: true }] },                                                      // 爪
   'dragon.wing': { grid: [
     { nu: 80, nv: 16, u: [0, 3, 6, 9, 12, 14, 17, 20, 24, 27, 30, 33, 36, 39, 44, 49, 54, 59, 61, 63, 66, 70, 75, 80], v: [0, 3, 6, 9, 12, 14, 16] },   // 翼膜：14、27、39 = 指骨、59 = 腕到臀、66 = 前臂，這幾欄與第 9 列（上臂）一定要留
     { nu: 8, nv: 12, u: [0, 2, 4, 6, 8], v: [0, 3, 6, 9, 12] },                                                              // 上緣的肌腱
@@ -201,7 +201,7 @@ function thin(p, recipe) {
     if (I[t] !== base || !g) throw new Error(`薄片的格數對不上：nu = ${W - 1}`);
     for (let j = 1; j < g.v.length; j++) for (let i = 1; i < g.u.length; i++) {
       const [a, b, c, e] = [[j - 1, i - 1], [j - 1, i], [j, i - 1], [j, i]].map(q => base + g.v[q[0]] * W + g.u[q[1]]);
-      (back ? [a, c, b, b, c, e] : [a, b, c, b, e, c]).forEach(put);
+      (back ? [a, c, b, b, c, e] : [a, b, c, b, e, c]).slice(0, g.tip && j === g.v.length - 1 ? 3 : 6).forEach(put);      // tip = 尖端只有幾公釐粗的圓錐：最後一排少一半的面，看不出來
     }
     t += g.nu * g.nv * 6; base += W * (g.nv + 1);
   }

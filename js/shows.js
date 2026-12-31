@@ -1407,8 +1407,8 @@ if (vBle.g + vBle.b > 0.0) {
 
   /* ---------- 古龍「龍焰拉霸」 ----------
    * 全場表演：從頭到尾暫停施法、電影運鏡。古龍被擊倒的那一刻沒有倒下 ——
-   *   1 怒吼   在原地仰天怒吼
-   *   2 升空   拍翅起飛，飛到中庭正上方
+   *   1 怒吼   吸一口氣、仰天怒吼，再蹲下去蓄力、抬頭看要去的地方
+   *   2 升空   後腿一蹬竄上去，拍翅飛到中庭正上方（每一下拍翅的力道、快慢都不一樣，巡航時拍幾下滑一段：dgBeat）
    *   3 魔焰   懸在半空、繞著中心慢慢橫移，朝地面噴火；火貼著地面往外燒，燒到的怪物當場派彩（各自的倍率從總倍率裡扣）
    *   4 盤旋   收火、爬升，繞著中庭盤旋一圈
    *   5 重擊   收翼俯衝，重重砸在中庭正中央；沒被燒到的怪物全被震出場外（表演結束才回來）。
@@ -1416,7 +1416,8 @@ if (vBle.g + vBle.b > 0.0) {
    *   6 再起   古龍再度升空盤旋；滿地的石塊被魔力托起來，一塊一塊在中庭中央拼成一座石造的拉霸機（slots.js）
    *   7 降落   古龍從機台後方飛過來，張翼煞住，落在機台頂上
    *   8 拉霸   預設轉三次（DG.SPINS）：古龍每朝爐口噴一次火，三個滾輪就轉一次。三連線的倍率一次比一次大，
-   *            最後一次是最高階的圖案 —— 第三輪先停在差一格的地方，古龍一跺腳才落定
+   *            最後一次是最高階的圖案 —— 第三輪先停在差一格的地方，古龍舉起前爪一跺才落定。
+   *            三次噴火的演法不同（DG_ACT）：漫不經心 → 換一側 → 整隻撐起來；噴火時脖子拱成弧形由上往下噴，火收了會探頭去看哪一輪快停、開出來再抬眼看玩家
    *   9 落幕   古龍燃盡、化成灰，機台崩解；鏡頭回到平常視角，總結面板滾分
    * 數學：總倍率 T 先扣掉被燒到的怪物（各自的倍率），剩下的拆成三份（一份比一份大），由三次拉霸派出來；
    *       機台正面的賠率表是照這一場的三份寫的（沒中的圖案補上合理的數字），所以總派彩一定是 押注 × T。
@@ -1426,12 +1427,32 @@ if (vBle.g + vBle.b > 0.0) {
   function dgHB(m) { return (m.C.bodyCenter ? m.C.bodyCenter[1] : DG_HB) * m.size; }
   var DG_HF = 7.4;                                              // 懸停噴火時身體中心的高度
   var DG_PYAW = 0.7, DG_PX = 1.6, DG_PZ = -0.3;                 // 停在機台頂上：身體斜向哪一邊（弧度）、腳底中心離機台頂面中心多遠
-  var DG = { ROAR: 1.0, HOVER: 3.2, FIRE0: 3.4, FIRE1: 6.0, DIVE: 8.6, SLAM: 9.4, HOLD: 0.42, RAIN: 2.0, ASM: 5.0, LAND: 1.8, SETTLE: 0.9, SPINS: 3, BURN: 1.7, OUT: 3.0 };
+  var DG = { ROAR: 1.5, HOVER: 3.7, FIRE0: 3.95, FIRE1: 6.55, DIVE: 9.2, SLAM: 10.0, HOLD: 1.2, PUSH: 0.36, RAIN: 2.0, ASM: 5.0, LAND: 1.8, SETTLE: 0.9, SPINS: 3, BURN: 1.7, OUT: 3.0 };
   DG.UP = DG.SLAM + DG.HOLD; DG.ASM0 = DG.SLAM + DG.RAIN + 0.1; DG.ASM1 = DG.ASM0 + DG.ASM; DG.LAND0 = DG.ASM1 - 0.1; DG.PERCH = DG.LAND0 + DG.LAND; DG.SPIN0 = DG.PERCH + DG.SETTLE;
   var DG_KEY = 84;                                              // 跟拍燈的亮度（燭光）
   var DG_C1 = TAU - 1.4, DG_W2 = 0.92;                          // 第一次盤旋繞過的角度、第二次盤旋的角速度
   var DG_FIRE = [1.6, 0.55, 0.12], DG_HOT = [3.2, 1.6, 0.5], DG_ARC = [1.1, 0.5, 2.6];   // 火色、白熱、魔焰裡的奧術紫
   var DV1 = new THREE.Vector3(), DV2 = new THREE.Vector3(), DV3 = new THREE.Vector3(), DV4 = new THREE.Vector3(), DPR = [0, 0, 0, 0];
+  /* 起跳：從 t0 開始用 DG.PUSH 秒把腿蹬直（越蹬越快，腳一直踩在原地），翅膀同時往下拍第一下；蹬直的那一刻才離地。
+   * 離地後的高度 dgRise 一開始的速度跟蹬腿最後的速度一樣，中間不會頓一下。回傳離地幾秒（還沒離地是負的） */
+  function dgPush(F, t, t0, wide) {
+    var p = SG.clamp((t - t0) / DG.PUSH, 0, 1), a = t - t0 - DG.PUSH;
+    F.ext = p * p * (1 - smooth(0.05, 0.75, a)); F.crouch = 1 - p * p; F.flap = smooth(0, 0.3, p) * (1 - smooth(0.3, 0.6, a));
+    F.wide = wide ? 1 - smooth(0.1, 0.5, a) : 0; F.gd = wide ? 1 - smooth(0, 0.6, p) : 0;
+    return a;
+  }
+  function dgRise(k, n) { return 1 - Math.pow(1 - SG.clamp(k, 0, 1), n); }
+  /* 拍翅的節奏：每一下的力道、快慢都不一樣；巡航時拍兩三下、滑一段。往下拍快、往上收慢 */
+  function dgBeat(d, dt, rate, cruise) {
+    var f = d.f, p0 = f.ph;
+    f.ph += dt * TAU * rate * (d.bR || 1) * (1 + 0.3 * Math.sin(f.ph));
+    if (Math.floor(f.ph / TAU) !== Math.floor(p0 / TAU)) {
+      d.bN = (d.bN || 0) + 1; d.bA = 0.88 + 0.22 * rnd(); d.bR = 0.92 + 0.16 * rnd();
+      if (cruise && d.bN >= 2 + (d.bG || 0)) { d.bN = 0; d.bG = rnd() < 0.5 ? 1 : 0; d.bA = 0.1; d.bR = 0.62; }
+      return true;
+    }
+    return false;
+  }
   function dgSlots() { var s = SG.slots; return s && s.begin ? s : null; }
   function dgCirc(th, R, h, out) { return out.set(DG_CX + Math.sin(th) * R, h, DG_CZ + Math.cos(th) * R); }
   function dgWrap(a) { return ((a + Math.PI) % TAU + TAU) % TAU - Math.PI; }
@@ -1494,15 +1515,19 @@ if (vBle.g + vBle.b > 0.0) {
   /* ---------- 飛行：每一段的路線都是算好的曲線（不是物理），朝向跟著速度走、轉彎時往內側傾 ---------- */
   function dragonFlight(sh, dt) {
     var m = sh.m, d = sh.data, f = d.f, F = d.fly, t = sh.t, s = d.s, hb = dgHB(m), B = f.B, V = f.V;
-    var yawT = null, yawR = 5, hov = 0, air = 1, amp = 0.6, rate = 1.1, fold = 0, flare = 0, slam = 0, perch = 0, pitchT = null, k, u, e, th;
+    var yawT = null, yawR = 5, hov = 0, air = 1, amp = 0.6, rate = 1.1, fold = 0, flare = 0, slam = 0, perch = 0, pitchT = null, k, u, e, th, crouch = 0, leap = false, cruise = false, K = d.kin, P = d.look;
+    K.look = 0; F.ext = F.flap = F.wide = F.gd = F.imp = 0;
     DV4.copy(B);                                             // 上一幀的位置（算速度用）
     if (t < DG.ROAR) {                                       // 1 怒吼：還站在地上
-      B.set(d.gx, hb, d.gz); air = 0; amp = 0; rate = 0; yawT = d.yaw0;
+      B.set(d.gx, hb, d.gz); air = 0; amp = 0; rate = 0; yawT = d.yaw0; f.ph = 0;
+      crouch = 0.4 * smooth(0, 0.2, t) * (1 - smooth(0.26, 0.5, t)) + smooth(DG.ROAR - 0.42, DG.ROAR - 0.06, t);     // 吸氣時微微一沉 → 挺起來怒吼 → 蹲下去蓄力
+      if (t > DG.ROAR - 0.4) { K.look = 1; P.set(DG_CX, 7, DG_CZ); }                                                 // 要跳了：先抬頭看要去的地方
     } else if (t < DG.FIRE1) {                               // 2 升空 → 3 懸在中庭上空噴火（繞著中心慢慢橫移，一直面向中心）
-      k = smooth(DG.ROAR + 0.1, DG.HOVER, t); u = SG.clamp((t - DG.HOVER) / (DG.FIRE1 - DG.HOVER), 0, 1);
+      e = dgPush(F, t, DG.ROAR, false); leap = e > 0 && e < 1.1; crouch = F.crouch; K.look = t < DG.HOVER ? 1 : 0; P.set(DG_CX, e < 0.25 ? 7 : 1.5, DG_CZ);
+      k = smooth(DG.ROAR + DG.PUSH, DG.HOVER, t); u = SG.clamp((t - DG.HOVER) / (DG.FIRE1 - DG.HOVER), 0, 1);
       dgCirc(Math.PI + s * (0.85 - 1.7 * u), 3.0, DG_HF + 0.22 * Math.sin(t * 1.5), DV2);
-      B.set(d.gx, hb, d.gz).lerp(DV2, k); B.y = hb + (DV2.y - hb) * smooth(DG.ROAR + 0.1, DG.HOVER - 0.5, t);     // 先拔高，再往中心飄過去
-      air = smooth(DG.ROAR, DG.ROAR + 0.35, t); hov = 1; amp = 1 - 0.12 * u; rate = 1.75;
+      B.set(d.gx, hb, d.gz).lerp(DV2, k); B.y = hb + (DV2.y - hb) * dgRise(e / (DG.HOVER - 0.1 - DG.ROAR - DG.PUSH), 2.2);     // 先拔高，再往中心飄過去
+      air = smooth(-0.02, 0.2, e); hov = 1; amp = 1 - 0.12 * u; rate = t < DG.HOVER ? 1.5 : 1.28;
       var hs0 = Math.hypot(V.x, V.z), vy0 = hs0 > 1.2 ? Math.atan2(V.x, V.z) : f.yaw;
       yawT = vy0 + dgWrap(Math.atan2(DG_CX - B.x, DG_CZ - B.z) - vy0) * smooth(0.5, 0.88, k); yawR = 3.2;
     } else if (t < DG.DIVE) {                                // 4 盤旋：一邊繞一邊爬高、繞大，最後慢下來（俯衝前那一頓）
@@ -1510,7 +1535,9 @@ if (vBle.g + vBle.b > 0.0) {
       var a0 = 1.7 / (DG.FIRE1 - DG.HOVER) * (DG.DIVE - DG.FIRE1) / DG_C1;         // 接上懸停時橫移的角速度
       e = a0 * u + (1 - a0) * u * u * (3 - 2 * u);
       dgCirc(Math.PI - s * 0.85 - s * DG_C1 * e, 3.0 + 3.6 * k, DG_HF + 3.4 * k, B);
-      hov = 1 - smooth(0, 0.3, u) + smooth(0.85, 1, u) * 0.4; amp = 0.85 - 0.35 * k; rate = 1.7 - 0.6 * k;
+      hov = 1 - smooth(0, 0.3, u) + smooth(0.82, 1, u) * 0.55; amp = 0.95 - 0.2 * k; rate = 1.3 - 0.35 * k; cruise = u > 0.2 && u < 0.72;
+      if (u < 0.3) { K.look = 1; P.copy(cam.position); P.y *= 0.8; } else { K.look = 1; P.set(DG_CX, 0.5, DG_CZ); }          // 收火之後瞥玩家一眼，然後一路盯著中庭
+      if (DG.DIVE - t < 0.55) { rate = SG.clamp((Math.ceil(f.ph / TAU - 0.02) - f.ph / TAU) / Math.max(0.06, DG.DIVE - t), 0.35, 1.7); d.bA = d.bR = 1; amp = 1; pitchT = -0.34 * smooth(DG.DIVE - 0.5, DG.DIVE - 0.12, t); }     // 俯衝前的那一頓：翅膀剛好舉到最高、仰起來
     } else if (t < DG.SLAM) {                                // 5 俯衝：收翼、頭朝下，最後一刻翻正、四肢著地
       if (!d.dive) { d.dive = true; f.B0.copy(B); f.B1.copy(B).addScaledVector(V, (DG.SLAM - DG.DIVE) / 0.6); f.B1.y -= 1.2; sfx.play('whoosh', { x: B.x, y: B.y, z: B.z, gain: 1.1, pitch: 0.6 }); sfx.play('riser', { gain: 0.5, pitch: 1.4 }); }
       k = (t - DG.DIVE) / (DG.SLAM - DG.DIVE); e = 0.3 * k + 0.7 * k * k;
@@ -1518,26 +1545,32 @@ if (vBle.g + vBle.b > 0.0) {
       fold = 0.92 * smooth(0, 0.25, k) * (1 - smooth(0.66, 0.96, k)); amp = 0; rate = 0.4;
       slam = 0.5 * smooth(0.6, 0.94, k);
       pitchT = 1.0 * smooth(0, 0.3, k) * (1 - smooth(0.66, 1, k)); yawR = 7;
-      air = 1 - smooth(0.93, 1, k);
+      air = 1 - smooth(0.93, 1, k); K.look = 1 - smooth(0.6, 0.9, k); P.set(DG_CX, 0.5, DG_CZ);
     } else if (t < DG.UP) {                                  //   砸在地上：停住
-      B.set(DG_CX, hb, DG_CZ); air = 0; slam = 1; amp = 0; rate = 0; yawT = f.yaw;
+      B.set(DG_CX, hb, DG_CZ); air = 0; slam = 1; amp = 0; rate = 0; yawT = f.yaw; f.ph = 0;
+      if (!d.thud) { d.thud = true; F.thud = 5; }
+      if (t > DG.SLAM + 0.12) { K.look = 1; P.copy(cam.position); }                                                    // 頭從撞擊裡甩回來，瞪著鏡頭
+      e = t - DG.SLAM; F.gd = F.wide = 1; F.imp = 1 - smooth(0.07, 0.42, e);                                           // 撞擊時壓到最低 → 撐回來一半，瞪著鏡頭 → 再慢慢沉下去蓄力，雙翼往上舉
+      crouch = smooth(0.56, DG.HOLD - 0.04, e); if (e > 0.78) P.set(DG_CX, 10, DG_CZ + 3);
     } else if (t < DG.LAND0) {                               // 6 再起：直直拔高，再盪出去繞大圈
-      k = smooth(DG.UP + 0.25, DG.UP + 2.1, t);
+      e = dgPush(F, t, DG.UP, true); k = smooth(DG.UP + DG.PUSH + 0.1, DG.UP + 2.3, t);
       dgCirc(Math.PI + s * DG_W2 * (DG.LAND0 - t), 7.6, 11.6 + 0.5 * Math.sin(t * 0.9), DV2);
-      B.set(DG_CX, hb, DG_CZ).lerp(DV2, k); B.y = hb + (DV2.y - hb) * smooth(DG.UP, DG.UP + 1.6, t);
-      slam = 1 - smooth(DG.UP - 0.05, DG.UP + 0.3, t); air = smooth(DG.UP, DG.UP + 0.3, t);
-      hov = 1 - smooth(DG.UP + 0.5, DG.UP + 1.6, t); amp = 1 - 0.5 * smooth(DG.UP + 0.8, DG.UP + 2.2, t); rate = 1.85 - 0.8 * smooth(DG.UP + 0.6, DG.UP + 2.2, t);
+      B.set(DG_CX, hb, DG_CZ).lerp(DV2, k); B.y = hb + (DV2.y - hb) * dgRise(e / 2.0, 1.95);
+      leap = e > 0 && e < 1.1; crouch = F.crouch; air = smooth(-0.02, 0.2, e);
+      hov = 1 - smooth(DG.UP + 0.5, DG.UP + 1.6, t); amp = 1 - 0.25 * smooth(DG.UP + 0.8, DG.UP + 2.2, t); rate = 1.5 - 0.6 * smooth(DG.UP + 0.6, DG.UP + 2.2, t); cruise = t > DG.UP + 2.4 && t < DG.LAND0 - 0.6;
       if (hov > 0.6) yawT = f.yaw;
+      K.look = 1; if (e < 0.35) P.set(DG_CX, 13, DG_CZ + 3); else if (dgSlots() && dgSlots().focus(DV3)) P.copy(DV3); else P.set(DG_CX, 3, DG_CZ);          // 一邊盤旋一邊低頭看石頭拼起來
     } else if (t < DG.PERCH) {                               // 7 降落：從機台後方飛過來，張翼煞住，落在機台頂上
       if (!d.land) { d.land = true; f.B0.copy(B); f.B1.copy(B).addScaledVector(V, DG.LAND / 4); f.B1.y -= 0.6; dgPerch(sh, f.B2); }
       k = (t - DG.LAND0) / DG.LAND; e = 1 - (1 - k) * (1 - k);
       dgBez(f.B0, f.B1, f.B2, e, B);
       flare = smooth(0.35, 0.72, k) * (1 - smooth(0.86, 1, k)); hov = smooth(0.3, 0.7, k); perch = smooth(0.72, 1, k); air = 1 - smooth(0.88, 1, k);
-      amp = 0.5 + 0.5 * smooth(0.35, 0.7, k); rate = 1.05 + 0.85 * smooth(0.3, 0.7, k);
+      amp = 0.55 + 0.45 * smooth(0.3, 0.6, k); rate = 1.0 + 0.55 * smooth(0.3, 0.7, k); K.look = 1 - smooth(0.7, 0.95, k); P.set(DG_CX, 5, DG_CZ + 1);          // 降落前盯著落腳的地方
       var hs1 = Math.hypot(V.x, V.z), vy1 = hs1 > 1.2 ? Math.atan2(V.x, V.z) : f.yaw;
       yawT = vy1 + dgWrap(-s * DG_PYAW - vy1) * smooth(0.45, 0.95, k); yawR = 4.5;
     } else {                                                 // 8 蹲在機台頂上
       dgPerch(sh, B); air = 0; perch = 1; amp = 0; rate = 0; yawT = -s * DG_PYAW;
+      if (!d.thud2) { d.thud2 = true; F.thud = 3.6; }
     }
     // 速度、朝向、俯仰、側傾
     if (dt > 0) { DV3.subVectors(B, DV4).divideScalar(dt); V.lerp(DV3, Math.min(1, dt * 14)); }
@@ -1552,13 +1585,17 @@ if (vBle.g + vBle.b > 0.0) {
     f.roll += (rollT - f.roll) * (1 - Math.exp(-dt * (air > 0.05 ? 4 : 12)));
     // 整隻繞著身體中心轉：算出腳底（模型原點）該在哪
     var cy = Math.cos(f.yaw), sy = Math.sin(f.yaw), cp = Math.cos(f.pitch), sp = Math.sin(f.pitch), cr = Math.cos(f.roll), sr = Math.sin(f.roll), fl = m.data.flight;
+    // 噴火的後座力：被自己的火往後推，一鬆口又盪回來
+    d.rc = d.rc || [0, 0]; d.rc[1] += ((K.fire && air > 0.5 ? 1 : 0) - d.rc[0]) * 46 * dt - d.rc[1] * 5.2 * dt; d.rc[0] += d.rc[1] * dt; var rcx = -Math.sin(f.yaw) * 0.42 * d.rc[0], rcz = -Math.cos(f.yaw) * 0.42 * d.rc[0], rcy = 0.34 * d.rc[0] * air;
     fl.x = B.x - hb * (-sr * cy + cr * sp * sy); fl.y = Math.max(0, B.y - hb * cr * cp); fl.z = B.z - hb * (sr * sy + cr * sp * cy);
+    fl.x += rcx * air; fl.y += rcy; fl.z += rcz * air;
     fl.yaw = f.yaw; fl.pitch = f.pitch; fl.roll = f.roll;
+    F.crouch = crouch; F.gy = leap ? fl.y / m.size : 0; F.look = K.look > 0 ? P : null; F.lookK = K.look; F.mug = P.distanceToSquared(cam.position) < 0.25;
     if (perch > 0) dgHold(sh, F);
     d.clench = Math.max(0, (d.clench || 0) - dt * 1.3); F.clench = SG.clamp(d.clench, 0, 1);
     // 拍翅：每一下往下拍都有風聲；貼近地面時把地上的灰吹開
-    var p0 = f.ph; f.ph += dt * TAU * rate;
-    if (air > 0.5 && amp > 0.25 && Math.floor(f.ph / TAU) !== Math.floor(p0 / TAU)) {
+    amp *= d.bA === undefined ? 1 : Math.min(1, d.bA);
+    if (dgBeat(d, dt, rate, cruise) && air > 0.5 && amp > 0.25) {
       sfx.play('flap.heavy', { x: B.x, y: B.y, z: B.z, gain: 0.45 + 0.55 * amp, pitch: 0.9 + 0.2 * rnd() });
       if (B.y - hb < 5) {
         var gk = 1 - (B.y - hb) / 5;
@@ -1691,19 +1728,29 @@ if (vBle.g + vBle.b > 0.0) {
   }
 
   /* ---------- 拉霸：吸氣 → 朝爐口噴火 → 滾輪轉 → 一個一個停 → 開獎 ---------- */
-  var DG_SP = { INH: 0.5, LEAD: 0.4, AT: [1.1, 1.65, 2.35], ATF: [1.2, 1.95, 3.3], SHOW: 1.15, SHOWF: 2.0, MISS: 0.62 };
+  var DG_SP = { INH: 1.1, LEAD: 0.4, INHF: 1.65, AT: [1.1, 1.65, 2.35], ATF: [1.2, 1.95, 3.3], SHOW: 1.3, SHOWF: 2.6, MISS: 0.85 };
+  /* 三次噴火三種演法（吸氣時 / 噴的時候 / 盯著滾輪時）：第一次漫不經心，第二次換一側、壓得更低，最後一次整隻撐起來再砸下去 */
+  var DG_ACT = [{ a: { lean: -0.5, pride: 0.5 }, b: { rise: 0.15, lean: 0.35 }, c: { low: 0.55, lean: -0.3 } }, { a: { lean: 0.8, rise: 0.12 }, b: { rise: 0.1, lean: -0.45 }, c: { low: 0.8, lean: 0.55 } }, { a: { rise: 0.3, pride: 1 }, b: { rise: 0.32, lean: 0.1 }, c: { low: 1.0, lean: -0.6 } }];
+  /* 火從哪裡出來：張開的上下顎中間、靠近喉嚨的地方 */
+  function dgMaw(m, out) { var j = m.inst.bones.jaw; DV4.set(0, 0.02, 1.15); j.localToWorld(DV4); out.lerp(DV4, 0.5); return out.lerp(j.getWorldPosition(DV4), 0.5); }
+  function dgPose(K, o) { for (var k in o) K[k] = o[k]; }
   function dragonSpins(sh, dt) {
-    var m = sh.m, d = sh.data, fx = SG.fx, G = SG.game, t = sh.t, SL = dgSlots(), sp = d.sp, K = d.kin, plan = d.plan, n = plan.parts.length;
+    var m = sh.m, d = sh.data, fx = SG.fx, G = SG.game, t = sh.t, SL = dgSlots(), sp = d.sp, K = d.kin, F = d.fly, plan = d.plan, n = plan.parts.length;
     if (t < DG.PERCH) return false;
-    if (t < DG.SPIN0) { K.roar = t < DG.SPIN0 - 0.25 ? 1 : 0; if (sfx.once(sh, 'roar2')) { sfx.play('dragon.roar', { x: d.f.B.x, y: d.f.B.y + 2, z: d.f.B.z, pitch: 0.95 }); G.shake = Math.max(G.shake, 0.7); } return false; }
+    if (t < DG.SPIN0) { K.roar = t > DG.PERCH + 0.16 && t < DG.SPIN0 - 0.25 ? 1 : 0; K.rise = 0.35 * K.roar; K.pride = 1; if (sfx.once(sh, 'roar2')) { sfx.play('dragon.roar', { x: d.f.B.x, y: d.f.B.y + 2, z: d.f.B.z, pitch: 0.95 }); G.shake = Math.max(G.shake, 0.7); } return false; }
     var last = sp.j === n - 1, at = last ? DG_SP.ATF : DG_SP.AT, u = t - sp.t0, I = DV2;
     if (SL) SL.intake(I); else I.set(DG_CX, 4.7, DG_CZ + 1.9);
-    if (sp.st === 0) { sp.st = 1; sp.t0 = t; u = 0; sfx.play('dragon.inhale', { x: d.f.B.x, y: d.f.B.y + 2, z: d.f.B.z, pitch: 1.05 }); if (SL) SL.win(-1); }
-    if (sp.st === 1 || sp.st === 2 || sp.fire) { d.aim.copy(I); K.aimK = 1; }
-    else if (sp.st >= 3) { d.aim.set(DG_CX - d.s * 0.5, 2.5, DG_CZ + 3.0); K.aimK = last && sp.st === 6 ? 0 : 1; }      // 火收了：從機台頂探頭往下盯著滾輪看（頭壓低，固定機位裡整顆頭都在畫面內）；大獎時仰天怒吼
+    if (sp.st === 0) { sp.st = 1; sp.t0 = t; u = 0; sfx.play('dragon.inhale', { x: d.f.B.x, y: d.f.B.y + 2, z: d.f.B.z, pitch: last ? 0.72 : 0.86 }); if (SL) SL.win(-1); }
+    var A = DG_ACT[last ? 2 : sp.j % 2], P = d.look, ri;
+    if (sp.st === 1) dgPose(K, A.a); else if (sp.st === 2 || sp.fire) dgPose(K, A.b); else if (sp.st === 3 || sp.st === 5) dgPose(K, A.c);
+    if (sp.st === 1 || sp.st === 2 || sp.fire) { d.aim.copy(I); K.aimK = sp.st === 1 ? smooth(0.1, 0.4, u) : 1; }
+    else if (sp.st >= 3 && sp.st <= 5) {                         // 火收了：探頭往下，哪一輪快停了就看哪一輪
+      ri = sp.st > 3 ? 2 : u < at[0] ? 0 : u < at[1] ? 1 : 2; K.look = 1; P.set(DG_CX + (ri - 1) * 1.7 - d.s * 0.3, 2.3, DG_CZ + 3.2);
+    } else if (sp.st === 6) { K.look = last && u < 1.7 ? 0 : 1; P.copy(cam.position); }      // 開出來了：抬眼看玩家      // 火收了：從機台頂探頭往下盯著滾輪看（頭壓低，固定機位裡整顆頭都在畫面內）；大獎時仰天怒吼
     if (sp.st === 1) {                                         // 吸氣
-      K.inhale = 1;
-      if (u >= DG_SP.INH) { sp.st = 2; sp.t0 = t; sp.fire = true; anchor(m, 'mouth', V1); sfx.play('fire.start', V1); }
+      K.inhale = 1; F.chg = SG.clamp(u / (last ? DG_SP.INHF : DG_SP.INH), 0, 1);
+      G.shake = Math.max(G.shake, 0.10 * smooth(0.45, 1, F.chg) * (last ? 1.6 : 1));                 // 憋到快爆：地面跟著隱隱震動
+      if (u >= (last ? DG_SP.INHF : DG_SP.INH)) { sp.st = 2; sp.t0 = t; sp.tF = t; sp.fire = true; G.shake = Math.max(G.shake, last ? 1.0 : 0.7); anchor(m, 'mouth', V1); sfx.play('fire.start', V1); }
     } else if (sp.st === 2) {                                  // 火灌進爐口，一會兒之後滾輪轉起來
       if (u >= DG_SP.LEAD) {
         sp.st = 3; sp.t0 = t; sp.tEnd = t + at[2]; sp.tOff = t + at[last ? 1 : 0] + 0.15;
@@ -1719,8 +1766,9 @@ if (vBle.g + vBle.b > 0.0) {
         else dragonWin(sh);
       }
     } else if (sp.st === 4) {                                  // 最後一次：第三輪差一格。古龍低吼、一跺腳，滾輪才落定
-      K.roar = 0.55;
+      K.stomp = smooth(0.08, 0.5, u) * (1 - smooth(DG_SP.MISS - 0.09, DG_SP.MISS, u)); if (u > DG_SP.MISS - 0.09) F.stomp = Math.min(F.stomp, K.stomp); K.low = 0.7 * (1 - K.stomp); K.rise = 0.32 * K.stomp; K.lean = -0.5; K.roar = 0.22 * smooth(0, 0.3, u);
       if (u >= DG_SP.MISS) {
+        F.thud = 2.2; F.stomp = 0;
         sp.st = 5; sp.t0 = t;
         if (SL) SL.nudge();
         m.kickV += 2.2; d.clench = 1.4; G.shake = Math.max(G.shake, 1.1);
@@ -1731,7 +1779,8 @@ if (vBle.g + vBle.b > 0.0) {
     } else if (sp.st === 5) {
       if (u >= 0.3 && (!SL || !SL.spinning)) dragonWin(sh);
     } else if (sp.st === 6) {                                  // 開獎的那一格亮著；時間到就下一次，或落幕
-      if (last) K.roar = u < 1.5 ? 1 : 0;
+      if (last) { K.roar = u > 0.22 && u < 1.6 ? 1 : 0; K.rise = u < 1.9 ? 0.56 : 0.28; K.pride = 1; K.inhale = u < 0.22 ? 1 : 0; }
+      else { K.pride = 0.7; K.low = 0.25; K.lean = (sp.j % 2 ? 0.5 : -0.5); K.jaw = 0.5 * smooth(0.25, 0.4, u) * (1 - smooth(0.5, 0.75, u)); }     // 得意：昂首、鼻孔哼一口氣
       if (u >= (last ? DG_SP.SHOWF : DG_SP.SHOW)) {
         if (!last) { sp.j++; sp.st = 0; sp.heart = false; }
         else return true;
@@ -1740,9 +1789,9 @@ if (vBle.g + vBle.b > 0.0) {
     if (sp.fire) {                                             // 龍焰灌進爐口
       K.fire = 1;
       anchor(m, 'mouth', V1); anchor(m, 'head', V2);
-      V2.subVectors(V1, V2).normalize(); V3.subVectors(I, V1);
-      var len = V3.length(); V3.divideScalar(len || 1); V2.lerp(V3, 0.7).normalize();
-      fx.fire(V1, V2.x, V2.y, V2.z, dt, 0.8, Math.max(1.2, len));
+      V2.subVectors(V1, V2).normalize(); dgMaw(m, V1); V3.subVectors(I, V1);
+      var len = V3.length(); V3.divideScalar(len || 1); V2.lerp(V3, 0.93).normalize();
+      if (t - sp.tF > 0.09) fx.fire(V1, V2.x, V2.y, V2.z, dt, 0.8 + 0.8 * (1 - smooth(0.12, 0.5, t - sp.tF)), Math.max(1.2, len));
       sfx.hold(sh, 'fire', 'fire.loop', { x: V1.x, y: V1.y, z: V1.z, life: 8 }).set({ x: V1.x, y: V1.y, z: V1.z });
       if (SL) SL.fire(1);
       var L = SG.env.hitLight; L.position.set(I.x, I.y + 0.4, I.z + 1.5); L.color.setRGB(1.0, 0.5, 0.15); fx.hitFlash(1.2);
@@ -1839,9 +1888,9 @@ if (vBle.g + vBle.b > 0.0) {
       CV.set(-s * 5.5, 3.0, 4.2); CT.copy(B).addScaledVector(f.V, 0.2); omP = 1.9; omQ = 5; fov = 47;
     } else if (t < DG.FIRE1 + 0.1) {
       u = SG.clamp((t - DG.HOVER) / (DG.FIRE1 - DG.HOVER), 0, 1);
-      CV.set(-s * (4.6 - 2.6 * u), 1.25, 4.3 - 0.9 * u); CT.set(DG_CX, 1.0, DG_CZ).lerp(B, 0.6); omP = 2.0; fov = 52;
+      CV.set(-s * (4.6 - 2.6 * u), 1.25, 4.3 - 0.9 * u); CT.set(DG_CX, 1.0, DG_CZ).lerp(B, 0.72); omP = 2.0; fov = 54;
     } else if (t < DG.DIVE - 0.12) {
-      CV.set(s * 8.0, 8.2, 5.4); CT.set(DG_CX, 2.5, DG_CZ).lerp(B, 0.72); omP = 2.2; omQ = 5.5; fov = 54;
+      CV.set(s * 8.0, 8.2, 5.4); CT.set(DG_CX, 2.5, DG_CZ).lerp(B, 0.6); omP = 2.2; omQ = 5.5; fov = 45; fr = 5;
     } else if (t < DG.SLAM + 0.4) {
       CV.set(-s * 2.4, 1.1, 2.3); CT.set(DG_CX, 1.4, DG_CZ).lerp(B, t < DG.SLAM ? 0.5 : 0.2); omP = 4.6; omQ = 7.5; fov = 42; fr = 4;
     } else if (t < DG.ASM0 - 0.1) {
@@ -1866,11 +1915,11 @@ if (vBle.g + vBle.b > 0.0) {
       //   吸氣、噴火、轉動、開獎都不換機位、不推近。只有兩個很慢的變焦（位置不動）：
       //   最後一轉等第三輪時稍微收一點；開出大獎時放寬，讓張翼怒吼的古龍整隻進畫面
       var last = sp.j === d.plan.parts.length - 1;
-      CV.set(-s * 1.0, 3.6, DG_CZ + 14.5); CT.set(DG_CX, 4.4, DG_CZ); omP = 2.2; omQ = 2.4; fov = 47; fr = 1.6; hand = 0.4;     // 畫面底留給押注列：地面（機台底）在它上緣
+      CV.set(-s * 1.0, 3.6, DG_CZ + 14.5); CT.set(DG_CX, 5.75, DG_CZ); omP = 2.2; omQ = 2.4; fov = 58; fr = 1.6; hand = 0.4;     // 畫面底留給押注列：地面（機台底）在它上緣
       if (last && sp.st >= 3 && sp.st <= 5) {
         k = sp.st > 3 ? 1 : smooth(sp.t0 + DG_SP.ATF[1] - 0.1, sp.t0 + DG_SP.ATF[2], t);
-        fov = 47 - 3 * k; CT.y = 4.4 - 0.35 * k; fr = 1.2;
-      } else if (last && sp.st === 6) { fov = 56; CT.y = 5.6; fr = 2.0; }
+        fov = 58 - k; CT.y = 5.75; fr = 1.2;
+      } else if (last && sp.st === 6) { fov = 58; CT.y = 5.75; fr = 2.0; }
     }
     if (hand > 0) {                                            // 手持的細微晃動；鏡頭不出場地、不鑽到地下
       CV.x += (Math.sin(t * 1.7) * 0.05 + Math.sin(t * 3.3 + 1) * 0.025) * hand; CV.y += Math.sin(t * 1.3 + 2) * 0.04 * hand;
@@ -1905,10 +1954,11 @@ if (vBle.g + vBle.b > 0.0) {
       d.F = new THREE.Vector3(C.x - m.x, 0, C.z - m.z).normalize();                 // 古龍 → 鏡頭（水平）
       d.Sd = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), d.F);
       d.f = { B: new THREE.Vector3(m.x, dgHB(m), m.z), V: new THREE.Vector3(), B0: new THREE.Vector3(), B1: new THREE.Vector3(), B2: new THREE.Vector3(), yaw: m.yaw, pitch: 0, roll: 0, ph: 0, yr: 0 };
-      d.fly = m.data.fly = { air: 0, ph: 0, amp: 0, hover: 0, fold: 0, flare: 0, slam: 0, perch: 0, inhale: 0, fire: 0, roar: 0, jaw: 0, aim: new THREE.Vector3(m.x, 3, m.z + 5), aimK: 0 };
+      d.fly = m.data.fly = { air: 0, ph: 0, amp: 0, hover: 0, fold: 0, flare: 0, slam: 0, perch: 0, inhale: 0, fire: 0, roar: 0, jaw: 0, aim: new THREE.Vector3(m.x, 3, m.z + 5), aimK: 0,
+        crouch: 0, ext: 0, wide: 0, gd: 0, flap: 0, imp: 0, gy: 0, thud: 0, rise: 0, low: 0, lean: 0, pride: 0, stomp: 0, look: null, lookK: 0 };
       m.data.flight = { x: m.x, y: 0, z: m.z, yaw: m.yaw, pitch: 0, roll: 0 };
       m.data.fireAim = null;
-      d.aim = d.fly.aim; d.kin = { inhale: 0, fire: 0, roar: 0, aimK: 0 };
+      d.aim = d.fly.aim; d.kin = { inhale: 0, fire: 0, roar: 0, aimK: 0 }; d.look = new THREE.Vector3();
       d.sp = { j: 0, st: 0, t0: 0, fire: false, heart: false };
       d.pop = null; d.blown = []; d.fing = [rnd() * TAU, rnd() * TAU];
       if (SL) SL.begin({ x: DG_CX, z: DG_CZ, pay: d.plan.pay, seed: (rnd() * 1e6) | 0 });
@@ -1945,15 +1995,18 @@ if (vBle.g + vBle.b > 0.0) {
         return t >= d.fin + DG.OUT;
       }
       m.act = 1; m.actT = 0;                                   // 停在原本的路徑上（位置由 flight 接管；有 fly 時 dragon.js 不看 act）
-      K.inhale = K.fire = K.roar = K.aimK = 0;
-      if (t < DG.ROAR) K.roar = t < DG.ROAR - 0.2 ? 1 : 0;
+      K.inhale = K.fire = K.roar = K.aimK = K.rise = K.low = K.lean = K.pride = K.stomp = K.jaw = K.look = 0;
+      if (t < DG.ROAR) { K.inhale = t < 0.24 ? 1 : 0; K.roar = t > 0.24 && t < DG.ROAR - 0.42 ? 1 : 0; K.pride = K.roar; }
       dragonFlight(sh, dt);
       dragonBurn(sh, dt);
       dragonSlam(sh, dt);
       over = dragonSpins(sh, dt);
       F.inhale = kit.damp(F.inhale, K.inhale, 7, dt); F.fire = kit.damp(F.fire, K.fire, 10, dt);
+      if (!(d.sp && d.sp.st === 1)) F.chg = kit.damp(F.chg || 0, 0, 10, dt);
       F.roar = kit.damp(F.roar, K.roar, 6, dt); F.aimK = kit.damp(F.aimK, K.aimK, 5, dt);
-      F.jaw = Math.max(F.fire, F.roar);
+      F.jaw = Math.max(F.fire, F.roar, K.jaw); F.look = K.look > 0 ? d.look : null; F.lookK = K.look; F.mug = d.look.distanceToSquared(cam.position) < 0.25;          // 看著鏡頭：收下巴
+     
+      F.rise = kit.damp(F.rise, K.rise, 5.5, dt); F.low = kit.damp(F.low, K.low, 5, dt); F.lean = kit.damp(F.lean, K.lean, 3.4, dt); F.pride = kit.damp(F.pride, K.pride, 5, dt); F.stomp = kit.damp(F.stomp, K.stomp, 9, dt);
       dragonCam(sh, dt);
       dragonLight(sh, dt);
       if (over) {
