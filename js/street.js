@@ -485,8 +485,8 @@
   street.update=function(t){
     terrace(!(S.cam.shot.w>.02&&S.cam.position.z<S.CFG.wizard.z+2.6)||!!(S.shows&&S.shows.wiz));
     for(const x of [-1.56,1.56]){
-      S.env.flame(x,3.74,8.96,.42,.78,x,.76);
-      S.env.flame(x+.04,3.76,8.95,.30,.53,x*.67,.7);
+      S.env.flame(x,3.62,8.96,.53,.78,x,.62,.15);          // 坐在盆底（盆底高 3.55）
+      S.env.flame(x+.04,3.63,8.95,.38,.53,x*.67,.6,.15);
     }
   };
 })();

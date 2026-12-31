@@ -607,7 +607,7 @@ void main(){
     geo.setIndex(base.index); geo.setAttribute('position', base.attributes.position); geo.setAttribute('uv', base.attributes.uv);
     var pos = new Float32Array(max * 4), par = new Float32Array(max * 4);
     geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(pos, 4));        // xyz, 大小
-    geo.setAttribute('iPar', new THREE.InstancedBufferAttribute(par, 4));        // 種子, 亮度, 寬高比, -
+    geo.setAttribute('iPar', new THREE.InstancedBufferAttribute(par, 4));        // 種子, 亮度, 寬高比, 深度拉近幾公尺
     geo.instanceCount = 0;
     var mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -619,7 +619,8 @@ void main(){
   vUv = uv; vPar = iPar;
   vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vec3 wp = iPos.xyz + right * position.x * iPos.w * iPar.z * 1.45 + vec3(0.0, 1.0, 0.0) * position.y * iPos.w;
-  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+  vec4 mv = viewMatrix * vec4(wp, 1.0), near = projectionMatrix * vec4(mv.xy, mv.z + iPar.w, 1.0);
+  gl_Position = projectionMatrix * mv; gl_Position.z = near.z / near.w * gl_Position.w;      // 坐進盆子裡的火：深度往鏡頭拉近一點，才不會被盆子的內壁切掉一截
 }`,
       fragmentShader: `
 uniform float uTime; uniform sampler2D tNoise;
@@ -633,12 +634,17 @@ void main(){
   // 輪廓：底部寬、往上圓圓地收（不是直線收成尖錐）；越往上雜訊啃得越兇，頂端裂成幾條各自飄走的火舌
   float x = (q.x - 0.5) * 2.0 + (n1 - 0.5) * 1.3 * q.y * (0.4 + q.y);
   float prof = pow(max(1.0 - q.y, 0.0), 0.62) * (0.62 + 0.2 * sin(t * 2.1 + vPar.x * 20.0) * q.y);
+  float foot = min(q.y / 0.30, 1.0);                       // 底部收圓、往下變暗變紅：火是坐在盆底的炭上，不是被一條線切平
+  prof *= sqrt(foot * (2.0 - foot));
   float f = 1.0 - abs(x) / (prof + 0.001) + (n2 * 0.62 + n3 * 0.38 - 0.52) * (0.55 + 1.9 * q.y);
-  float heat = smoothstep(0.0, 0.5, f) * smoothstep(0.0, 0.07, q.y) * smoothstep(1.0, 0.82, q.y);
-  float core = smoothstep(0.3, 1.05, f) * (1.0 - q.y * 0.75);
+  float heat = smoothstep(0.0, 0.5, f) * smoothstep(0.0, 0.16, q.y) * smoothstep(1.0, 0.82, q.y);
+  float core = smoothstep(0.3, 1.05, f) * (1.0 - q.y * 0.75) * (0.45 + 0.55 * smoothstep(0.02, 0.26, q.y));
   vec3 c = mix(vec3(0.85, 0.10, 0.01), vec3(1.0, 0.42, 0.07), smoothstep(0.05, 0.5, core));
   c = mix(c, vec3(1.0, 0.84, 0.5), smoothstep(0.5, 0.95, core));
-  gl_FragColor = vec4(c * heat * (0.5 + core) * vPar.y * 3.2, 1.0);
+  vec2 e = vec2((q.x - 0.5) * 2.0, (q.y - 0.15) / 0.15);
+  float bed = max(1.0 - dot(e, e), 0.0);                    // 盆底的炭光：一小片橢圓，中間亮、往外淡掉
+  c = c * heat * (0.5 + core) * 3.2 + vec3(1.0, 0.30, 0.05) * bed * bed * (0.26 + 0.26 * n1);
+  gl_FragColor = vec4(c * vPar.y, 1.0);
 }`
     });
     var mesh = new THREE.Mesh(geo, mat);
@@ -647,11 +653,11 @@ void main(){
     env.flames = { geo: geo, pos: pos, par: par, n: 0, max: max };
     env.anim.push(function (t) { mat.uniforms.uTime.value = t; });
   }
-  env.flame = function (x, y, z, size, bright, seed, aspect) {
+  env.flame = function (x, y, z, size, bright, seed, aspect, pull) {
     var F = env.flames, i = F.n;
     if (i >= F.max) return;
     F.pos[i * 4] = x; F.pos[i * 4 + 1] = y; F.pos[i * 4 + 2] = z; F.pos[i * 4 + 3] = size;
-    F.par[i * 4] = seed || 0; F.par[i * 4 + 1] = bright || 1; F.par[i * 4 + 2] = aspect || 0.6;
+    F.par[i * 4] = seed || 0; F.par[i * 4 + 1] = bright || 1; F.par[i * 4 + 2] = aspect || 0.6; F.par[i * 4 + 3] = pull || 0;
     F.n++;
   };
 
