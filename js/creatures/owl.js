@@ -1,7 +1,8 @@
 /* 灰林鴞（寫實的褐色型灰林鴞，體長約 0.4 公尺、翼展約 1 公尺）：圓圓的大頭沒有耳羽，
  * 淺灰褐的顏盤外圈一道深色邊、一雙深黑的大眼睛、短而下彎的鉤嘴；全身褐色帶深色縱紋與淺色斑點，腹面淺黃褐有縱紋。
  * 翅膀寬而圓，外側初級飛羽末端分開成指狀，飛羽上有深淺相間的橫斑；腳爪抓著一卷用紅繩綁好的羊皮紙信（送信的貓頭鷹）。
- * 飛行：緩慢有力的拍翅（下拍快、上拍慢），不時張開雙翼滑翔；頭部保持穩定，偶爾轉過來盯著鏡頭。
+ * 飛行：下拍時整片張開、羽尖被風往上壓彎；上拍時手腕先收、手掌往後摺、翅膀縮短，到頂點才甩開。拍幾下滑翔一段（stroke、GLIDE）；
+ *       身體隨著拍翅起伏，頭保持穩定，偶爾轉過來盯著鏡頭。
  * 死亡：翅膀收起、翻滾著掉到地上。 */
 (function () {
   'use strict';
@@ -158,6 +159,7 @@
       S.build();
 
       // ---- 翅膀與尾羽：薄片（上下兩面分開做，背面與腹面的羽色不同），加上細部模型，合成一份幾何 ----
+      quills(M);                                                       // 飛羽的骨頭：雕塑做完才加，身體的指紋不變，烘好的檔案不用重做
       var parts = [];
       [-1, 1].forEach(function (s) { parts.push(wing(M, s, 1), wing(M, s, 0)); });
       parts.push(tail(M, 1), tail(M, 0));
@@ -186,51 +188,58 @@
       return inst;
     },
 
-    /* 飛行：拍翅（下拍快、上拍慢）與滑翔交替；拍翅時身體一頓一頓往上提、滑翔時慢慢下降 */
+    /* 飛行：連拍幾下、滑翔一段。滑翔一定從翅膀在最高點時接下去（順勢落到平伸），再起拍則先抬翅膀再往下搧 */
     init: function (m) { flightInit(m); },
     move: function (m, dt) {
       var d = m.data;
       if (d.fp === undefined) flightInit(m);
-      d.mt -= dt;
-      if (d.mt <= 0) { d.mode = d.mode ? 0 : 1; d.mt = d.mode ? 0.8 + Math.random() * 1.1 : 1.6 + Math.random() * 2.4; }
-      d.glide = kit.damp(d.glide, d.mode, 2.6, dt);
-      d.fp += dt * 2.25 * (1 - 0.55 * d.glide);
+      var n0 = Math.floor(d.fp);
+      d.fp += dt * d.rate * (1 - 0.7 * d.glide);
+      if (d.mode) {
+        d.mt -= dt;
+        if (d.glide > 0.985) d.fp = Math.floor(d.fp) + 0.5;                     // 平伸時拍翅的姿勢完全看不到，把節拍停在最低點，等一下從上抬開始
+        if (d.mt <= 0) { d.mode = 0; d.left = 3 + Math.floor(Math.random() * 4); d.ampT = 1.12; d.rate = 2.35; }
+      } else if (Math.floor(d.fp) !== n0) {                                     // 翅膀到頂點：決定下一拍的力道與快慢，拍夠了就滑翔
+        d.ampT = 0.88 + Math.random() * 0.2; d.rate = 2 + Math.random() * 0.3;
+        if (--d.left <= 0) { d.mode = 1; d.mt = 0.9 + Math.random() * 0.9; }
+      }
+      d.amp = kit.damp(d.amp, d.ampT, 5, dt);
+      // 拍翅 ↔ 滑翔：起步和停下來都是漸漸的（臨界阻尼），不會突然轉向
+      var w = d.mode ? 6.5 : 12, h = Math.min(dt, 0.04);
+      d.gv += (w * w * (d.mode - d.glide) - 2 * w * d.gv) * h; d.glide = SG.clamp(d.glide + d.gv * h, 0, 1);
       d.h = SG.clamp(d.h + (d.mode ? -0.2 : 0.14) * dt, -0.3, 0.3);
       // 不時轉頭盯著鏡頭
       d.lookT -= dt;
       if (d.lookT <= 0) { d.lookOn = !d.lookOn; d.lookT = d.lookOn ? 1.4 + Math.random() * 1.4 : 2.5 + Math.random() * 4; }
       d.look = kit.damp(d.look, d.lookOn ? 1 : 0, 4, dt);
-      var p = fract(d.fp), bob = 0.022 * (p < 0.4 ? Math.sin(p / 0.4 * Math.PI) : -0.55 * Math.sin((p - 0.4) / 0.6 * Math.PI)) * (1 - d.glide);
+      // 身體被每一下拍翅托起來：下拍到一半時最低、上拍到一半時最高
+      d.bob = -0.075 * Math.cos((d.fp - 0.2) * TAU) * (1 - d.glide) * d.amp;
       var base = m.showcase ? m.y : m.alt + Math.sin(m.t * m.altF * TAU * 0.25 + m.seed * 6) * m.altA + (m.offY || 0) + d.h;
-      m.y = base + bob;
+      m.y = base + d.bob;
     },
 
     animate: function (inst, m, dt) {
-      kit.reset(inst);
+      reset(inst);
       var B = inst.bones, d = m.data, t = m.t;
       if (d.fp === undefined) flightInit(m);
-      var p = fract(d.fp), gl = d.glide, fk = 1 - gl;
-      // 拍翅曲線：a = +1 最高點、-1 最低點；下拍佔 40%（快）、上拍 60%（慢）
-      var a = p < 0.4 ? Math.cos(p / 0.4 * Math.PI) : -Math.cos((p - 0.4) / 0.6 * Math.PI);
-      var up = p < 0.4 ? 0 : Math.sin((p - 0.4) / 0.6 * Math.PI);       // 上拍時翅膀微收
-      var flap = a * fk, fold = up * fk;
+      var p = fract(d.fp), gl = d.glide, fk = (1 - gl) * d.amp, die = m.dieK > 0 ? SG.smooth(0, 0.35, m.dieK) : 0;
+      var load = Math.sin(beat(p)), sway = Math.sin(t * 0.9 + m.seed * 11);
       ['L', 'R'].forEach(function (k, i) {
-        var s = i ? 1 : -1;
-        B['sh' + k].rotation.z = s * (0.06 + gl * 0.1 + flap * 0.68);
-        B['sh' + k].rotation.y = s * (0.08 * fold - 0.05 * flap);
-        B['sh' + k].rotation.x = 0.06 * flap;                                // 下拍時前緣微微往下壓
-        B['el' + k].rotation.y = s * (-0.42 * fold);
-        B['el' + k].rotation.z = s * (-0.12 * fold + 0.05 * flap);
-        B['wr' + k].rotation.y = s * (0.62 * fold);
-        B['wr' + k].rotation.z = s * (-0.18 * flap - 0.1 * fold + 0.04 * gl);
-        B['tp' + k].rotation.y = s * (0.18 * fold);
-        B['tp' + k].rotation.z = s * (-0.12 * flap + 0.06 * gl);
+        stroke(p + (i ? 0.012 : -0.012) * sway, d.amp, WP);                    // 兩邊差一點點，不會像鏡子
+        for (var j = 0; j < WP.length; j++) WP[j] += (GLIDE[j] - WP[j]) * gl;
+        // 滑翔時不是定住的：翅膀隨氣流一沉一浮、手腕一收一放，兩邊輪流調整平衡
+        var air = Math.sin(t * 5.2 + m.seed * 5), trim = Math.sin(t * 3.4 + m.seed * 8 + i * 1.7);
+        WP[0] += (i ? 0.045 : -0.045) * sway * (0.4 + 0.6 * gl) + gl * (0.05 * air + 0.025 * trim);
+        WP[4] -= 0.07 * gl * trim; WP[5] -= 0.05 * gl * Math.sin(t * 5.2 + m.seed * 5 - 0.7); WP[6] += 0.12 * gl * trim; WP[7] += 0.05 * gl * trim;
+        wingPose(B, inst.quills[i], k, i ? 1 : -1, WP, p, gl, d.amp, t + m.seed * 9 + i, die);
       });
-      // 身體：拍翅時微微抬頭、隨拍翅俯仰；尾羽反向擺動、滑翔時張開壓低
-      B.body.rotation.x = -0.1 - 0.05 * flap + 0.04 * gl;
+      // 身體：下拍時被托起、胸口微抬；尾羽慢半拍跟著壓，滑翔時張開
+      B.body.rotation.x = -0.1 - 0.06 * Math.sin((p - 0.06) * TAU) * fk + 0.05 * gl;
       B.body.rotation.z = 0.03 * Math.sin(t * 0.8 + m.seed * 9);
-      B.tail.rotation.x = 0.08 * flap - 0.06 * gl;
-      B.legs.rotation.x = 0.12 + 0.07 * Math.sin(d.fp * TAU - 1.2) * fk + 0.04 * Math.sin(t * 1.3);
+      B.tail.rotation.x = 0.13 * Math.sin((p - 0.16) * TAU) * fk - 0.07 * gl;
+      B.tail.rotation.z = -0.10 * sway * (0.3 + 0.7 * gl);
+      B.tail.scale.x = 0.92 + 0.3 * gl + 0.1 * load * fk;
+      B.legs.rotation.x = 0.12 + 0.1 * Math.sin((p - 0.38) * TAU) * fk + 0.04 * Math.sin(t * 1.3);
       // 頭：抵銷身體的晃動（穩定），偶爾轉過來看鏡頭
       var cam = SG.cam.position, la = Math.atan2(cam.x - m.x, cam.z - m.z) - m.yaw;
       la = ((la + Math.PI) % TAU + TAU) % TAU - Math.PI;
@@ -241,6 +250,7 @@
       var wander = 0.35 * Math.sin(t * 0.37 + m.seed * 20);
       var yaw = SG.lerp(wander, la, d.look);
       B.neck.rotation.y = yaw * 0.4; B.head.rotation.y = yaw * 0.6;
+      B.neck.position.y -= d.bob / m.size * 0.6;                              // 身體上下起伏，頭幾乎留在原來的高度
       B.neck.rotation.x = -B.body.rotation.x * 0.5; B.head.rotation.x = -B.body.rotation.x * 0.5 + lp * d.look;
       B.head.rotation.z = -B.body.rotation.z + 0.12 * Math.sin(t * 0.5 + m.seed * 3) * (1 - d.look);
       // 受擊：被打得往後一仰、翅膀一揚
@@ -252,16 +262,6 @@
       if (m.dieK > 0) {
         var k = m.dieK, f = SG.smooth(0, 0.35, k), side = m.seed < 0.5 ? -1 : 1;
         var fall = SG.clamp((k - 0.08) / 0.72, 0, 1);
-        ['L', 'R'].forEach(function (q, i) {
-          var s = i ? 1 : -1;
-          B['sh' + q].rotation.z = SG.lerp(B['sh' + q].rotation.z, s * -0.35, f);
-          B['sh' + q].rotation.y = SG.lerp(B['sh' + q].rotation.y, s * 0.75, f);
-          B['el' + q].rotation.y = SG.lerp(B['el' + q].rotation.y, s * -1.25, f);
-          B['el' + q].rotation.z = SG.lerp(B['el' + q].rotation.z, 0, f);
-          B['wr' + q].rotation.y = SG.lerp(B['wr' + q].rotation.y, s * 1.6, f);
-          B['wr' + q].rotation.z = SG.lerp(B['wr' + q].rotation.z, 0, f);
-          B['tp' + q].rotation.y = SG.lerp(B['tp' + q].rotation.y, s * 0.4, f);
-        });
         B.body.rotation.x += 1.1 * SG.smooth(0, 0.6, k);
         B.body.rotation.z += side * 4.2 * k * k;
         B.head.rotation.y *= 1 - f; B.neck.rotation.y *= 1 - f;
@@ -272,8 +272,70 @@
 
   function flightInit(m) {
     var d = m.data;
-    d.fp = m.seed * 7; d.mode = 0; d.mt = 1.2 + m.seed * 2.5; d.glide = 0; d.h = 0;
+    d.fp = m.seed * 7; d.mode = 0; d.mt = 0; d.left = 2 + Math.floor(m.seed * 4); d.glide = 0; d.gv = 0; d.h = 0; d.bob = 0;
+    d.rate = 2.1; d.amp = d.ampT = 1;
     d.look = 0; d.lookOn = false; d.lookT = 1 + m.seed * 4;
+  }
+
+  /* 回到靜止姿勢。飛羽的骨頭每幀都整個重寫（wingPose），不用重設；第一次順便把它們找出來 */
+  var BASE = 14;
+  function reset(inst) {
+    if (!inst.quills) inst.quills = ['L', 'R'].map(function (k) {
+      var a = []; FG.forEach(function (g) { a.push(inst.bones[g.name + k], inst.bones[g.name + 't' + k]); }); return a;
+    });
+    for (var i = 0; i < BASE; i++) { var b = inst.list[i]; b.rotation.set(0, 0, 0); b.position.copy(inst.rest[b.name]); b.scale.set(1, 1, 1); }
+  }
+
+  /* ====================================================================
+   * 拍翅：一拍 p = 0 翅膀在最高點 → 0.43 最低點 → 1 回到最高點（下拍快、上拍慢）
+   *   下拍：手臂帶頭往下往前，前緣壓低，手掌與羽尖落在後面、被風往上壓彎
+   *   上拍：手腕先彎（還沒到最低點就開始）、手掌往後垂，手肘跟著收，翅膀縮短三成；快到頂點時手肘先開、手掌最後甩開
+   * 姿勢 WP：0 肩上下 1 肩前後 2 肩轉 3 肘上下 4 肘彎 5 腕上下 6 腕彎 7 腕轉 8 掌上下 9 掌彎 10 羽毛收攏（內） 11 羽毛收攏（外）
+   *   上下：往上是正；前後、彎：往後是正；轉：前緣往下是正
+   * ==================================================================== */
+  var WP = new Float32Array(12), GLIDE = [0.17, -0.05, 0, 0.03, -0.16, -0.05, 0.26, 0, -0.03, 0.04, 0.06, 0.08];
+  function beat(p) { p *= TAU; return p + 0.23 * (1 - Math.cos(p)); }
+  function s5(a, b, x) { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * x * (x * (x * 6 - 15) + 10); }
+  function bend(p, a, b, c, e) { p = fract(p); if (p < 0.2) p += 1; return s5(a, b, p) * (1 - s5(c, e, p)); }        // 上拍時的彎曲：a～b 收、c～e 張開
+  function stroke(p, amp, o) {
+    var c = Math.cos(beat(p)), el = bend(p, 0.39, 0.71, 0.73, 1.02), wr = bend(p, 0.32, 0.67, 0.76, 1.09);
+    var l1 = Math.sin(beat(p - 0.02)), l2 = Math.sin(beat(p - 0.05)), l3 = Math.sin(beat(p - 0.08));
+    o[0] = 0.12 + 0.70 * amp * c;
+    o[1] = 0.02 + 0.15 * c + 0.48 * el;
+    o[2] = 0.20 * l1 - 0.04;
+    o[3] = 0.09 * l2 - 0.16 * wr;
+    o[4] = -0.03 - 0.92 * el;
+    o[5] = 0.16 * l2 - 0.30 * wr;
+    o[6] = 0.04 + 1.15 * wr;
+    o[7] = 0.08 * l2 - 0.50 * wr;
+    o[8] = 0.14 * l3 - 0.12 * wr;
+    o[9] = 0.16 * wr;
+    o[10] = el; o[11] = wr;
+  }
+  var TURN = { sh: 0, el: 0, wr: 0, tp: 0 };
+  var LIMP = [-0.30, 0.75, 0, 0.1, -1.25, 0, 1.5, -0.2, 0, 0.3, 1, 1];                                                          // 死亡：收起來
+  function wingPose(B, Q, k, s, o, p, gl, amp, t, die) {
+    var j, b;
+    if (die > 0) for (j = 0; j < o.length; j++) o[j] += (LIMP[j] - o[j]) * die;
+    b = B['sh' + k].rotation; b.order = 'ZYX'; b.set(o[2], s * o[1], s * o[0]);
+    b = B['el' + k].rotation; b.order = 'ZYX'; b.set(0, s * o[4], s * o[3]);
+    b = B['wr' + k].rotation; b.order = 'ZYX'; b.set(o[7], s * o[6], s * o[5]);
+    b = B['tp' + k].rotation; b.order = 'ZYX'; b.set(0, s * o[9], s * o[8]);
+    // 羽毛：越外側越軟、越慢半拍。收翅時各組轉回平行，一根疊著一根，不會散開
+    TURN.sh = o[1]; TURN.el = TURN.sh + o[4]; TURN.wr = TURN.el + o[6]; TURN.tp = TURN.wr + o[9];
+    for (j = 0; j < FG.length; j++) {
+      var g = FG[j], l = Math.sin(beat(p - g.lag)), f = g.fc < 12 ? o[10] : o[11];
+      var push = (0.72 * l + 0.28 * Math.sqrt(l * l + 0.03)) * amp * (1 - gl) + gl * (0.42 + 0.16 * Math.sin(t * 5.2 - 1.1 - g.u));      // 下拍被風往上壓，上拍只往下垂一點
+      push = push * (1 - die) + die * 0.9;
+      var th = g.soft * push + 0.02 * g.u * Math.sin(t * 17 + g.fc * 2.1);
+      var fan = f * (g.phi - (-0.05 + 0.022 * g.fc) - TURN[g.arm]) - g.u * 0.07 * Math.max(0, l) * (1 - gl);
+      // 直接寫四元數：羽尖 = 繞「跟羽毛垂直的橫軸」往上彎；羽根 = 先彎一點、再左右轉開。這些骨頭很多，不經過 three.js 的角度換算
+      var ax = -g.dir[2], az = s * g.dir[0], sn = Math.sin(th * 0.5), q = Q[j * 2 + 1].quaternion;
+      q._x = ax * sn; q._y = 0; q._z = az * sn; q._w = Math.cos(th * 0.5);
+      var sy = Math.sin(s * fan * 0.5), cy = Math.cos(s * fan * 0.5), bw = Math.cos(th * 0.175), bx = Math.sin(th * 0.175) * ax, bz = Math.sin(th * 0.175) * az;
+      q = Q[j * 2].quaternion;
+      q._x = cy * bx + sy * bz; q._y = sy * bw; q._z = cy * bz - sy * bx; q._w = cy * bw;
+    }
   }
 
   /* ====================================================================
@@ -284,14 +346,26 @@
   var NS = 12, NP = 10, COLS = NS * 2 + NP * 4;          // 次級飛羽每根 2 欄、初級飛羽每根 4 欄
   var VV = [-0.14, 0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.85, 1.0];
   function colFc(i) { return i <= NS * 2 ? i * 0.5 : NS + (i - NS * 2) * 0.25; }
-  // 蒙皮：依羽根在手臂上的位置，在 body / sh / el / wr / tp 之間線性插值
+  // 蒙皮：翼前緣跟著手臂（依羽根的位置，在 body / sh / el / wr / tp 之間線性插值）；羽毛跟著自己那一組的兩根骨頭（quills），越靠近羽尖越聽羽尖那根的
   var WK = [[0, { body: 0.65, sh: 0.35 }], [2.2, { sh: 1 }], [4.6, { sh: 0.5, el: 0.5 }], [6.4, { el: 1 }], [11, { el: 1 }], [12, { el: 0.45, wr: 0.55 }],
     [13.5, { wr: 1 }], [16, { wr: 0.7, tp: 0.3 }], [19, { tp: 1 }], [22, { tp: 1 }]];
-  function wingW(fc, k) {
-    for (var i = 0; i < WK.length - 1 && fc > WK[i + 1][0]; i++);
-    var a = WK[i], b = WK[Math.min(i + 1, WK.length - 1)], t = b[0] > a[0] ? SG.clamp((fc - a[0]) / (b[0] - a[0]), 0, 1) : 0, w = {}, out = [], n;
-    for (n in a[1]) w[n] = (w[n] || 0) + a[1][n] * (1 - t);
-    for (n in b[1]) w[n] = (w[n] || 0) + b[1][n] * t;
+  function wingW(fc, vv, k) {
+    var w = {}, out = [], n, i, t;
+    if (vv <= 0) {
+      for (i = 0; i < WK.length - 1 && fc > WK[i + 1][0]; i++);
+      var a = WK[i], b = WK[Math.min(i + 1, WK.length - 1)];
+      t = b[0] > a[0] ? SG.clamp((fc - a[0]) / (b[0] - a[0]), 0, 1) : 0;
+      for (n in a[1]) w[n] = (w[n] || 0) + a[1][n] * (1 - t);
+      for (n in b[1]) w[n] = (w[n] || 0) + b[1][n] * t;
+    } else {
+      for (i = 0; i < FG.length - 2 && fc > FG[i + 1].fc; i++);
+      t = SG.clamp((fc - FG[i].fc) / (FG[i + 1].fc - FG[i].fc), 0, 1);
+      var tip = sm(0.15, 0.95, vv), root = 0.65 * SG.clamp(1 - fc / FG[0].fc, 0, 1);
+      [[FG[i], 1 - t], [FG[i + 1], t]].forEach(function (q) {
+        w[q[0].name] = q[1] * (1 - tip) * (1 - root); w[q[0].name + 't'] = q[1] * tip * (1 - root);
+      });
+      w.body = root;
+    }
     for (n in w) if (w[n] > 0.001) out.push([n === 'body' ? n : n + k, w[n]]);
     out.sort(function (x, y) { return y[1] - x[1]; });
     return out.slice(0, 4);
@@ -319,7 +393,22 @@
     }
     var q = fract(fc), tip = Math.sqrt(Math.max(0, 1 - (2 * q - 1) * (2 * q - 1)));
     if (fc >= NS + NP - 1e-6) tip = 0.75;                      // 最外側那根羽毛的外緣
-    return { root: root, dir: [Math.sin(phi), 0, -Math.cos(phi)], L: L * (1 - depth * (1 - tip)), le: le, t: t, pri: fc > NS };
+    return { root: root, phi: phi, dir: [Math.sin(phi), 0, -Math.cos(phi)], L: L * (1 - depth * (1 - tip)), le: le, t: t, pri: fc > NS };
+  }
+  /* 飛羽的骨頭：每邊 9 組，每組兩根 —— 羽根（跟著手臂，管張開與收攏）、羽尖（在羽毛三分之一的地方，管彎曲）。
+   * u = 0 最內側 … 1 最外側；soft = 被風壓彎多少（弧度），lag = 比手臂慢幾拍 */
+  var FG = [[1.5, 'sh'], [4.5, 'sh'], [7.5, 'el'], [10.5, 'el'], [13.5, 'wr'], [15.5, 'wr'], [17.5, 'wr'], [19.5, 'tp'], [21.5, 'tp']].map(function (q, i) {
+    var f = feather(q[0]), u = q[0] / (NS + NP);
+    return { name: 'q' + i, fc: q[0], arm: q[1], root: f.root, dir: f.dir, phi: f.phi, L: f.L, u: u, soft: 0.14 + 0.36 * u * u, lag: 0.03 + 0.07 * u };
+  });
+  function quills(M) {
+    [-1, 1].forEach(function (s) {
+      var k = s < 0 ? 'L' : 'R';
+      FG.forEach(function (g) {
+        var r = g.root, l = g.L * 0.34;
+        M.bone(g.name + k, g.arm + k, [s * r[0], r[1], r[2]]).bone(g.name + 't' + k, g.name + k, [s * (r[0] + g.dir[0] * l), r[1], r[2] + g.dir[2] * l]);
+      });
+    });
   }
   function wing(M, s, top) {
     var k = s < 0 ? 'L' : 'R', F = [], nv = VV.length - 1;
@@ -337,7 +426,7 @@
       if (!top) p[1] -= 0.0025 * sm(-0.14, 0.05, vv);              // 下面稍微往下（前緣兩面相接）
       p[0] *= s;
       out.p = p;
-      out.bones = wingW(fc, k);
+      out.bones = wingW(fc, vv, k);
       out.mat = 'wingf';
       out.ao = 0.75 + 0.25 * sm(-0.1, 0.5, vv);
       // 羽色
