@@ -6,8 +6,8 @@
  *   duel.update(dt, t, st)       st = { wind, storm, flash, rune（都是 0..1）, runeCol:[r,g,b], reach, foe }；reach = 玩家的火沿著地上的符文漫了多遠（0 = 沒有、1 = 到牠腳下），foe = 牠的電從另一頭漫過來多遠
  *   duel.sun                     太陽方向（從場地指向太陽）
  *   duel.hand                    set(姿勢)、aim、charge、strain、push、update(dt, cam, wind)、tip；sync(cam)＝鏡頭定案後重算杖尖
- *   duel.scroll                  take() → { group, width, write, set, free }，最多同時兩支
- *   duel.loot                    burst、vacuum、clear；duel.feathers.burst(pos, n, vel)
+ *   duel.scroll                  take() → { mid, head, write, launch, pose, at, set, free }，最多同時兩支
+ *   duel.loot                    burst(從哪裡, 幾個, { aim(落點, 0..1) → 飛幾秒, big, gems, size, span, spin })、vacuum、clear；duel.feathers.burst(pos, n, vel)
  *   duel.fires                   火盆的位置（世界座標）
  *   duel.reset()                 財寶、卷軸、羽毛、手、天候全部回到剛載入的樣子；light(false) 會自己呼叫
  *
@@ -1021,17 +1021,23 @@ float crease(vec3 c, vec3 d, vec3 o, float k){ vec3 q = vR - c; k *= smoothstep(
   };
 
   /* ==================== 羊皮紙卷軸 ====================
-   * 一支一個網格：中間的紙、左右兩捲紙、兩根木軸（金頭）、緞帶與蠟封，全部由著色器依 open 變形。
-   * 種類（aS.x）：0 攤開的紙、1 捲起來的紙、2 木軸、3 緞帶、4 蠟封。aS.y = 哪一邊（-1、1），aS.zw = 表面座標 */
-  const PAPER_W = .74, PAPER_H = .30;                                    // 攤開後紙的半寬、半高
+   * 一支一個網格：紙、兩捲沒攤完的紙、兩根木軸（金頭）、緞帶與蠟封。形狀由一條「脊線」決定：NS 個點，每一點有位置（uC）與紙高的方向（uB，長度＝半高），紙沿著它長出來。
+   *   launch(o)   排好路線：從鞍旁竄出來 → 先甩向另一邊、翻過頭頂 → 從 side 那一側貼著鏡頭掃進來 → 最後一段路就是攤開後的弧（兩頭近、中間遠，把視野包住）
+   *   pose(…)     紙帶像蛇一樣順著路線走，後面那一捲邊走邊放紙；到位時繃緊，波從頭傳到尾、兩頭彈一下，之後只剩風吹的起伏
+   *   at(x, y)    紙面上某一點的世界座標（x、y 都是 -1..1），火星、火舌從這裡出來
+   * 種類（aS.x）：0 紙、1 捲起來的紙、2 木軸、3 緞帶、4 蠟封。aS.y = 哪一頭（-1 左、1 右）；position 只拿來放形狀參數，不是座標。
+   * 片段著色器裡的花紋用「設計尺寸」（半寬 QW、半高 QH）算，跟實際放多大無關。 */
+  const NS = 9, QW = .74, QH = .30, PAPER_H = .53, ARC = { x: 1.17, near: 1.45, far: 2.20, y: .10 };      // ARC：玩家眼前的弧，兩頭與中間各離眼睛多遠
   const scrolls = [];
+  /* 金頭的輪廓：[高度, 半徑, 法線的上下分量]，設計尺寸 */
+  const KNOB = [[.318, .0125, 0], [.322, .0215, -.7], [.330, .0215, .6], [.334, .0120, .3], [.342, .0120, -.3], [.348, .0215, -.75], [.358, .0290, -.25], [.369, .0285, .35], [.380, .0195, .8], [.386, .0090, .6], [.391, .0100, .1], [.399, .0055, .8], [.404, .0004, 1]];
   function scrollGeo() {
-    const S = [], I = [], P = [], grid = (nu, nv, fn) => { const b = S.length / 4; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const o = fn(i / nu, j / nv); S.push(...o); P.push(0, 0, 0); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = b + j * (nu + 1) + i, c = a + nu + 1; I.push(a, a + 1, c, a + 1, c + 1, c); } };
-    grid(18, 2, (u, v) => [0, 0, u * 2 - 1, v * 2 - 1]);
-    [-1, 1].forEach(s => { grid(9, 1, (u, v) => [1, s, u, v * 2 - 1]); });
-    const N = 9; [-1, 1].forEach(s => grid(7, N, (u, v) => [2, s, u, v * N]));
+    const S = [], I = [], P = [], grid = (nu, nv, fn) => { const b = S.length / 4; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const o = fn(i / nu, j / nv, j); S.push(o[0], o[1], o[2], o[3]); P.push(o[4] || 0, o[5] || 0, o[6] || 0); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = b + j * (nu + 1) + i, c = a + nu + 1; I.push(a, a + 1, c, a + 1, c + 1, c); } };
+    grid(44, 8, (u, v) => [0, 0, u * 2 - 1, v * 2 - 1]);
+    const CAP = [[-1, .25], [-1, 1], [1, 1], [1, .25]]; [-1, 1].forEach(s => { grid(16, 1, (u, v) => [1, s, u, v * 2 - 1, 1]); [0, 2].forEach(k => grid(16, 1, (u, v, j) => [1, s, u, CAP[k + j][0], CAP[k + j][1], 1])); });
+    const rod = KNOB.map(k => [-k[0], k[1], -k[2]]).reverse().concat(KNOB); [-1, 1].forEach(s => grid(12, rod.length - 1, (u, v, j) => [2, s, u, 0, rod[j][0], rod[j][1], rod[j][2]]));
     grid(12, 1, (u, v) => [3, 0, u, v * 2 - 1]); grid(9, 2, (u, v) => [4, 0, u, v]);
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('aS', new T.Float32BufferAttribute(S, 4)); g.setIndex(I); g.boundingSphere = new T.Sphere(new V3(), 1.2); return g;
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('aS', new T.Float32BufferAttribute(S, 4)); g.setIndex(I); g.boundingSphere = new T.Sphere(new V3(), 30); return g;
   }
   function scrollMat(u) {
     const X = SG.assets.tex, m = new T.MeshStandardMaterial({ roughness: 1, metalness: 1, side: T.DoubleSide });
@@ -1039,26 +1045,40 @@ float crease(vec3 c, vec3 d, vec3 o, float k){ vec3 q = vR - c; k *= smoothstep(
     m.onBeforeCompile = s => {
       bind(s.uniforms, u); s.uniforms.tPage = { value: X.tex_manuscript_col }; s.uniforms.tBark = { value: X.det_bark };
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-attribute vec4 aS; varying vec4 vS; varying vec3 vL; uniform vec4 uSt; uniform float uTime, uSway;
-const float W0 = ${f(PAPER_W)}, H0 = ${f(PAPER_H)};
-/* 紙的形狀：靠近木軸的地方往前捲，中間鼓一點、有風吹的波 */
-vec3 sheet(vec2 q, float hw, float R){
-  float op = uSt.x, x = q.x * hw, e = smoothstep(0.72, 1.0, abs(q.x)); float z = -R * 0.9 * (1.0 - e * e) + 0.030 * op * cos(q.x * 1.57) - 0.012 * op;
-  z += op * (0.010 * sin(q.x * 5.0 + uTime * 1.7) + 0.006 * sin(q.x * 9.0 - uTime * 2.6 + q.y * 2.0)) * (1.0 - e) * (0.4 + uSway);
-  z += op * 0.016 * q.y * q.y * sin(q.x * 3.3 + 0.8); return vec3(x, q.y * H0 * (1.0 + 0.012 * sin(q.x * 11.0) + 0.008 * sin(q.x * 27.0 + 1.0)), z);
+attribute vec4 aS; varying vec4 vS; varying vec3 vL; uniform vec4 uSt; uniform float uTime, uSway; uniform vec3 uC[${NS}], uB[${NS}];
+vec3 cr(vec3 a, vec3 b, vec3 c, vec3 d, float t){ return b + 0.5 * t * ((c - a) + t * ((2.0 * a - 5.0 * b + 4.0 * c - d) + t * (3.0 * (b - c) + d - a))); }
+vec3 dr(vec3 a, vec3 b, vec3 c, vec3 d, float t){ return 0.5 * ((c - a) + t * (2.0 * (2.0 * a - 5.0 * b + 4.0 * c - d) + 3.0 * t * (3.0 * (b - c) + d - a))); }
+/* 脊線上的一點：位置、往右的切線（沒有正規化）、紙高的方向 */
+void spine(float s, out vec3 P, out vec3 D, out vec3 B){
+  s = clamp(s, 0.0, ${f(NS - 1.001)}); int i = int(s); float t = s - float(i); vec3 b = uC[i], c = uC[i + 1], a = i > 0 ? uC[i - 1] : 2.0 * b - c, d = i < ${NS - 2} ? uC[i + 2] : 2.0 * c - b;
+  P = cr(a, b, c, d, t); D = dr(a, b, c, d, t); B = mix(uB[i], uB[i + 1], t * t * (3.0 - 2.0 * t));
+}
+/* 紙離開脊線多遠：風吹的波、上下緣往外翹、破角捲得更多 */
+float bil(vec2 q){
+  float e = smoothstep(0.80, 1.0, abs(q.x)), c = abs(q.y), z = (0.052 * sin(q.x * 6.0 + uTime * 1.5 + q.y * 0.6) + 0.026 * sin(q.x * 13.0 - uTime * 2.3 + q.y * 1.6)) * (1.0 - e) * (0.35 + uSway);
+  z += c * c * c * (0.150 + 0.075 * sin(q.x * 3.1 + uTime * 0.7 + q.y) + 0.030 * sin(q.x * 11.0 + q.y * 3.0)) * (1.0 - 0.75 * e); return z + 0.030 * q.y * sin(q.x * 3.3 + 0.8) * (1.0 - e);
 }`)
         .replace('#include <beginnormal_vertex>', `
-float op = uSt.x, hw = mix(0.040, W0, op), R = mix(0.044, 0.021, op); vec3 pp, objectNormal; vS = aS; float sd = aS.y;
-if (aS.x < 0.5) { pp = sheet(aS.zw, hw, R); vec3 dx = sheet(aS.zw + vec2(0.01, 0.0), hw, R) - pp, dy = sheet(aS.zw + vec2(0.0, 0.01), hw, R) - pp; objectNormal = normalize(cross(dx, dy) + vec3(0.0, 0.0, 1e-7)); }
-else if (aS.x < 1.5) { float a = aS.z * 6.2831853; vec2 c = vec2(cos(a), sin(a)); float rr = R * (1.0 + 0.05 * sin(a * 2.0 + sd)); pp = vec3(sd * hw + c.x * rr, aS.w * H0 * (0.992 + 0.006 * sin(a * 3.0)), c.y * rr); objectNormal = vec3(c.x, 0.0, c.y); }
-else if (aS.x < 2.5) {
-  float a = aS.z * 6.2831853; vec2 c = vec2(cos(a), sin(a)); int k = int(aS.w + 0.5);
-  float y = k == 0 ? -0.425 : k == 1 ? -0.418 : k == 2 ? -0.395 : k == 3 ? -0.372 : k == 4 ? -0.362 : k == 5 ? 0.362 : k == 6 ? 0.372 : k == 7 ? 0.395 : k == 8 ? 0.418 : 0.425;
-  float r = k == 0 || k == 9 ? 0.001 : k == 1 || k == 8 ? 0.0155 : k == 2 || k == 7 ? 0.0235 : k == 3 || k == 6 ? 0.012 : 0.0125; float ny = k < 2 ? -1.0 : k > 7 ? 1.0 : k == 2 ? -0.3 : k == 7 ? 0.3 : 0.0;
-  pp = vec3(sd * hw + c.x * r, y, c.y * r); objectNormal = normalize(vec3(c.x, ny, c.y));
-} else if (aS.x < 3.5) { float a = aS.z * 6.2831853; vec2 c = vec2(cos(a), sin(a)); float k = 1.0 - smoothstep(0.0, 0.10, op); pp = vec3(sign(c.x) * 0.041 * smoothstep(0.0, 0.25, abs(c.x)) + c.x * 0.0475, 0.03 + aS.w * 0.022 + 0.003 * sin(a * 2.0), c.y * 0.0475); pp = mix(vec3(0.0, -0.1 * op * 10.0, 0.05), pp, k) * step(0.001, k); objectNormal = normalize(vec3(c.x * 0.5, 0.0, c.y)); }
-else { float a = aS.z * 6.2831853, k = 1.0 - smoothstep(0.0, 0.10, op), r = aS.w < 0.25 ? 0.0 : (0.034 + 0.0035 * sin(a * 3.0 + 1.0) + 0.002 * sin(a * 7.0)) * (aS.w > 0.75 ? 1.0 : 0.86); pp = vec3(cos(a) * r + 0.012, 0.03 + sin(a) * r, 0.049 + (aS.w > 0.75 ? 0.0 : 0.0075)) * step(0.001, k); objectNormal = aS.w > 0.75 ? normalize(vec3(cos(a), sin(a), 0.5)) : vec3(0.0, 0.0, 1.0); }
-vL = pp;`)
+float op = uSt.x; vec3 pp, objectNormal, sP, sD, sB; vS = aS; float sd = aS.y;
+spine(aS.x < 0.5 ? (aS.z * 0.5 + 0.5) * ${f(NS - 1)} : aS.x < 2.5 ? (sd * 0.5 + 0.5) * ${f(NS - 1)} : ${f((NS - 1) / 2)}, sP, sD, sB);
+float hh = length(sB), hk = hh / ${f(PAPER_H)}, dl = max(length(sD), 1e-4); vec3 tD = sD / dl, tB = sB / hh, tN = normalize(cross(tD, tB) + vec3(0.0, 1e-6, 0.0));
+float R = mix(0.066, 0.088, op) * hk;
+if (aS.x < 0.5) {
+  vec2 q = aS.zw; float amp = hk * op, h0 = bil(q), hx = (bil(q + vec2(0.01, 0.0)) - h0) * 100.0 * amp, hy = (bil(q + vec2(0.0, 0.01)) - h0) * 100.0 * amp;
+  pp = sP + sB * q.y * (1.0 + 0.012 * sin(q.x * 11.0) + 0.008 * sin(q.x * 27.0 + 1.0)) + tN * h0 * amp;
+  objectNormal = normalize(tN - tD * hx / (dl * ${f((NS - 1) / 2)}) - tB * hy / hh); vL = vec3(q.x * op * ${f(QW)}, q.y * ${f(QH)}, 0.0);
+} else if (aS.x < 1.5) {
+  float a = aS.z * 6.2831853, rr = position.x * (1.0 + 0.05 * sin(a * 2.0 + sd)); vec2 c = vec2(cos(a), sin(a)); vec3 o = tD * c.x + tN * c.y;
+  pp = sP + tN * R * 0.94 + o * R * rr + sB * aS.w * (0.985 + 0.010 * sin(a * 3.0)); objectNormal = position.y > 0.5 ? tB * aS.w : o; vL = vec3(c.x * rr * 0.044, aS.w * ${f(QH)}, c.y * rr * 0.044);
+} else if (aS.x < 2.5) {
+  float a = aS.z * 6.2831853, k = ${f(PAPER_H / QH)} * hk; vec2 c = vec2(cos(a), sin(a)); vec3 o = tD * c.x + tN * c.y;
+  pp = sP + tN * R * 0.94 + o * position.y * k * 1.12 + tB * position.x * k; objectNormal = normalize(o * (1.0 - abs(position.z)) + tB * position.z + o * 0.05); vL = vec3(c.x * position.y, position.x, c.y * position.y);
+} else {
+  float a = aS.z * 6.2831853, k = 1.0 - smoothstep(0.0, 0.10, op); vec2 c = vec2(cos(a), sin(a)); vec3 l, n;
+  if (aS.x < 3.5) { l = vec3(sign(c.x) * 0.041 * smoothstep(0.0, 0.25, abs(c.x)) + c.x * 0.0475, 0.03 + aS.w * 0.022 + 0.003 * sin(a * 2.0), 0.044 + c.y * 0.0475); n = normalize(vec3(c.x * 0.5, 0.0, c.y)); }
+  else { float r = aS.w < 0.25 ? 0.0 : (0.034 + 0.0035 * sin(a * 3.0 + 1.0) + 0.002 * sin(a * 7.0)) * (aS.w > 0.75 ? 1.0 : 0.86); l = vec3(cos(a) * r + 0.012, 0.03 + sin(a) * r, 0.093 + (aS.w > 0.75 ? 0.0 : 0.0075)); n = aS.w > 0.75 ? normalize(vec3(cos(a), sin(a), 0.5)) : vec3(0.0, 0.0, 1.0); }
+  pp = sP + (tD * l.x + tB * l.y + tN * l.z) * k * hk * 1.55; objectNormal = tD * n.x + tB * n.y + tN * n.z; vL = l;
+}`)
         .replace('#include <begin_vertex>', 'vec3 transformed = pp;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec4 vS; varying vec3 vL; uniform vec4 uSt; uniform sampler2D tText, tPage, tBark, tNoise; uniform float uTime, uKind; float gH = 0.0, gR = 0.8, gM = 0.0; vec3 gE = vec3(0.0);`)
@@ -1066,63 +1086,98 @@ varying vec4 vS; varying vec3 vL; uniform vec4 uSt; uniform sampler2D tText, tPa
 {
   vec3 c; float op = uSt.x, ink = uSt.y, burn = uSt.z, body = uSt.w;
   if (vS.x < 1.5) {
-    bool flat0 = vS.x < 0.5; vec2 q = flat0 ? vec2(vL.x / ${f(PAPER_W)}, vS.w) : vec2(vS.y * (0.94 + 0.05 * vS.z), vS.w);
+    bool flat0 = vS.x < 0.5; vec2 q = flat0 ? vec2(vL.x / ${f(QW)}, vS.w) : vec2(vS.y * (0.94 + 0.39 * vS.z), vS.w);
     vec2 uv = q * 0.5 + 0.5; vec3 n = texture2D(tNoise, q * vec2(0.62, 0.27) + 0.2).rgb, n2 = texture2D(tNoise, q * vec2(2.6, 1.05) + 0.7).rgb, fb = texture2D(tNoise, vL.xy * vec2(2.0, 9.0)).rgb;
     // 邊緣破損、焦黑：紙邊不是直線，缺角
-    float ey = (1.0 - abs(q.y)) * ${f(PAPER_H)}, tear = 0.004 + 0.020 * smoothstep(0.52, 0.72, n2.r) + 0.034 * smoothstep(0.60, 0.74, n.g); if (ey < tear) discard;
-    float ed = ey - tear;
+    float ey = (1.0 - abs(q.y)) * ${f(QH)}, tear = 0.004 + 0.020 * smoothstep(0.52, 0.72, n2.r) + 0.034 * smoothstep(0.60, 0.74, n.g); if (flat0 && ey < tear) discard;
+    float ed = flat0 ? ey - tear : 1.0;
     // 燒掉：從四周往中間，邊上一圈餘燼
-    if (burn > 0.0) { float b = 1.08 - 0.42 * max(abs(q.x) * 0.9, abs(q.y)) + (n.r - 0.5) * 1.1 + (n2.g - 0.5) * 0.45 - burn * 1.95; if (b < 0.0) discard; gE += vec3(3.0, 1.15, 0.28) * smoothstep(0.10, 0.0, b) + vec3(1.2, 0.30, 0.05) * smoothstep(0.24, 0.05, b); ed = min(ed, b * 0.16); }
-    vec3 pg = pow(texture2D(tPage, vec2(uv.x * 0.96 + 0.02, uv.y * 0.40 + 0.30), 5.0).rgb, vec3(1.0));
-    vec3 paper = mix(vec3(0.400, 0.250, 0.115), vec3(0.640, 0.455, 0.245), smoothstep(0.30, 0.68, n.r * 0.7 + n2.b * 0.35)) * (0.86 + 0.26 * fb.g) * mix(vec3(1.0), pg * 1.9, 0.18);
+    if (burn > 0.0) { float b = 1.08 - 0.42 * max(min(abs(q.x), 1.0) * 0.9, abs(q.y)) + (n.r - 0.5) * 1.1 + (n2.g - 0.5) * 0.45 - burn * 1.95; if (b < 0.0) discard; gE += vec3(1.55, 0.52, 0.10) * smoothstep(0.030, 0.0, b) + vec3(0.62, 0.13, 0.018) * smoothstep(0.11, 0.015, b); ed = min(ed, b * 0.10); }
+    vec3 pg = pow(texture2D(tPage, vec2(uv.x * 0.96 + 0.02, uv.y * 0.40 + 0.30), 5.0).rgb, vec3(1.0)), fine = texture2D(tNoise, q * vec2(9.0, 3.8) + 0.3).rgb, fib = texture2D(tNoise, q * vec2(17.0, 21.0) + 0.1).rgb; if (!flat0) fb = mix(vec3(0.5), fb, 0.22);
+    vec3 paper = mix(vec3(0.400, 0.250, 0.115), vec3(0.640, 0.455, 0.245), smoothstep(0.30, 0.68, n.r * 0.7 + n2.b * 0.35)) * (0.86 + 0.26 * fb.g) * (0.86 + 0.28 * fine.r) * (0.88 + 0.24 * fib.g) * mix(vec3(1.0), pg * 1.9, 0.18);
     paper *= 1.0 - 0.22 * smoothstep(0.55, 0.70, n2.g); paper = mix(paper, vec3(0.21, 0.125, 0.060), smoothstep(0.60, 0.70, n.b) * 0.35);                 // 水漬、茶色斑
     float scorch = smoothstep(0.050, 0.004, ed + (n2.b - 0.5) * 0.020); paper = mix(paper, vec3(0.115, 0.058, 0.026), scorch * 0.80); paper = mix(paper, vec3(0.012, 0.008, 0.006), smoothstep(0.012, 0.001, ed));
-    gR = 0.86; gH = (n2.r - 0.5) * 0.0020 + (fb.r - 0.5) * 0.0007; c = paper;
+    gR = 0.86; gH = (n2.r - 0.5) * 0.0050 + (fb.r - 0.5) * 0.0012 + (fine.g - 0.5) * 0.0024 + (fib.r - 0.5) * 0.0011; c = paper;
     if (flat0) {
-      bool face = gl_FrontFacing; float side = 1.0 - smoothstep(0.80, 0.97, abs(q.x)); c *= 0.40 + 0.60 * side; c *= 0.86 + 0.16 * cos(q.x * 6.5 + 0.6) * (1.0 - q.y * q.y * 0.4);                                       // 快捲進去的地方照不到光
+      bool face = gl_FrontFacing; float side = 1.0 - smoothstep(0.86, 0.98, abs(vS.z)) * op; c *= 0.46 + 0.54 * side;                                       // 快捲進去的地方照不到光
       if (face) {
         // 飾邊：兩道細線與四角的卷草，畫在紙上、褪了色
-        vec2 b2 = vec2((1.0 - abs(q.x)) * ${f(PAPER_W)}, (1.0 - abs(q.y)) * ${f(PAPER_H)}); float bd = min(b2.x - 0.115, b2.y - 0.052), ln = smoothstep(0.0030, 0.0012, abs(bd)) + 0.7 * smoothstep(0.0020, 0.0006, abs(bd - 0.011)); vec2 cn = b2 - vec2(0.115, 0.052) - 0.035; float cr = length(cn); ln += 0.8 * smoothstep(0.0028, 0.001, abs(cr - 0.024 - 0.008 * sin(atan(cn.y, cn.x) * 3.0))) * step(bd, 0.09);
+        vec2 b2 = vec2((1.0 - abs(q.x)) * ${f(QW)}, (1.0 - abs(q.y)) * ${f(QH)}); float bd = min(b2.x - 0.115, b2.y - 0.052), ln = smoothstep(0.0030, 0.0012, abs(bd)) + 0.7 * smoothstep(0.0020, 0.0006, abs(bd - 0.011)); vec2 cn = b2 - vec2(0.115, 0.052) - 0.035; float cr = length(cn); ln += 0.8 * smoothstep(0.0028, 0.001, abs(cr - 0.024 - 0.008 * sin(atan(cn.y, cn.x) * 3.0))) * step(bd, 0.09);
         ln *= step(-0.004, bd) * smoothstep(0.25, 0.5, n2.b + 0.1); c = mix(c, vec3(0.20, 0.085, 0.035), min(ln, 1.0) * 0.62);
-        // 字：由中間往兩邊燒出來。剛燒到的地方發亮，冷了變成深色墨水加金邊
-        float e = texture2D(tText, uv).r, sharp = smoothstep(0.55, 0.70, e), rim = smoothstep(0.27, 0.42, e) * (1.0 - sharp), halo = smoothstep(0.02, 0.45, e);
-        float fr = ink * 1.32 - abs(q.x) - (n2.r - 0.5) * 0.16, on = smoothstep(0.0, 0.03, fr), hot = on * exp(-max(fr, 0.0) * 4.2) * (1.0 - smoothstep(0.93, 1.0, ink)) + on * (1.0 - smoothstep(0.80, 1.0, ink)) * 0.35;
-        c = mix(c, vec3(0.022, 0.012, 0.010), sharp * on * 0.96); vec3 gold = vec3(0.90, 0.50, 0.12); c = mix(c, gold, rim * on * (1.0 - min(hot, 1.0))); gM = rim * on * 0.92 * (1.0 - min(hot, 1.0)); gR = mix(gR, 0.34, rim * on); gH += (sharp + rim) * on * 0.0016;
-        c = mix(c, c * vec3(0.50, 0.32, 0.20), halo * on * (1.0 - sharp) * (1.0 - rim) * 0.65);                                                    // 字的四周燙黃
-        float core = smoothstep(0.62, 0.95, e); gE += (mix(vec3(0.80, 0.115, 0.008), vec3(1.75, 0.50, 0.050), core) * (sharp + rim * 0.5) + vec3(0.50, 0.085, 0.008) * halo * halo) * hot; gE += gold * rim * on * (1.0 - min(hot, 1.0)) * (0.22 + 0.06 * sin(uTime * 2.0 + q.x * 5.0));
+        // 字：由中間往兩邊燒出來。剛燒到的地方發亮，冷了變成浮在紙上的金字：四周一圈焦黑、右下有影子
+        float e = texture2D(tText, uv).r, es = texture2D(tText, uv + vec2(-0.0075, 0.0210)).r, sharp = smoothstep(0.50, 0.60, e), rim = smoothstep(0.24, 0.38, e) * (1.0 - sharp), halo = smoothstep(0.02, 0.45, e);
+        float fr = ink * 1.32 - abs(q.x) - (n2.r - 0.5) * 0.16, on = smoothstep(0.0, 0.03, fr) * (1.0 - smoothstep(0.0, 0.17, burn)), hot = on * exp(-max(fr, 0.0) * 4.2) * (1.0 - smoothstep(0.93, 1.0, ink)) + on * (1.0 - smoothstep(0.80, 1.0, ink)) * 0.35, cold = 1.0 - min(hot, 1.0);
+        c = mix(c, c * vec3(0.50, 0.32, 0.20), halo * on * 0.65); c *= 1.0 - 0.62 * smoothstep(0.30, 0.62, es) * on * (1.0 - sharp);                       // 字的四周燙黃、底下的影子
+        c = mix(c, vec3(0.040, 0.017, 0.010), rim * on * 0.92);
+        vec3 gold = mix(vec3(0.66, 0.235, 0.034), vec3(1.0, 0.575, 0.150), smoothstep(-0.62, 0.55, q.y + (fine.r - 0.5) * 0.25)) * (0.80 + 0.40 * n2.b); float mt = sharp * on * cold;
+        c = mix(c, gold, sharp * on); gM = mt * 0.90; gR = mix(gR, 0.30 + 0.16 * fine.b, mt); gH += smoothstep(0.30, 0.86, e) * on * 0.0170 - rim * on * 0.0020;
+        float core = smoothstep(0.62, 0.95, e); gE += (mix(vec3(0.62, 0.090, 0.006), vec3(1.30, 0.37, 0.040), core) * (sharp + rim * 0.5) + vec3(0.36, 0.060, 0.006) * halo * halo) * hot; gE += gold * mt * (0.20 + 0.05 * sin(uTime * 2.0 + q.x * 5.0));
       } else c *= 0.72;
-    } else { float lay = abs(fract(length(vL.xz - vec2(vS.y * 0.0, 0.0)) * 220.0) - 0.5); c *= 0.80 + 0.25 * n.b; }
+    } else { float lr = length(vL.xz) * 22.7; c *= 0.74 + 0.22 * n.b; if (lr < 0.93) c *= 0.35 + 0.65 * smoothstep(0.2, 0.7, abs(fract(lr * 7.0 + vS.z) - 0.5) * 2.0); }      // 捲紙的兩端看得到一層一層
   } else if (vS.x < 2.5) {
-    float ay = abs(vL.y), gold = smoothstep(0.360, 0.364, ay); vec3 b = texture2D(tBark, vec2(vS.z * 0.5, vL.y * 2.2)).rgb, n = texture2D(tNoise, vec2(vS.z * 2.0, vL.y * 9.0)).rgb; c = mix(vec3(0.095, 0.042, 0.020) * (0.6 + 0.9 * b.g), vec3(0.78, 0.50, 0.17) * (0.62 + 0.62 * n.r), gold); gM = gold; gR = mix(0.46, 0.27 + 0.25 * n.g, gold); gH = (b.r - 0.5) * 0.0010 * (1.0 - gold);
-    if (burn > 0.0) { float bb = 0.95 + (n.r - 0.5) * 0.8 - burn * 1.45; if (bb < 0.0) discard; gE += vec3(3.0, 1.15, 0.28) * smoothstep(0.12, 0.0, bb); }
+    float ay = abs(vL.y), gold = smoothstep(0.3175, 0.3195, ay); vec3 b = texture2D(tBark, vec2(vS.z * 0.5, vL.y * 2.2)).rgb, n = texture2D(tNoise, vec2(vS.z * 2.0, vL.y * 9.0)).rgb; c = mix(vec3(0.095, 0.042, 0.020) * (0.6 + 0.9 * b.g), vec3(0.78, 0.50, 0.17) * (0.62 + 0.62 * n.r), gold); gM = gold; gR = mix(0.46, 0.27 + 0.25 * n.g, gold); gH = (b.r - 0.5) * 0.0010 * (1.0 - gold);
+    if (burn > 0.0) { float bb = 0.95 + (n.r - 0.5) * 0.8 - burn * 1.45; if (bb < 0.0) discard; gE += vec3(2.3, 0.86, 0.20) * smoothstep(0.12, 0.0, bb); }
   } else if (vS.x < 3.5) { vec3 n = texture2D(tNoise, vec2(vS.z * 3.0, vS.w * 0.4)).rgb; c = mix(vec3(0.060, 0.030, 0.092), vec3(0.115, 0.062, 0.165), n.g) * (0.75 + 0.5 * smoothstep(0.0, 1.0, abs(vS.w))); gR = 0.42; }
   else { vec2 q = (vL.xy - vec2(0.012, 0.03)) / 0.030; float r = length(q), a = atan(q.y, q.x), n = texture2D(tNoise, q * 0.4).r, mk = min(abs(r - 0.72), min(abs(q.x) + step(0.55, abs(q.y)), abs(abs(q.y) - 0.28 + abs(q.x) * 0.5) + step(0.45, abs(q.x)))); float st = smoothstep(0.09, 0.03, mk); c = vec3(0.235, 0.020, 0.016) * (0.75 + 0.5 * n) * (1.0 - 0.35 * st); gR = 0.34 + 0.1 * n; gH = -st * 0.0016 + n * 0.0014; }
   diffuseColor.rgb = c * body;
 }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gM;').replace('#include <normal_fragment_maps>', BUMP('gH'))
         // 卷軸永遠背對夕陽：正面自己要有一點亮度，字才讀得到（像紙透光）；背光時透出暖色
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gE + (vS.x < 1.5 ? (diffuseColor.rgb * vec3(0.52, 0.42, 0.30) * (0.35 + 0.65 * uSt.x) + vec3(0.20, 0.080, 0.018) * smoothstep(0.55, 1.0, abs(vS.w)) * step(vS.x, 0.5)) * (1.0 - gM) : vec3(0.0));')
+        .replace('#include <emissivemap_fragment>', `
+if (vS.x < 1.5) { float key = dot(normal, normalize(vec3(-0.62, 0.42, 0.66))), up = vS.x < 0.5 ? smoothstep(0.55, 0.95, abs(vS.w)) : 0.0; diffuseColor.rgb *= mix(0.42, 1.20, smoothstep(0.18, 0.97, key)) * (1.0 - 0.30 * up * uSt.x); }      // 摺痕、弧面的明暗：光從左上來；翹起來的邊壓暗底下
+` + 'totalEmissiveRadiance += gE + (vS.x < 1.5 ? (diffuseColor.rgb * vec3(0.52, 0.42, 0.30) * (0.35 + 0.65 * uSt.x) + vec3(0.20, 0.080, 0.018) * smoothstep(0.55, 1.0, abs(vS.w)) * step(vS.x, 0.5)) * (1.0 - gM) : vec3(0.0));')
         .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.9));')
         .replace('#include <fog_fragment>', '');
     };
     return m;
   }
-  const TW = 640, TH = 256, TFONT = "'Cinzel','Trajan Pro','Palatino Linotype','Book Antiqua','Times New Roman',serif";
+  const TW = 896, TH = 360, TFONT = "'Cinzel','Trajan Pro','Palatino Linotype','Book Antiqua','Times New Roman',serif";
   let tcv = null, tcg = null;
-  /* 字畫進單通道貼圖：清楚一半、光暈一半。數字太長就壓窄，不縮小高度 */
+  /* 字畫進單通道貼圖：清楚一半、光暈一半。數字太長就壓窄，不縮小高度。後面一圈放射的光芒（尖的長短交錯），細的地方只會燙成焦線 */
   function writeText(s, o) {
     if (!tcv) { tcv = canvas(TW, TH); tcg = tcv.getContext('2d', { willReadFrequently: true }); }
-    const g = tcg, mul = o.kind === 'mul'; let txt = String(o.text); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, TW, TH); g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-    const draw = (t, size, x, y, sx) => { g.setTransform(sx || 1, 0, 0, 1, x, y); g.font = '900 ' + size + 'px ' + TFONT; g.fillText(t, 0, 0); g.strokeStyle = '#fff'; g.lineWidth = size * .022; g.lineJoin = 'round'; g.strokeText(t, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); };
+    const g = tcg, mul = o.kind === 'mul', cx = TW / 2, cy = TH / 2; let txt = String(o.text), half = 0; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, TW, TH); g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     const wide = (t, size) => { g.font = '900 ' + size + 'px ' + TFONT; return g.measureText(t).width; };
-    if (mul) { const num = txt.replace(/^[×xX]/, ''), a = 200, x = 74, w = wide(num, a), tot = x + 26 + w, k = Math.min(1, 430 / tot), x0 = (TW - tot * k) / 2, cy = 124; g.lineCap = 'butt'; g.strokeStyle = '#fff'; g.lineWidth = 21 * k; [[-1, 1], [1, 1]].forEach(q => { g.beginPath(); g.moveTo(x0 + 37 * k - q[0] * 33 * k, cy + 14 - 33 * k); g.lineTo(x0 + 37 * k + q[0] * 33 * k, cy + 14 + 33 * k); g.stroke(); }); draw(num, a * k, x0 + (x + 26) * k, cy + 66 * k, 1); }
-    else { const size = txt.length > 9 ? 118 : txt.length > 7 ? 128 : 146, w = wide(txt, size), sx = Math.min(1, 476 / w), x0 = (TW - w * sx) / 2; draw(txt, size, x0, 124 + size * .33, sx); }
-    encode(tcv, blurOf(tcv, 9), s.tex.image.data); s.tex.needsUpdate = true;
+    const draw = (t, size, x, y, sx) => { g.setTransform(sx || 1, 0, 0, 1, x, y); g.font = '900 ' + size + 'px ' + TFONT; g.fillText(t, 0, 0); g.strokeStyle = '#fff'; g.lineWidth = size * .022; g.lineJoin = 'round'; g.strokeText(t, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); };
+    const rays = w => {                                                    // 光芒從字的外圍開始，不碰到字
+      const N = 40, a0 = w + 26, b0 = 122; g.fillStyle = 'rgba(255,255,255,0.62)';
+      for (let i = 0; i < N; i++) {
+        const a = (i + .5) / N * TAU, c = Math.cos(a), n = Math.sin(a), r0 = 1 / Math.sqrt(c * c / (a0 * a0) + n * n / (b0 * b0)), lim = Math.min(Math.abs(c) > .01 ? 322 / Math.abs(c) : 1e4, Math.abs(n) > .01 ? 134 / Math.abs(n) : 1e4), r1 = r0 + (lim - r0) * (i % 2 ? .52 : .96); if (lim - r0 < 14) continue;
+        const w2 = i % 2 ? 2.6 : 4.4; g.beginPath(); g.moveTo(cx + c * r0 - n * w2, cy + n * r0 + c * w2); g.lineTo(cx + c * r1, cy + n * r1); g.lineTo(cx + c * r0 + n * w2, cy + n * r0 - c * w2); g.fill();
+      }
+      g.fillStyle = '#fff';
+    };
+    if (mul) { const num = txt.replace(/^[×xX]/, ''), a = 306, x = 112, w = wide(num, a), tot = x + 34 + w, k = Math.min(1, 560 / tot), x0 = (TW - tot * k) / 2; half = tot * k / 2; rays(half); g.lineCap = 'butt'; g.strokeStyle = '#fff'; g.lineWidth = 32 * k; [[-1, 1], [1, 1]].forEach(q => { g.beginPath(); g.moveTo(x0 + 56 * k - q[0] * 50 * k, cy + 18 - 50 * k); g.lineTo(x0 + 56 * k + q[0] * 50 * k, cy + 18 + 50 * k); g.stroke(); }); draw(num, a * k, x0 + (x + 34) * k, cy + 101 * k, 1); }
+    else { const size = txt.length > 9 ? 176 : txt.length > 7 ? 192 : 222, w = wide(txt, size), sx = Math.min(1, 690 / w), x0 = (TW - w * sx) / 2; half = w * sx / 2; rays(half); draw(txt, size, x0, cy + size * .33, sx); }
+    encode(tcv, blurOf(tcv, 12), s.tex.image.data); s.tex.needsUpdate = true;
+  }
+  const sA = new V3(), sB = new V3(), sC = new V3(), sD = new V3(), sQ = new T.Quaternion(), UPV = new V3(0, 1, 0);
+  /* 排路線。o = { from 鞍旁的位置, eye 眼睛, fwd 往前的水平方向, side 從哪一側掃進來（1 右、-1 左） } */
+  function launch(s, o) {
+    const E = s.eye.copy(o.eye), F = s.fwd.copy(o.fwd), R = s.right.set(-F.z, 0, F.x), k = s.side = o.side, at = (r, y, d) => new V3(E.x + R.x * r + F.x * d, E.y + y, E.z + R.z * r + F.z * d), arc = x => at(x * ARC.x, ARC.y, ARC.far - (ARC.far - ARC.near) * x * x);
+    sA.subVectors(o.from, E); const r = sA.dot(R), d = sA.dot(F), pts = [o.from.clone(), at(mix(r, -k * 1.5, .55), Math.max(1.5, sA.y + .7), Math.max(2.6, d * .74)), at(-k * .55, 1.55, Math.max(2.2, d * .5)), at(k * .95, 1.05, 2.15), at(k * 1.42, .24, 1.10)];
+    let L = 0; for (let i = 0; i < 40; i++) L += arc(i / 20 - 1).distanceTo(arc((i + 1) / 20 - 1)); [1, .5, 0, -.5, -1].forEach(x => pts.push(arc(k * x)));
+    s.path = new T.CatmullRomCurve3(pts, false, 'centripetal'); s.path.arcLengthDivisions = 160; s.len = s.path.getLength(); s.arc = L; s.fly = s.len - L; s.mid.copy(arc(0)); s.head.copy(o.from); s.seed = rnd() * 9;
+  }
+  /* u 秒數、F 飛多久；push 0..1 慢慢往眼前靠、fall 0..1 燒斷之後兩頭垂下去 */
+  function pose(s, u, F, push, fall) {
+    const k = clamp(u / F, 0, 1), run = (1 - Math.pow(1 - k, 1.75)) * s.len, op = smooth(.04, .86, k), lay = Math.max(.12, s.arc * op), w = Math.max(0, u - F * .90), snap = .32 * Math.exp(-w * 4.6) * smooth(0, .05, w), rec = 1 + .085 * Math.exp(-w * 5.2) * Math.sin(w * 19), near = .42 * push;
+    s.st.x = op;
+    for (let i = 0; i < NS; i++) {
+      const fr = s.side > 0 ? i / (NS - 1) : 1 - i / (NS - 1), di = run - fr * lay, a = clamp(di / s.len, 0, 1), C = s.C[i], B = s.B[i], x = i / (NS - 1) * 2 - 1, q = clamp(di / s.fly, 0, 1);
+      s.path.getPointAt(a, C); s.path.getTangentAt(a, sA); if (di < 0) C.addScaledVector(sA, di);
+      // 紙高的方向：世界的上方去掉沿著走的那一份，還在飛的時候繞著路線扭，到弧上扭完
+      B.copy(UPV).addScaledVector(s.right, .35 * (1 - q)).addScaledVector(sA, -sA.dot(B)); if (B.lengthSq() < 1e-3) B.copy(s.right); B.normalize().applyQuaternion(sQ.setFromAxisAngle(sA, s.side * 3.9 * (1 - smooth(.15, 1.0, q)) + .30 * (1 - q) * Math.sin(di * 2.2 - u * 11)));
+      sB.copy(sA).multiplyScalar(s.side > 0 ? -1 : 1); sC.crossVectors(sB, B).normalize();                                     // 紙的正面
+      B.multiplyScalar(PAPER_H * mix(.42, 1, smooth(.10, 1.0, q)));
+      if (w > 0) { C.addScaledVector(sC, snap * Math.sin(fr * 8.5 - w * 26) * (1 - .55 * x * x)); sD.subVectors(C, s.mid); C.addScaledVector(s.right, sD.dot(s.right) * (rec - 1)); C.addScaledVector(s.fwd, -near); C.y += .016 * Math.sin(u * 1.6 + s.seed); }
+      if (fall > 0) { const m = x * x * x * x; C.y -= 1.5 * fall * fall * m; C.addScaledVector(s.right, .30 * fall * x * m); }
+      if (i === (s.side > 0 ? 0 : NS - 1)) s.head.copy(C);
+    }
   }
   const scroll = duel.scroll = {
-    W: PAPER_W * 2 + .09,
     take() {
-      const s = scrolls.find(q => !q.used) || scrolls[0]; if (!s) return null; s.used = true; s.group.visible = true; s.group.scale.setScalar(1); s.group.position.set(0, 1.6, 0); s.group.rotation.set(0, 0, 0, 'YXZ'); s.st.set(0, 0, 0, 1); s.u.uSway.value = 0; return s;
+      const s = scrolls.find(q => !q.used) || scrolls[0]; if (!s) return null; s.used = true; s.group.visible = true; s.st.set(0, 0, 0, 1); s.u.uSway.value = 0; return s;
     },
     update() {},
     clear() { scrolls.forEach(s => s.free()); }
@@ -1130,11 +1185,14 @@ varying vec4 vS; varying vec3 vL; uniform vec4 uSt; uniform sampler2D tText, tPa
   function buildScrolls(root) {
     const g = scrollGeo();
     for (let i = 0; i < 2; i++) {
-      const s = { used: false, width: scroll.W, group: new T.Group(), st: new T.Vector4(0, 0, 0, 1), tex: redTex(new Uint8Array(TW * TH), TW, TH, false) };
-      s.u = { uSt: { value: s.st }, uSway: { value: 0 }, uKind: { value: 0 }, tText: { value: s.tex } };
+      const s = { used: false, group: new T.Group(), st: new T.Vector4(0, 0, 0, 1), tex: redTex(new Uint8Array(TW * TH), TW, TH, false), C: [], B: [], eye: new V3(), fwd: new V3(0, 0, -1), right: new V3(1, 0, 0), mid: new V3(), head: new V3(), side: 1 };
+      for (let k = 0; k < NS; k++) { s.C.push(new V3((k / (NS - 1) - .5) * 1.4, 1.6, 0)); s.B.push(new V3(0, .5, 0)); }
+      s.u = { uSt: { value: s.st }, uSway: { value: 0 }, uKind: { value: 0 }, tText: { value: s.tex }, uC: { value: s.C }, uB: { value: s.B } };
       const m = new T.Mesh(g, scrollMat(s.u)); m.name = 'DuelScroll'; SG.pcap.light(m.material); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.renderOrder = -10; s.mesh = m; s.group.add(m); s.group.visible = false;
       s.write = o => { s.u.uKind.value = o.kind === 'mul' ? 1 : 0; writeText(s, o); return s; };
-      s.set = o => { if (o.open !== undefined) s.st.x = clamp(o.open, 0, 1); if (o.ink !== undefined) s.st.y = clamp(o.ink, 0, 1); if (o.burn !== undefined) s.st.z = clamp(o.burn, 0, 1); if (o.sway !== undefined) s.u.uSway.value = o.sway; s.group.visible = s.used && s.st.z < 1; return s; };
+      s.launch = o => { launch(s, o); return s; }; s.pose = (u, F, push, fall) => { pose(s, u, F, push || 0, fall || 0); return s; };
+      s.at = (x, y, out) => { const t = clamp((x * .5 + .5) * (NS - 1), 0, NS - 1.001), i = t | 0, k = t - i; return out.lerpVectors(s.C[i], s.C[i + 1], k).addScaledVector(sD.lerpVectors(s.B[i], s.B[i + 1], k), y); };
+      s.set = o => { if (o.ink !== undefined) s.st.y = clamp(o.ink, 0, 1); if (o.burn !== undefined) s.st.z = clamp(o.burn, 0, 1); if (o.sway !== undefined) s.u.uSway.value = o.sway; s.group.visible = s.used && s.st.z < 1; return s; };
       s.free = () => { s.used = false; s.group.visible = false; };
       root.add(s.group); scrolls.push(s);
     }
@@ -1144,7 +1202,7 @@ varying vec4 vS; varying vec3 vL; uniform vec4 uSt; uniform sampler2D tText, tPa
   /* ==================== 財寶 ====================
    * 每個只有一張面向鏡頭的方片；著色器把視線換到物體自己的座標，對真正的形狀求交點，再把深度寫回去，所以會互相遮擋、輪廓是圓的。
    * 種類：0 金幣、1 寶石、2 戒指、3 金杯、4 珠鍊、5 金塊。落地、彈跳、滾動、打轉停下都在 CPU 算，停住之後就不再更新。 */
-  const MAXL = 220, items = [], REST = [0, .95, .06, 1.52, 0, 0], HIGH = [.085, .50, .13, .40, .085, .30], BOUNCE = [.44, .40, .46, .30, .12, .20];
+  const MAXL = 520, items = [], REST = [0, .95, .06, 1.52, 0, 0], HIGH = [.085, .50, .13, .40, .085, .30], BOUNCE = [.44, .40, .46, .30, .12, .20];
   let L = null;
   /* iP = 位置與大小、iQ = 姿態（變成火星之後改存拖尾的方向與長度）、iK = (種類, 個體差異, 變成火星多少, 是不是火星) */
   const LOOT_V = `attribute vec4 iP, iQ, iK; varying vec3 vWp; varying vec4 vP, vQ, vK4; varying vec2 vS;
@@ -1198,11 +1256,15 @@ void main(){
     float s = 0.0, h = 1.0; for (int i = 0; i < 40; i++) { h = shape(o + d * s, ty, m); if (h < 0.003 || s > 2.2) break; s += h; } if (h > 0.02) discard; t = s; vec3 p = o + d * s; float q; vec2 e = vec2(0.006, 0.0);
     n = normalize(vec3(shape(p + e.xyy, ty, q) - shape(p - e.xyy, ty, q), shape(p + e.yxy, ty, q) - shape(p - e.yxy, ty, q), shape(p + e.yyx, ty, q) - shape(p - e.yyx, ty, q)));
   }
+  if (ty > 4.5 && abs(n.y) > 0.9) {                                        // 金塊：上下兩面有一圈凹框、中間一枚圓印、鑄出來的起伏
+    vec3 p = o + d * t; float px = length(fwidth(vWp)) / vP.w, k = 1.0 - smoothstep(0.02, 0.09, px); vec2 h = n.y > 0.0 ? vec2(0.736, 0.282) : vec2(0.92, 0.385), e2 = h - abs(p.xz); float m1 = min(e2.x, e2.y), s = (m1 - 0.065) / 0.020, rr = length(p.xz), s2 = (rr - 0.155) / 0.018;
+    vec2 g = (e2.x < e2.y ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.z))) * exp(-s * s) * 0.75 + p.xz / max(rr, 0.01) * exp(-s2 * s2) * 0.6; g = g * k + (textureLod(tNoise, p.xz * 0.7 + sd * 5.0, 1.0).rg - 0.5) * 0.55; n = normalize(vec3(g.x, n.y, g.y));
+  }
   vec3 lp = o + d * t, wp = vP.xyz + rot(vQ, lp) * vP.w, N = rot(vQ, n); if (dot(N, rd) > 0.0) N = normalize(N - rd * dot(N, rd) * 1.02); vec3 R = reflect(rd, N); float nv = clamp(dot(-rd, N), 0.0, 1.0), fr = pow(1.0 - nv, 5.0);
   float ground = 0.45 + 0.55 * smoothstep(0.0, 0.10, wp.y); float occ = mix(ground, 1.0, 0.5 + 0.5 * N.y) * (0.55 + 0.45 * smoothstep(-0.6, 0.35, R.y)); vec3 c, amb = mix(vec3(0.055, 0.050, 0.046), vec3(0.17, 0.20, 0.27), N.y * 0.5 + 0.5) + vec3(0.16, 0.18, 0.21) * max(dot(N, vec3(0.28, 0.42, 0.862)), 0.0);
   float ruby = step(sd, 0.38), emer = step(0.68, sd); vec3 tint = mix(mix(vec3(0.085, 0.190, 0.640), vec3(0.660, 0.060, 0.075), ruby), vec3(0.070, 0.480, 0.230), emer);
   if (m < 0.5) {                                                          // 金屬：反射暖一點，再墊一層金色的底，背光時才不會像黑石頭；轉到正對鏡頭的一瞬間閃一下
-    vec3 F0 = ty > 4.5 ? vec3(1.0, 0.68, 0.24) : mix(vec3(1.0, 0.70, 0.25), vec3(0.98, 0.60, 0.19), sd); float worn = textureLod(tNoise, lp.xz * 0.6 + sd * 7.0, 1.0).r; F0 *= 0.74 + 0.42 * worn;
+    vec3 F0 = ty > 4.5 ? vec3(1.0, 0.68, 0.24) : mix(vec3(1.0, 0.66, 0.205), vec3(0.98, 0.56, 0.155), sd); float worn = textureLod(tNoise, lp.xz * 0.6 + sd * 7.0, 1.0).r; F0 *= 0.74 + 0.42 * worn;
     float wrap = 0.5 + 0.5 * dot(N, normalize(vec3(0.20, 0.62, 0.76))), gl = pow(max(dot(N, normalize(vec3(0.0, 0.45, 0.0) - rd)), 0.0), 70.0);
     c = world(R, 2.0) * mix(F0, vec3(1.0), fr * 0.6) * vec3(1.32, 1.08, 0.86) + F0 * vec3(0.335, 0.265, 0.200) * (0.30 + 0.95 * wrap * wrap) + vec3(1.5, 1.02, 0.42) * gl;
   }
@@ -1219,10 +1281,10 @@ void main(){
   const heapAt = (x, z) => { const c = cell(x, z); return c < 0 ? 0 : heap[c]; };
   /* 停住的東西把腳下墊高一點，後面掉下來的才會堆在上面 */
   function settle(o, s) { const n = Math.max(0, Math.round(o.r / GS - .3)); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const c = cell(o.p.x + i * GS, o.p.z + j * GS); if (c >= 0) heap[c] = Math.max(0, heap[c] + s * o.r * HIGH[o.ty] * (o.ty === 0 ? .95 : .7)); } }
-  const UP = new V3(0, 1, 0), vA = new V3(), vB = new V3(), qA = new T.Quaternion(), qB = new T.Quaternion(), rnd = Math.random;
-  function wake(o, p, v, ty, r, delay) {
+  const UP = new V3(0, 1, 0), vA = new V3(), vB = new V3(), vC = new V3(), qA = new T.Quaternion(), qB = new T.Quaternion(), rnd = Math.random;
+  function wake(o, p, v, ty, r, delay, spin) {
     if (o.on && o.sleep) settle(o, -1);
-    o.on = true; o.sleep = false; o.mode = 0; o.ty = ty; o.r = r; o.sd = rnd(); o.p.copy(p); o.v.copy(v); o.q.set(rnd() - .5, rnd() - .5, rnd() - .5, rnd() - .5).normalize(); o.w.set(rnd() - .5, rnd() - .5, rnd() - .5).multiplyScalar(26); o.delay = delay; o.n = 0; o.id = ++L.serial; o.jit = rnd();
+    o.on = true; o.sleep = false; o.mode = 0; o.ty = ty; o.r = r; o.sd = rnd(); o.p.copy(p); o.v.copy(v); o.q.set(rnd() - .5, rnd() - .5, rnd() - .5, rnd() - .5).normalize(); o.w.set(rnd() - .5, rnd() - .5, rnd() - .5).multiplyScalar(spin || 26); o.delay = delay; o.n = 0; o.id = ++L.serial; o.jit = rnd();
   }
   function step(o, dt) {
     const c = o.ty, r = o.r, rim2 = o.p.x * o.p.x + o.p.z * o.p.z; let gy = heapAt(o.p.x, o.p.z);
@@ -1241,7 +1303,7 @@ void main(){
           if (c === 0 && sp > .55 && o.jit < .42) { o.mode = 1; o.head = Math.atan2(o.v.z, o.v.x); o.sp = Math.min(sp * 1.25, 2.6); o.turn = (rnd() < .5 ? -1 : 1) * (.35 + rnd() * .7); } else { o.mode = 2; if (c === 0) o.th = Math.max(o.th, .22 + rnd() * .5); o.vx = o.v.x; o.vz = o.v.z; }
         }
       }
-      if (o.p.y < -9) o.on = false; return;
+      if (o.p.y < -9 || o.p.z > duel.eye.z + 1.8) o.on = false; return;                      // 掉下懸崖、從玩家旁邊飛過去的：收掉
     }
     if (o.mode === 1) {                                                  // 金幣立著滾：越慢轉得越彎，最後倒下
       o.sp *= Math.exp(-dt * .62); o.head += o.turn * dt * (.5 + 1.1 / (o.sp + .25)); o.p.x += Math.cos(o.head) * o.sp * dt; o.p.z += Math.sin(o.head) * o.sp * dt; o.spin += o.sp / r * dt; const lean = clamp(o.turn * .16 / (o.sp + .3), -.5, .5);
@@ -1262,12 +1324,13 @@ void main(){
   function path(o, k, out) { const e = k * k * (3 - 2 * k), s = Math.sin(Math.min(1, k * 1.05) * Math.PI), a = o.jit * 40, w = .35 + .55 * o.sd; return out.set(mix(o.p.x, L.to.x, e) + Math.cos(a + k * 5) * s * w, mix(o.p.y, L.to.y, e) + s * (.5 + .7 * o.sd) + .13 * (1 - e), mix(o.p.z, L.to.z, e) + Math.sin(a + k * 5) * s * w); }
   const loot = duel.loot = {
     onHit: null, count: 0,
-    burst(pos, vel, n, o) {
-      if (!L) return; o = o || {}; const gems = o.gems === undefined ? .3 : o.gems, big = o.big === undefined ? .2 : o.big, sp = o.spread === undefined ? 1 : o.spread, free = items.filter(q => !q.on), old = items.filter(q => q.on).sort((a, b) => a.id - b.id); let bigN = 0;
+    burst(pos, n, o) {
+      if (!L) return; const gems = o.gems === undefined ? .3 : o.gems, big = o.big === undefined ? .2 : o.big, size = o.size || 1, span = o.span === undefined ? .5 : o.span, free = items.filter(q => !q.on), old = items.filter(q => q.on).sort((a, b) => a.id - b.id); let rare = o.rare === undefined ? 5 : o.rare;
       for (let i = 0; i < n; i++) {
-        const it = free.pop() || old.shift(); if (!it) break; const x = rnd(); let ty = 0, r = .066 + rnd() * .014;
-        if (bigN < 14 && rnd() < big * .30) { bigN++; ty = [2, 3, 3, 4, 5, 5][(rnd() * 6) | 0]; r = [0, 0, .084, .215, .240, .155][ty] * (.92 + rnd() * .2); } else if (x < gems) { ty = 1; r = .056 + rnd() * rnd() * .058; }
-        vA.set(rnd() - .5, rnd() - .5, rnd() - .5); wake(it, vB.copy(pos).addScaledVector(vA, .22), vA.set((rnd() - .5) * 3.4 * sp, (rnd() - .35) * 2.4 * sp, (rnd() - .5) * 3.4 * sp).add(vel), ty, r, i / Math.max(n, 1) * Math.min(.6, n * .008));
+        const it = free.pop() || old.shift(); if (!it) break; let ty = 0, r = .084 + rnd() * .030;
+        if (rnd() < big) { ty = [5, 5, 5, 3, 4, 2][(rnd() * 6) | 0]; if (ty !== 5 && rare-- <= 0) ty = 5; r = [0, 0, .100, .235, .260, .165][ty] * (.9 + rnd() * .25); } else if (rnd() < gems) { ty = 1; r = .062 + rnd() * rnd() * .070; }      // 金杯、珠鍊、戒指要逐步逼近才算得出形狀，貼近鏡頭很吃顯示卡：每次最多 rare 個
+        const p = vC.set(rnd() - .5, rnd() - .5, rnd() - .5).multiplyScalar(.36).add(pos), t = o.aim(vB, i / n); vA.subVectors(vB, p).multiplyScalar(1 / t); vA.y += 4.9 * t;
+        wake(it, p, vA, ty, r * size, rnd() * span, o.spin);
       }
       L.dirty = true;
     },
@@ -1353,12 +1416,20 @@ void main(){
    *   veil.split 牠離鏡頭多遠（前後兩次的分界）；veil.thick 0..1 牠前面的雲有多濃，1 = 連牠都看不見
    *   veil.speed 雲自己迎面吹過來的速度（公尺／秒，負的 = 往後退）；鏡頭自己的移動會另外算進去
    *   veil.tun   0..1 牠（src）前面的雲被撞開多少；veil.floor = 地面的高度，雲貼到地面會變淡
+   *   veil.edge  一路往下穿過雲層（離場用）：雲從畫面下緣湧上來、也從下緣散開。up = 蓋到畫面的哪裡（-1 下緣、1 上緣），dn = 散到哪裡；遠的先湧上來、近的先散。
+   *              veil.rise = 雲往上掠過的速度（公尺／秒）。用了它就不看 top
    *   veil.warm  0..1 夜裡的冷色 → 夕陽的暖色；veil.bolt(強度) 牠背後的雲裡閃一下電 */
-  const veil = duel.veil = { on: false, grow: 1, src: new V3(), top: null, split: 9, thick: 0, speed: 0, warm: 0, k: 1, tun: 0, floor: null };
-  const VU = { uM: { value: new T.Matrix3() }, uInv: { value: new T.Vector2() }, uGo: { value: new V3() }, uSrc: { value: new V3() }, uTop: { value: 99 }, uThick: { value: 0 }, uWarm: { value: 0 }, uSunP: { value: new V3() }, uBolt: { value: new V3() }, uK: { value: 1 }, uTun: { value: 0 }, uFloor: { value: -99 } };
+  const veil = duel.veil = { on: false, grow: 1, src: new V3(), top: null, split: 9, thick: 0, speed: 0, warm: 0, k: 1, tun: 0, floor: null, edge: false, up: 9, dn: -9, rise: 0 };
+  const VU = { uEdge: { value: new V3(9, -9, 0) }, uM: { value: new T.Matrix3() }, uInv: { value: new T.Vector2() }, uGo: { value: new V3() }, uSrc: { value: new V3() }, uTop: { value: 99 }, uThick: { value: 0 }, uWarm: { value: 0 }, uSunP: { value: new V3() }, uBolt: { value: new V3() }, uK: { value: 1 }, uTun: { value: 0 }, uFloor: { value: -99 } };
   const VEIL_F = `
-varying vec2 vN; uniform sampler2D tCloud, tPuff; uniform mat3 uM; uniform vec2 uInv; uniform vec3 uGo, uSrc, uSunP, uBolt; uniform float uTop, uThick, uWarm, uK, uSplit, uTun, uFloor;
+varying vec2 vN; uniform sampler2D tCloud, tPuff; uniform mat3 uM; uniform vec2 uInv; uniform vec3 uGo, uSrc, uSunP, uBolt; uniform float uTop, uThick, uWarm, uK, uSplit, uTun, uFloor; uniform vec3 uEdge;
 const float GAP = 3.4;
+/* 平滑取樣（B-spline，四次查圖）：近的雲把貼圖放得很大，直接查會看到方塊狀的硬邊 */
+float soft(sampler2D t, vec2 p, float lod){
+  vec2 s = vec2(textureSize(t, int(lod))), q = p * s - 0.5, f = fract(q), g = 1.0 - f; q -= f;
+  vec2 w0 = g * g * g / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3, a = w0 + w1, b = w2 + w3, u = (q - 0.5 + w1 / a) / s, v = (q + 1.5 + w3 / b) / s;
+  return (textureLod(t, u, lod).r * a.x + textureLod(t, vec2(v.x, u.y), lod).r * b.x) * a.y + (textureLod(t, vec2(u.x, v.y), lod).r * a.x + textureLod(t, v, lod).r * b.x) * b.y;
+}
 /* 雲的厚薄：大團疊中團疊小團，圓頂一顆一顆擠在一起 */
 float puff(vec2 p, float lod, float a){
   float b = textureLod(tPuff, p * 0.030 + a * 0.10, lod).r, c = textureLod(tPuff, p.yx * 0.088 - a * 0.16, lod).r, e = textureLod(tPuff, p * 0.27 + c * 0.05, lod).r;
@@ -1387,19 +1458,21 @@ void main(){
     float key = id + n0, h1 = fract(sin(key * 12.9898) * 43758.5453), h2 = fract(sin(key * 78.233) * 12543.123);
     vec2 w = r.xy * z, p = w + uGo.xy; p.x *= h1 < 0.5 ? -1.0 : 1.0; p += vec2(h1, h2) * 173.0;
     // 高過雲頂就沒有雲；湧出來的時候離源頭越遠越晚到，遠的那幾片先滿
-    float high = clamp((uTop - w.y) * 0.24, -1.6, 1.0), out1 = clamp((uSrc.z * 3.5 - 0.35 - q - 0.018 * (22.0 - z)) * 1.5, -1.6, 1.0), have = min(high, out1);
-    float lod = clamp(1.8 - z * 0.45, 0.0, 1.8), a = textureLod(tCloud, p * 0.0125, 1.0).r, n = puff(p, lod, a), d = smoothstep(0.62, 0.86, n + have * 0.40 - 0.10) * mix(smoothstep(uFloor, uFloor + 3.5, w.y), 1.0, uThick); if (d < 0.004) continue;
-    float m = puff(p + vec2(0.25, 0.80), lod + 0.4, a), edge = clamp((n - m) * 4.4 + 0.34, 0.0, 1.0), crown = smoothstep(0.52, 1.02, n);
-    float al = d * smoothstep(0.3, 2.6, z) * mix(0.70, 0.94, clamp(have, 0.0, 1.0));
+    float high = clamp((uTop - w.y) * 0.24, -1.6, 1.0), out1 = clamp((uSrc.z * 3.5 - 0.35 - q - 0.018 * (22.0 - z)) * 1.5, -1.6, 1.0), ef = clamp(z / 26.0, 0.0, 1.0) - 0.35; if (uEdge.z > 0.5) high = clamp(min(uEdge.x - vN.y + 0.45 * ef, vN.y - uEdge.y + 0.45 * ef) * 1.5, -1.6, 1.0); float have = min(high, out1);
+    float lod = clamp(1.8 - z * 0.45, 0.0, 1.8), a = uEdge.z > 0.5 ? soft(tCloud, p * 0.0125, 1.0) : textureLod(tCloud, p * 0.0125, 1.0).r, n = puff(p, lod, a), d = smoothstep(0.62, 0.86, n + have * 0.40 - 0.10) * mix(smoothstep(uFloor, uFloor + 3.5, w.y), 1.0, uThick); if (d < 0.004) continue;
+    float m = puff(p + vec2(0.25, 0.80), lod + 0.4, a), edge = clamp((n - m) * 4.4 + 0.34, 0.0, 1.0), crown = smoothstep(0.52, 1.02, n); if (uEdge.z > 0.5) { float ex = (n - m) * 5.5; edge = 0.42 + 0.86 * ex / (1.0 + abs(ex)); crown = smoothstep(0.42, 1.06, n); }      // 不要夾死：夾死的暗處會是一塊平的、邊緣筆直的色塊
+    float al = d * (uEdge.z > 0.5 && z0 > 0.0 ? 1.0 - smoothstep(4.0, 4.95, (z - z0) / GAP) : 1.0) * smoothstep(0.3, 2.6, z) * mix(0.70, 0.94, clamp(have, 0.0, 1.0));
 #ifndef BACK
     al *= 1.0 - uTun * exp(-q * q * 2.6);                                                                                  // 牠撞開的雲：正前方那一團比較薄，看得到牠
 #endif
     vec3 c = mix(dark, lit, edge * (0.30 + 0.70 * crown)); c += lit * (1.0 - d) * d * (0.25 + 1.5 * glow);              // 薄的邊緣透光
     c += bolt * (0.35 + 0.65 * crown) * (0.5 + 0.8 * edge);
     c = mix(c, mix(dark, lit, 0.36) + bolt * 0.5, 1.0 - exp(-z * 0.017));                                                        // 遠的那幾片泡在霧裡
+    if (uEdge.z > 0.5) c = mix(c, mix(dark, lit, 0.46), 0.12);                                                            // 整個人在雲裡：暗處不要黑成一個洞
     C += T * al * c; T *= 1.0 - al; if (T < 0.02) break;
   }
   float far = mix(smoothstep(uFloor, uFloor + 3.5, r.y * uSplit), 1.0, uThick) * clamp((uTop - r.y * 26.0) * 0.12 + 0.2, 0.0, 1.0) * clamp((uSrc.z * 3.5 - 0.9 - q) * 1.6, 0.0, 1.0);
+  if (uEdge.z > 0.5) far = clamp(min(uEdge.x - vN.y + 0.30, vN.y - uEdge.y + 0.38) * 1.2 + 0.2, 0.0, 1.0);
   vec3 mist = mix(dark, lit, 0.40 + 0.5 * glow) + bolt * 0.6;
 #ifdef BACK
   float bg = far;
@@ -1453,12 +1526,12 @@ void main(){
     const at = (out, x, y, z) => { const l = x * vR.x + z * vR.z, f = Math.max(.15, x * vF.x + z * vF.z); out.x = l / f; out.y = y / f; return f; };
     at(VU.uSrc.value, veil.src.x - vP.x, veil.src.y - vP.y, veil.src.z - vP.z); VU.uSrc.value.z = veil.grow >= 1 ? 40 : veil.grow;
     const sx = Math.sin(SUN_AZ), sz = -Math.cos(SUN_AZ); at(VU.uSunP.value, sx, .05, sz); VU.uSunP.value.z = Math.max(0, sx * vF.x + sz * vF.z);
-    VU.uTop.value = veil.top === null ? 99 : veil.top - vP.y; VU.uThick.value = veil.thick; VU.uTun.value = veil.tun; VU.uFloor.value = veil.floor === null ? -99 : veil.floor - vP.y; VU.uWarm.value = veil.warm; VU.uK.value = veil.k; VB.uS.value = VF.uS.value = veil.split;
+    VU.uEdge.value.set(veil.up, veil.dn, veil.edge ? 1 : 0); VU.uTop.value = veil.top === null || veil.edge ? 99 : veil.top - vP.y; VU.uThick.value = veil.thick; VU.uTun.value = veil.tun; VU.uFloor.value = veil.floor === null ? -99 : veil.floor - vP.y; VU.uWarm.value = veil.warm; VU.uK.value = veil.k; VB.uS.value = VF.uS.value = veil.split;
   }
-  veil.begin = function (o) { Object.assign(veil, { grow: 1, top: null, split: 9, thick: 0, speed: 0, warm: 0, k: 1, tun: 0, floor: null }, o); veil.on = true; vPrev = null; VU.uBolt.value.set(0, 0, 0); VB.visible = VF.visible = true; };
+  veil.begin = function (o) { Object.assign(veil, { grow: 1, top: null, split: 9, thick: 0, speed: 0, warm: 0, k: 1, tun: 0, floor: null, edge: false, up: 9, dn: -9, rise: 0 }, o); veil.on = true; vPrev = null; VU.uBolt.value.set(0, 0, 0); VB.visible = VF.visible = true; };
   veil.end = function () { veil.on = false; if (VB) VB.visible = VF.visible = false; veil.world(true); };
   veil.bolt = function (k, x, y) { VU.uBolt.value.set(x || 0, y || 0, k); };
-  veil.update = function (dt) { if (!veil.on) return; VU.uGo.value.z += veil.speed * dt; const b = VU.uBolt.value; b.z = b.z > .02 ? b.z * Math.exp(-dt * 11) : 0; };
+  veil.update = function (dt) { if (!veil.on) return; VU.uGo.value.z += veil.speed * dt; VU.uGo.value.y -= veil.rise * dt; const b = VU.uBolt.value; b.z = b.z > .02 ? b.z * Math.exp(-dt * 11) : 0; };
   /* 整個人都在雲裡的時候，石臺、天空、草都看不到：先不要畫 */
   veil.world = function (on) { if (duel.root) duel.root.children.forEach(o => { if (/^Duel(Sky|Air|Grass|Floor|Rocks)/.test(o.name)) o.visible = on; }); };
 

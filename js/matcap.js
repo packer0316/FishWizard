@@ -427,7 +427,7 @@ ${live}
   }
 #endif
 #ifdef MC_EYE
-  totalEmissiveRadiance = vec3(0.30, 0.56, 1.0) * (nt.z * uFx.x * (0.75 + 0.25 * sin(uFx.w * 31.0 + vRest.y * 9.0)));      // 聚雷：電光在哪裡，記在法線圖的藍色
+  totalEmissiveRadiance = vec3(0.30, 0.56, 1.0) * (nt.z * uFx.x * (0.75 + 0.25 * sin(uFx.w * 31.0 + vRest.y * 9.0)) * mix(1.0, 0.22 + 1.15 * pow(0.5 + 0.5 * sin(abs(vRest.x) * 3.0 + uFx.w * 13.0), 3.0), smoothstep(0.45, 0.9, abs(vRest.x))));      // 聚雷：電光在哪裡，記在法線圖的藍色；一波一波從翅尖往身體流
   if (abs(vEye.w) > 0.5) {
     vec3 c = vec3(0.5), hpE = vec3(0.0); float gH = 0.0, hpR = 0.06, hpS = 0.8, T = uFx.w; vec4 vS = vec4(vEye.xyz, 4.0), vU = vec4(vEye.w, 0.0, 0.0, 0.0);
 ${eye}

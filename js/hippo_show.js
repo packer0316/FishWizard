@@ -3,7 +3,7 @@
  * 分鏡：
  *   原本的場地  牠被擊中，人立長嘯（低角度仰拍）→ 鏡頭繞到巫師背後 → 牠撲過來，翅膀搧出風暴雲，把鏡頭整個捲進去
  *   抵達        在雲裡跟著牠飛，閃電照出剪影 → 衝出雲頂，夕陽與雲海上的石臺 → 一鏡到底落進巫師的眼睛，牠從頭頂掠過 → 俯衝落地 → 眼睛特寫 → 行鬥法禮，計分板升起
- *               雲是 SG.duel.veil（duel.js）；鏡頭路線 RIDE、牠的路線 FLYIN。離場反過來：雲海漲上來吞沒石臺，再往下沉露出原本的場地
+ *               雲是 SG.duel.veil（duel.js）；鏡頭路線 RIDE、牠的路線 FLYIN。離場是一路往下沉：雲海從畫面下緣湧上來，人穿過雲層，從雲底落回原本的場地（SINK、FALL、LAND）
  *   4～8 回合   每一回合都是同樣四拍，一回合只有一次攻防，前一拍收乾淨才進下一拍：
  *               開場牌（card：雙方站定、環境暗一點，大字「第 N 回合」與進度刻度）→ 預備（tell／charge：牠擺出招式，玩家按住蓄力 → 放開）→ 對決（cast／struggle）→
  *               結果（out：停格、「擊中！」掉錢或卷軸，或「平手」格開沒有掉東西 → 數字飛進計分板，這一回合的刻度點亮 → 牠退回下一回合的位置 → 停 REST 秒）
@@ -201,11 +201,15 @@ void main(){
     /* ---- 飛出去的光絲 ---- */
     var strip = new THREE.PlaneGeometry(1, 1, SEG, 1), sg = new THREE.InstancedBufferGeometry(); sg.setIndex(strip.index); sg.setAttribute('position', strip.attributes.position);
     ['iA', 'iB', 'iC', 'iD'].forEach(function (n) { iattr(sg, MAXS, n); }); sg.instanceCount = MAXS; var A = sg.attributes.iA.array; for (j = 0; j < MAXS; j++) A[j * 4 + 3] = -99;
-    strandMesh = mesh(sg, mat('DuelStrand', { uNow: { value: 0 }, uPx: { value: 0.001 } }, `
+    strandMesh = mesh(sg, mat('DuelStrand', { uNow: { value: 0 }, uPx: { value: 0.001 }, uHub: { value: v3() }, uHubD: { value: v3(0, 0, 1) }, uPull: { value: 0 } }, `
 attribute vec4 iA, iB, iC, iD;                                     // iA 起點、出生的時間；iB 速度、壽命；iC 顏色、半寬；iD 拖多長（秒）、重力、打轉的半徑、種子
-uniform float uNow, uPx; varying vec4 vC; varying vec3 vK;
+uniform float uNow, uPx, uPull; uniform vec3 uHub, uHubD; varying vec4 vC; varying vec3 vK;
 const float FLOOR = 0.03;
 vec3 at(float t){
+  if (iD.y < -0.5) {                                                 // 往內收的（重力寫 -1）：iA 是離中心多遠，順著同一個方向捲進 uHub，越近越快
+    float e = clamp(t / iB.w, 0.0, 1.0), a = iB.x * pow(e, 1.3), c = cos(a), sn = sin(a); vec3 o = iA.xyz * (1.0 - pow(e, 1.55));
+    o = o * c + cross(uHubD, o) * sn + uHubD * dot(uHubD, o) * (1.0 - c); o += uHub; o.y = max(o.y, FLOOR); return o;
+  }
   float k = 2.0, q = (1.0 - exp(-k * t)) / k; vec3 p = iA.xyz + iB.xyz * q;
   if (iD.y > 0.01) {                                                 // 有重力的：拋物線，落地彈一下
     float vy = iB.y * 0.62, h = max(iA.y - FLOOR, 0.0), t0 = (vy + sqrt(vy * vy + 2.0 * iD.y * h)) / iD.y;
@@ -224,6 +228,7 @@ void main(){
   float w = iC.w * pow(s, 0.75) * sqrt(max(1.0 - pow(s, 9.0), 0.0)) * (1.0 - 0.45 * e) * clamp(-mv.z * 0.19, 0.035, 1.25), wm = uPx * max(-mv.z, 0.05) * 0.75, k = 1.0; if (w < wm) { k = max(w / wm, 0.25 * s); w = wm; }
   mv.xyz += sd * position.y * 2.0 * w; gl_Position = projectionMatrix * mv;
   vC = vec4(iC.rgb, k * smoothstep(0.10, 0.45, -mv.z)); vK = vec3(position.y * 2.0, s, e);
+  if (iD.y < -0.5) { vK.z = 0.62 * (1.0 - e); vC.a *= smoothstep(0.0, 0.30, e) * smoothstep(1.0, 0.94, e) * uPull; }                              // 吸進來的：越近越亮，碰到球就沒了
 }`, `
 varying vec4 vC; varying vec3 vK;
 void main(){
@@ -475,8 +480,9 @@ void main(){
   /* ======================== 鏡頭 ======================== */
   function shake(sh, k) { sh.data.shk = Math.max(sh.data.shk, k); }
   function cut(d, fn, fov, dur, wiz) { d.cut = { fn: fn, fov: fov, dur: dur, t: 0, wiz: !!wiz }; }     // 插一個外部鏡頭；dur 秒後切回第一人稱。wiz = 鏡頭裡看得到巫師
+  function glide(d, slow, k) { d.slow = d.slowT = slow; d.slowK = k; d.slowIn = 0.28; }                      // 滑進慢動作（不停格），看得清楚眼前飛過去的東西
   function kick(d, x, y, z, roll, fov) { d.ev.x += x; d.ev.y += y; d.ev.z += z; d.rv += roll || 0; d.fk += fov || 0; }     // 身體被推一下
-  function punch(d, stop, slow, k) { d.stop = Math.max(d.stop, stop); d.slow = d.slowT = slow; d.slowK = k; }      // 打擊感：停格 stop 秒 → slow 秒的慢動作（k = 時間倍率），尾巴平順地回到正常
+  function punch(d, stop, slow, k) { d.stop = Math.max(d.stop, stop); d.slow = d.slowT = slow; d.slowK = k; d.slowIn = 0; }      // 打擊感：停格 stop 秒 → slow 秒的慢動作（k = 時間倍率），尾巴平順地回到正常
   function camStep(sh) {
     var d = sh.data, dt = d.real, c = sh.camShot, t = d.rt, sk = d.shk;
     d.shk *= Math.exp(-dt * 5.5);
@@ -519,79 +525,109 @@ void main(){
   /* ======================== 分數與掉落 ======================== */
   function toScreen(p) { cam.project2(p.x, p.y, p.z, PR); return PR[3] > 0.1; }
   function fling(d, text, x, y, val, mul, size) { d.flies.push({ text: text, x: x, y: y, t: 0, val: val, mul: mul, s: size || 1 }); }
-  function drop(sh, r, from) {
+  /* 錢從袋子裡噴出來，分三層落下，畫面才有前後：near 擦著鏡頭飛過去（一定從旁邊過，不擋正中間）、mid 像雨一樣落在眼前堆起來、far 撒在牠腳邊。
+   * 座標是玩家看出去的右、上、前；回傳飛幾秒。lens 是終局那個外部鏡頭 */
+  function rain(d) {
+    var F = v3(d.b.p.x - EYE.x, 0, Math.min(-3, d.b.p.z - EYE.z)).normalize(), R = v3(-F.z, 0, F.x);
+    function at(o, r, y, f) { return o.set(EYE.x + R.x * r + F.x * f, y, EYE.z + R.z * r + F.z * f); }
+    return {
+      at: at,
+      near: function (t0, t1, r0) { return function (o) { var a = rnd() * TAU, r = r0 + 0.50 * rnd(); at(o, Math.cos(a) * r * 1.30, EYE.y - 0.05 + Math.sin(a) * r * 0.70, 0.15 + 0.60 * rnd()); return lerp(t0, t1, rnd()); }; },
+      mid: function (t0, t1) { return function (o) { at(o, (rnd() - rnd()) * 2.3, 0, 2.0 + 2.2 * rnd()); return lerp(t0, t1, rnd()); }; },
+      far: function (t0, t1) { return function (o) { at(o, (rnd() - rnd()) * 4.0, 0, 4.2 + 3.4 * rnd()); return lerp(t0, t1, rnd()); }; },
+      lens: function (p, t0, t1) { return function (o) { var a = rnd() * TAU, r = 0.5 + 0.7 * rnd(); o.set(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.75, p.z + Math.sin(a + 2) * r * 0.6); return lerp(t0, t1, rnd()); }; }
+    };
+  }
+  function drop(sh, r) {
     var d = sh.data, b = d.b, D = SG.duel, q = { t: 0, r: r.drop, last: r.last, p: v3(), done: false };
     d.dropN++;
     if (r.drop.kind === 'coin') {
-      var share = r.drop.amt / d.plan.sum, big = r.last;
+      var share = r.drop.amt / d.plan.sum, big = r.last, W = rain(d), LT = D.loot;
+      if (big && d.cut) d.cut.fn(0.75, A3, A4);
       ['bagL', 'bagR'].forEach(function (k, i) {
         if (!big && (i === 0) !== (r.s < 0)) return;
         spot(b, k, A1);
-        var TF = big ? 1.15 : 0.95; A2.set((i ? 1.7 : -1.7) * (big ? 1 : 0.8), 0, big ? 1.2 : 2.4).sub(A1).multiplyScalar(1 / TF); A2.y += 4.9 * TF;
-        D.loot.burst(A1, A2, big ? 90 : Math.round(26 + 90 * share), { gems: big ? 0.45 : 0.25, big: big ? 0.5 : 0.18, spread: big ? 1.5 : 1 });
-        q.p.copy(A1); q.v = A2.clone();
-        b[k] = big ? 0 : Math.max(0.35, b[k] - 0.16);
+        if (big) {
+          LT.burst(A1, 20, { aim: W.lens(A3, 0.55, 0.95), gems: 0.25, big: 0.45, size: 1.5, span: 0.15, spin: 11, rare: 2 });
+          LT.burst(A1, 42, { aim: W.near(1.40, 2.10, 0.66), gems: 0.24, big: 0.14, size: 1.5, span: 0.45, spin: 8, rare: 2 });
+          LT.burst(A1, 140, { aim: W.mid(1.40, 2.30), gems: 0.24, big: 0.20, size: 1.6, span: 0.55, rare: 5 });
+          LT.burst(A1, 40, { aim: W.far(0.9, 1.8), gems: 0.35, big: 0.15, size: 1.5, span: 0.4, rare: 2 });
+        } else {
+          LT.burst(A1, Math.round(40 + 16 * share), { aim: W.near(0.95, 1.40, 0.50), gems: 0.20, big: 0.14, size: 1.45, span: 0.28, spin: 8, rare: 1 });
+          LT.burst(A1, Math.round(100 + 80 * share), { aim: W.mid(1.00, 1.60), gems: 0.22, big: 0.14, size: 1.45, span: 0.35, rare: 2 });
+          LT.burst(A1, Math.round(26 + 30 * share), { aim: W.far(0.75, 1.20), gems: 0.35, big: 0.10, size: 1.4, span: 0.25, rare: 1 });
+        }
+        q.p.copy(A1); b[k] = big ? 0 : Math.max(0.35, b[k] - 0.16);
       });
       snd('duel.bag', q.p); snd('duel.gems', q.p, { delay: 0.35 });
-      if (big) q.v.x = 0;
+      W.at(q.p, 0, 0.2, 3.1);                   // 金額浮在眼前那一堆上面
     } else {
       var left = d.dropN % 2; spot(b, left ? 'scrollL' : 'scrollR', q.p);
       b.c.scrolls = Math.max(0, b.c.scrolls - 1);
       var s = q.s = d.scroll = D.scroll.take();
       s.write(r.drop.kind === 'mul' ? { kind: 'mul', text: '×' + r.drop.mul } : { kind: 'coin', text: K.fmtCoin(r.drop.amt) });
-      s.set({ open: 0, ink: 0, burn: 0, sway: 1 });
-      q.from = q.p.clone(); q.to = v3(); q.spin = (rnd() < 0.5 ? -1 : 1) * (9 + rnd() * 3);
-      snd('scroll.fly', q.p); D.feathers.burst(q.p, 5, 2.5);
+      s.set({ ink: 0, burn: 0, sway: 1 });
+      A1.set(clamp((b.p.x - EYE.x) * 0.4, -1.2, 1.2), 0, -5).normalize();
+      s.launch({ from: q.p, eye: EYE, fwd: A1, side: q.p.x > EYE.x ? -1 : 1 }); s.pose(0, FLYT);
+      snd('scroll.fly', q.p); D.feathers.burst(q.p, 9, 3);
     }
     d.drops.push(q);
   }
-  var POP = 0.42, GOC = 1.2, FLY = 0.62;                    // 掉錢：金額幾秒後浮出來、幾秒後飛向計分板、飛幾秒
+  var POP = 1.05, POPL = 1.75, GOC = 1.95, GOCL = 3.10, FLY = 0.62;      // 掉錢：金額幾秒後浮出來、幾秒後飛向計分板（L = 最後一擊）、飛幾秒
+  var FLYT = 0.92;                                          // 卷軸從鞍旁飛到眼前攤開要幾秒
+  /* 錢落下來的時候，視線從牠身上往下帶到眼前的金堆，再抬回去 */
+  function hoard(d) {
+    var q = d.drops[0]; if (!q || q.r.kind !== 'coin') return;
+    var a = q.last ? 1.15 : 0.55, z = q.last ? GOCL : GOC, k = ss(a, a + 0.6, q.t) * (1 - ss(z - 0.15, z + 0.2, q.t));
+    A2.copy(q.p); A2.y += 0.10; d.lookT.lerp(A2, 0.92 * k); if (k > 0.1) d.lom = 5;
+  }
   function dropStep(sh, dt) {
-    var d = sh.data, D = SG.duel, i, q, u, k;
+    var d = sh.data, D = SG.duel, i, j, q, u, k;
     for (i = d.drops.length - 1; i >= 0; i--) {
       q = d.drops[i]; u = q.t += dt;
       if (q.r.kind === 'coin') {
-        if (q.p.y > 0.2 || q.v.y > 0) { q.v.y -= 9.8 * dt; q.p.addScaledVector(q.v, dt); q.p.y = Math.max(0.2, q.p.y); q.p.z = Math.min(q.p.z, 3.4); }
-        if (u > (q.last ? 1.15 : POP) && !q.pop) { q.pop = true; q.y = 0; }
-        if (u > (q.last ? 2.2 : GOC)) {
-          q.p.y += 0.75; toScreen(q.p); fling(d, '+' + K.fmtCoin(q.r.amt), clamp(PR[0], 260, 1020), clamp(PR[1], 150, 520), q.r.amt, 0, q.last ? 1.5 : 1.1);
+        var at0 = q.last ? 1.45 : 0.88;
+        if (sfx.cross(u - dt, u, at0)) { if (!q.last || !(d.slow > 0)) glide(d, q.last ? 1.1 : 0.85, 0.42); snd('duel.gems', q.p, { gain: 1.15 }); }
+        for (j = 0; j < 3; j++) if (sfx.cross(u - dt, u, at0 + 0.22 + j * 0.2)) { snd('duel.gems', q.p, { pitch: 0.82 + 0.1 * j }); shake(sh, q.last ? 0.42 : 0.24); }      // 一波一波砸在地上
+        if (u > (q.last ? POPL : POP) && !q.pop) { q.pop = true; q.y = 0; }
+        if (u > (q.last ? GOCL : GOC)) {
+          q.p.y += 0.75; toScreen(q.p); fling(d, '+' + K.fmtCoin(q.r.amt), clamp(PR[0], 300, 980), clamp(PR[1], 200, 470), q.r.amt, 0, q.last ? 3.0 : 2.3);
           d.drops.splice(i, 1); q.done = true;
         }
         continue;
       }
-      // 卷軸：從鞍旁彈起來，翻滾著飛到眼前 → 停住、往兩邊拉開 → 墨字由中間燒亮 → 停著看 → 從邊緣燒成餘燼，數字飛進計分板
-      var s = q.s, F = 0.48, O = 0.28, INK = 0.32, HOLD = q.r.kind === 'mul' ? 0.65 : 0.5, T1 = F + O, T2 = T1 + INK, T3 = T2 + HOLD, T4 = T3 + 0.45;
-      A1.subVectors(d.look, EYE); A1.y = 0; if (A1.lengthSq() < 0.01) A1.set(0, 0, -1); A1.normalize();
-      A2.set(-A1.z, 0, A1.x);                                // 右手邊
-      q.to.copy(EYE).add(d.eo).addScaledVector(A1, 2.75).addScaledVector(A2, -0.16); q.to.y = 1.98 + Math.sin(d.rt * 1.6) * 0.025;
-      k = clamp(u / F, 0, 1); var e = 1 - Math.pow(1 - k, 2.2);
-      s.group.position.lerpVectors(q.from, q.to, e); s.group.position.y += Math.sin(Math.PI * k) * 1.25 * (1 - k * 0.3);
-      var fy = Math.atan2(-A1.x, -A1.z), un = Math.pow(1 - e, 1.4);
-      s.group.rotation.set(0.05 + un * q.spin * 0.6, fy + un * 2.5 + Math.sin(d.rt * 1.1) * 0.05, un * q.spin + Math.sin(d.rt * 1.35 + 1) * 0.02, 'YXZ');
-      var op = clamp((u - F * 0.86) / O, 0, 1), ink = clamp((u - T1) / INK, 0, 1), bn = clamp((u - T3) / 0.45, 0, 1); q.free = u > T3 + 0.12;
-      s.set({ open: op, ink: ink, burn: bn, sway: 1 - 0.6 * op });
-      if (u < F * 0.8) { D.hand.aim.copy(s.group.position); d.beam = { mode: 'tether', p: s.group.position, head: clamp(u / 0.14, 0, 1), k: 0.55 * (1 - ss(F * 0.6, F * 0.8, u)) }; d.orb = 0.3 * (1 - k); } else if (d.beam && d.beam.mode === 'tether') { d.beam = null; d.orb = 0; }
-      if (sfx.cross(u - dt, u, F * 0.7)) D.hand.set('rest');
+      // 卷軸：從鞍旁竄出來，紙帶一路放長、扭著掃過頭頂，再從側邊貼著鏡頭進來 → 在眼前「啪」一聲繃開，把視野包住 → 字由中間往兩邊燙出來 → 慢慢往眼前靠 → 從邊緣燒掉、兩頭垂下去，數字飛進計分板
+      var s = q.s, F = FLYT, INK = 0.36, mul = q.r.kind === 'mul', T1 = F + 0.04, T2 = T1 + INK, T3 = T2 + (mul ? 0.95 : 0.80), T4 = T3 + 0.55, ink = clamp((u - T1) / INK, 0, 1), bn = clamp((u - T3) / 0.55, 0, 1);
+      q.free = u > T3 + 0.12; s.pose(u, F, ss(T2, T3, u) * (1 - bn * 0.4), bn); s.set({ ink: ink, burn: bn, sway: u < F ? 1 : 0.35 + 1.4 * Math.exp(-(u - F) * 5) });
+      if (u < F * 0.5) { D.hand.aim.copy(s.head); d.beam = { mode: 'tether', p: s.head, head: clamp(u / 0.14, 0, 1), k: 0.55 * (1 - ss(F * 0.34, F * 0.5, u)) }; d.orb = 0.3 * (1 - u / F); } else if (d.beam && d.beam.mode === 'tether') { d.beam = null; d.orb = 0; }
+      if (sfx.cross(u - dt, u, F * 0.45)) D.hand.set('rest');
       if (sfx.cross(u - dt, u, T3)) D.hand.set('ready');
-      if (sfx.cross(u - dt, u, F * 0.86)) sfx.play('scroll.open');
-      if (sfx.cross(u - dt, u, T1)) sfx.play('scroll.ink');
-      if (ink > 0 && ink < 1 && rnd() < dt * 60) { A3.copy(s.group.position).addScaledVector(A2, (rnd() - 0.5) * s.width * 0.7 * ink); SG.fx.emit(A3.x, A3.y + (rnd() - 0.5) * 0.3, A3.z, 0, 0.3 + rnd() * 0.5, 0.2, 0.4 + rnd() * 0.4, 0.035, 0.008, 2.4, 1.2, 0.35, SG.fx.S.GLOW, -0.4, 1, 0, 0, 0, 0, 0, 0.05, 1.2); }
-      if (sfx.cross(u - dt, u, T2)) { shake(sh, q.r.kind === 'mul' ? 0.4 : 0.2); sfx.play(q.r.kind === 'mul' ? 'duel.mult' : 'duel.score', { gain: 0.7 }); d.fk -= 2.2; }
-      if (sfx.cross(u - dt, u, T3)) {
-        sfx.play('scroll.burn'); toScreen(s.group.position);
-        if (q.r.kind === 'mul') fling(d, 'X' + q.r.mul, PR[0], PR[1], 0, q.r.mul, 1.5); else fling(d, '+' + K.fmtCoin(q.r.amt), PR[0], PR[1], q.r.amt, 0, 1.15);
+      if (sfx.cross(u - dt, u, F * 0.55)) { sfx.play('scroll.fly', { gain: 0.8, pitch: 0.8 }); kick(d, -0.10 * s.side, 0, 0.05, 0.5 * s.side, 1); }      // 從旁邊掃過去：身體讓一下
+      if (sfx.cross(u - dt, u, F * 0.86)) sfx.play('scroll.open', { gain: 1.2, pitch: 0.85 });
+      if (sfx.cross(u - dt, u, F * 0.97)) {                 // 繃緊的那一下：灰塵、紙屑從紙面上震出來
+        shake(sh, 0.55); kick(d, 0, 0.02, 0.22, 0, 3); sfx.play('duel.bag', { gain: 0.55, pitch: 0.7 });
+        for (j = 0; j < 46; j++) { k = (rnd() - 0.5) * 2; s.at(k, (rnd() - 0.5) * 2, A3); A4.copy(s.fwd).multiplyScalar(-(0.6 + 2.2 * rnd())).addScaledVector(s.right, k * 1.6 + (rnd() - 0.5)); SG.fx.emit(A3.x, A3.y, A3.z, A4.x, 0.4 + (rnd() - 0.3) * 1.6, A4.z, 0.7 + rnd() * 0.7, 0.012 + 0.024 * rnd(), 0.010, 0.30, 0.20, 0.10, SG.fx.S.CHIP, 2.2, 1.6, 0, 0.9, 0, undefined, 9 * (rnd() - 0.5), 0.02, 0.8); }
+        for (j = 0; j < 12; j++) { s.at((rnd() - 0.5) * 2, (rnd() - 0.5) * 1.8, A3); SG.fx.emit(A3.x, A3.y, A3.z, (rnd() - 0.5) * 0.9, 0.1 + rnd() * 0.3, 0.3 + rnd() * 0.5, 0.9 + rnd() * 0.5, 0.12, 0.50, 0.22, 0.17, 0.11, SG.fx.S.SMOKE, -0.02, 1.4, 0, 0.16, 0, undefined, rnd() - 0.5, 0.12, 1.2); }
       }
-      if (bn > 0 && rnd() < dt * 90) { A3.copy(s.group.position).addScaledVector(A2, (rnd() - 0.5) * s.width); SG.fx.emit(A3.x, A3.y + (rnd() - 0.5) * 0.5, A3.z, (rnd() - 0.5) * 0.4, 0.2 + rnd() * 0.7, (rnd() - 0.5) * 0.4, 0.6 + rnd() * 0.6, 0.04, 0.008, 2.2, 0.9, 0.2, SG.fx.S.GLOW, -0.3, 0.8, 0, 0, 0, 0, 0, 0.05, 1.2); }
-      if (bn > 0 && bn < 0.85) for (var j = 0; j < 2; j++) if (rnd() < dt * 75) {      // 火舌貼著燒到的邊往上捲，灰片與煙被熱氣帶起來，慢半拍才散
-        var e2 = 1 - bn * 0.75; A3.copy(s.group.position).addScaledVector(A2, (rnd() < 0.5 ? -1 : 1) * s.width * 0.5 * e2 * (0.75 + rnd() * 0.25)).addScaledVector(A1, -0.03); A3.y += (rnd() - 0.45) * 0.5 * e2; if (rnd() < 0.5) { A3.copy(s.group.position).addScaledVector(A2, (rnd() - 0.5) * s.width * e2); A3.y += 0.24 * e2; }
-        SG.fx.emit(A3.x, A3.y, A3.z, (rnd() - 0.5) * 0.15, 0.35 + rnd() * 0.5, 0, 0.22 + rnd() * 0.26, 0.10 + rnd() * 0.07, 0.02, 1.5, 0.52, 0.10, SG.fx.S.FLAME, -0.6, 1, 0, 0, 0, undefined, (rnd() - 0.5) * 2, 0.05, 1.2);
-        if (rnd() < 0.35) SG.fx.emit(A3.x, A3.y, A3.z, (rnd() - 0.5) * 0.5, 0.5 + rnd() * 0.6, (rnd() - 0.5) * 0.3, 0.9 + rnd() * 0.7, 0.026, 0.014, 0.05, 0.035, 0.026, SG.fx.S.CHIP, -0.15, 1.1, 0, 0.9, 0, undefined, 7 * (rnd() - 0.5), 0.02, 0.8);
-        if (rnd() < 0.3) SG.fx.emit(A3.x, A3.y + 0.05, A3.z, (rnd() - 0.5) * 0.12, 0.4 + rnd() * 0.3, 0, 0.8 + rnd() * 0.5, 0.05, 0.26, 0.10, 0.09, 0.085, SG.fx.S.SMOKE, -0.1, 0.8, 0, 0.22, 0, undefined, rnd() - 0.5, 0.15, 1.3);
+      if (sfx.cross(u - dt, u, T1)) sfx.play('scroll.ink');
+      if (ink > 0 && ink < 1) for (j = 0; j < 3; j++) if (rnd() < dt * 50) { s.at((rnd() < 0.5 ? -1 : 1) * clamp(ink * 0.9 - rnd() * 0.15, 0, 0.8), (rnd() - 0.5) * 1.1, A3); SG.fx.emit(A3.x, A3.y, A3.z, (rnd() - 0.5) * 0.5, 0.3 + rnd() * 0.8, 0.4 * rnd(), 0.5 + rnd() * 0.6, 0.020 + 0.022 * rnd(), 0.006, 2.2, 1.0, 0.28, SG.fx.S.GLOW, 0.5, 1, 0, 0, 0, 0, 0, 0.05, 1.2); }
+      if (sfx.cross(u - dt, u, T2)) { shake(sh, mul ? 0.6 : 0.35); sfx.play(mul ? 'duel.mult' : 'duel.score', { gain: 0.7 }); d.fk -= mul ? 3.4 : 2.4; }
+      if (sfx.cross(u - dt, u, T3)) sfx.play('scroll.burn');
+      if (sfx.cross(u - dt, u, T3 + 0.09)) {                // 紙上的字先消掉，飛出去的數字從差不多大的樣子接手，才不會兩個疊在一起
+        toScreen(s.mid);
+        if (mul) fling(d, 'X' + q.r.mul, PR[0], PR[1], 0, q.r.mul, 6.0); else fling(d, '+' + K.fmtCoin(q.r.amt), PR[0], PR[1], q.r.amt, 0, 4.0);
+      }
+      if (bn > 0) for (j = 0; j < 3; j++) if (rnd() < dt * 60) { s.at((rnd() - 0.5) * 2, (rnd() - 0.5) * 2, A3); SG.fx.emit(A3.x, A3.y, A3.z, (rnd() - 0.5) * 0.6, 0.3 + rnd() * 0.9, -0.5 * rnd(), 0.7 + rnd() * 0.7, 0.014, 0.004, 1.7, 0.66, 0.14, SG.fx.S.GLOW, -0.3, 0.8, 0, 0, 0, 0, 0, 0.05, 1.2); }
+      if (bn > 0 && bn < 0.85) for (j = 0; j < 3; j++) if (rnd() < dt * 80) {      // 火舌貼著燒到的邊往上捲，灰片與煙被熱氣帶起來，慢半拍才散
+        var e2 = 1 - bn * 0.75; if (rnd() < 0.5) s.at((rnd() < 0.5 ? -1 : 1) * e2 * (0.75 + rnd() * 0.25), (rnd() - 0.5) * 1.8 * e2, A3); else s.at((rnd() - 0.5) * 2 * e2, 0.86 * e2, A3);
+        SG.fx.emit(A3.x, A3.y, A3.z, (rnd() - 0.5) * 0.2, 0.45 + rnd() * 0.6, 0.05, 0.24 + rnd() * 0.28, 0.13 + rnd() * 0.10, 0.03, 1.25, 0.42, 0.08, SG.fx.S.FLAME, -0.6, 1, 0, 0, 0, undefined, (rnd() - 0.5) * 2, 0.05, 1.2);
+        if (rnd() < 0.45) SG.fx.emit(A3.x, A3.y, A3.z, (rnd() - 0.5) * 0.8, 0.5 + rnd() * 0.8, (rnd() - 0.3) * 0.5, 0.9 + rnd() * 0.7, 0.036, 0.016, 0.05, 0.035, 0.026, SG.fx.S.CHIP, -0.15, 1.1, 0, 0.9, 0, undefined, 7 * (rnd() - 0.5), 0.02, 0.8);
+        if (rnd() < 0.3) SG.fx.emit(A3.x, A3.y + 0.05, A3.z, (rnd() - 0.5) * 0.12, 0.4 + rnd() * 0.3, 0, 0.8 + rnd() * 0.5, 0.08, 0.36, 0.10, 0.09, 0.085, SG.fx.S.SMOKE, -0.1, 0.8, 0, 0.22, 0, undefined, rnd() - 0.5, 0.15, 1.3);
       }
       if (u >= T4) { s.free(); if (d.scroll === s) d.scroll = null; d.drops.splice(i, 1); q.done = true; }
     }
   }
-  function busy(d) { return d.drops.some(function (q) { return q.r.kind !== 'coin' ? !q.free : q.t < 0.8; }); }     // 還有卷軸擋在眼前（開始燒了就算讓開）：牠先別動
+  function busy(d) { return d.drops.some(function (q) { return q.r.kind !== 'coin' ? !q.free : q.t < 0.9; }); }     // 還有卷軸擋在眼前（開始燒了就算讓開）：牠先別動
   /* 數字飛到計分板：先在原地頓一下，再沿弧線飛下去（真實時間） */
   function flyStep(sh) {
     var d = sh.data, i, f;
@@ -772,9 +808,9 @@ void main(){
   PH.tell = function (sh, d, u, dt) {
     var b = d.b, r = d.r, tp = tempo(d), T = TELL[r.type] * tp, h = SG.duel.hand, ty = r.type;
     if (once(d, 'a')) {
-      b.rage = 1; b.pin = 0.4; d.idle = 0;
+      b.rage = 1; b.pin = 0.4; d.idle = 0; d.hubG = 0;
       if (ty === 'gust') { again(b, 'gust', 0.22); snd('hippo.wingbig', b.p, { gain: 0.6, pitch: 0.8 }); }
-      if (ty === 'storm') { again(b, 'storm', 0.25); b.chg = 1; snd('duel.storm', b.p, { delay: 0.3 }); d.st.wind = 0.8; }
+      if (ty === 'storm') { again(b, 'storm', 0.25); snd('duel.storm', b.p, { delay: 0.3 }); d.st.wind = 0.8; }
       if (ty === 'gallop') { again(b, 'paw', 0.2, 1.5 / tp); then(b, [['stance', 0.2]]); snd('hippo.snort', b.p); b.stiff = true; }
       if (ty === 'dive') {
         again(b, 'leap', 0.15, 1.35 / tp); snd('hippo.screech', b.p, { gain: 0.7 });
@@ -788,10 +824,10 @@ void main(){
           { dur: 1.2 * tp, clip: 'fly', mix: 0.2, rate: 1.7, turn: 8, face: 0.55, then: function () { b.mode = 'hover'; } });
       }
       watch(d, 5, 'chest', 0.1);
-    } else watch(d, 4, 'chest', ty === 'storm' ? 0.6 : 0.3);
+    } else { watch(d, 4, 'chest', ty === 'storm' ? 0.6 : 0.3); if (ty === 'storm') d.lookT.x += 0.55; }
     omen(sh, d, ty, d.ck, dt, u);
     if (ty === 'gust') d.st.wind = damp(d.st.wind, 0.75, 2, dt);
-    d.fovT = 51; d.vig = 0.25; chest(d, h.aim); d.need = true;
+    d.fovT = 51; d.vig = 0.25; chest(d, h.aim); if (ty === 'storm') { h.aim.x += 0.9; h.aim.y -= 0.35; } d.need = true;
     d.idle += d.real;
     if (pressed() || d.idle > T + IDLE) { d.started = true; }
     if (d.started) { charging(sh, d, dt, Math.min(0.28, d.ck + dt * 0.4)); if (u >= T) go(d, 'charge'); }
@@ -807,23 +843,48 @@ void main(){
     SG.fx.arc({ a: A1.clone(), b: A2.clone(), color: STORM, width: 0.05 + 0.05 * k, life: 0.16, bright: 0.9 * k, branch: 2, rough: 0.2 });
   }
   /* 雷從雲裡劈到牠的翅尖上：暴風是牠叫來的 */
-  function callBolt(sh, d, side) {
+  function callBolt(sh, d, side, feed) {
     var b = d.b, n = side > 0 ? 'wingTipR' : 'wingTipL'; spot(b, n, A1);
-    SG.fx.arc({ a: v3(A1.x + side * (2 + rnd() * 2), 15, A1.z - 5), b: function (o) { return spot(b, n, o); }, color: [0.62, 1.05, 2.3], width: 0.15, life: 0.30, grow: 0.045, flash: 1.6, bright: 1.25, branch: 4, rough: 0.12, restrike: 0.09 });
+    SG.fx.arc({ a: v3(A1.x + side * (2 + rnd() * 2), 15, A1.z - 5), b: function (o) { return spot(b, n, o); }, color: [0.62, 1.05, 2.3], width: 0.15, life: 0.30, grow: 0.045, flash: feed ? 1.0 : 1.6, bright: feed ? 1.0 : 1.25, branch: feed ? 1 : 4, rough: 0.12, restrike: 0.09 });
+    if (feed) {                                             // 聚雷的時候：劈到翅尖的電順著翅膀流進雷球，球跟著大一截
+      for (var j = 0; j < 22; j++) suck(d, A1.x - d.hub.x + (rnd() - 0.5) * 0.7, A1.y - d.hub.y + (rnd() - 0.5) * 0.5, A1.z - d.hub.z + (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5, 0.42 + rnd() * 0.12, 0.022 + 0.034 * rnd(), 0.8 + 0.6 * rnd(), rnd() * 0.24);
+      d.hubJ = 1; d.st.flash = Math.max(d.st.flash, 0.6); shake(sh, 0.3); snd('duel.thunder', A1, { gain: 0.6, pitch: 1.1 }); return;
+    }
     d.st.flash = Math.max(d.st.flash, 0.85); sparks(A1, A2.set(0, -0.2, 0.4), 34, 7, { cone: 1, c: COLD, size: 0.07, life: 0.7 }); for (var i = 0; i < 4; i++) lick(A1, 0.7 + rnd() * 0.8, { c: STORM, w: 0.05, life: 0.2, b: 2 }); shake(sh, 0.35);
     snd('duel.thunder', A1, { gain: 0.6, pitch: 1.1 });
+  }
+  /* 牠聚雷：四周的電順著同一個方向捲進喙前的雷球，球從一點長到滿。g = 聚了多少（0..1）。
+   * 只有「往內收」這一種動作，不要再加翅尖到頭、到寶石的亂電：以前那樣看不出在蓄力 */
+  function suck(d, x, y, z, spin, life, w, m, delay) {
+    strand(A3.set(x, y, z), spin, 0, 0, { c: STORM, m: m, w: w, life: life, trail: 0.15 + 0.10 * rnd(), g: -1, delay: delay || 0 });
+  }
+  function hoardStorm(d, g, dt) {
+    var b = d.b, big = d.r.last ? 1 : 0.65, a, r, t, k; if (d.ck > 0.95) return;           // 快滿就不再吸，剩下的收完；蓄滿時只有球在抖
+    d.suck = (d.suck || 0) + dt * lerp(45, 190, g) * big;
+    for (; d.suck >= 1; d.suck--) {
+      k = rnd(); t = lerp(0.80, 0.44, g) * (0.8 + rnd() * 0.4);
+      if (k < 0.62) {                                       // 兩道主流：順著左右翅膀，從翅尖往胸前灌
+        spot(b, k < 0.31 ? 'wingTipL' : 'wingTipR', A1).sub(d.hub).multiplyScalar(0.45 + 0.62 * rnd()); r = 0.28 + 0.30 * rnd();
+        suck(d, A1.x + (rnd() - 0.5) * r, A1.y + 0.25 + (rnd() - 0.5) * r * 2, A1.z + 0.35 * rnd(), (k < 0.31 ? -1 : 1) * (0.10 + 0.25 * rnd()), t, 0.016 + 0.034 * rnd() * rnd(), 0.65 + 0.70 * rnd());
+      } else {                                              // 其餘從天上、地上、前面收過來，帶一點弧度
+        a = rnd() * TAU; r = (1.3 + 2.0 * rnd()) * (0.8 + 0.2 * big);
+        suck(d, Math.cos(a) * r * 1.15, Math.sin(a) * r, -0.5 + rnd() * 1.9, 0.55 + rnd() * 0.35, t, 0.011 + 0.022 * rnd() * rnd(), 0.45 + 0.60 * rnd());
+      }
+    }
+    if (rnd() < dt * (4 + 12 * g)) lick(d.hub, d.hubR * (1.1 + 0.6 * rnd()), { c: STORM, w: 0.026 + 0.022 * g, life: 0.10, b: g > 0.5 ? 1 : 0 });
   }
   /* 牠出手之前，場地先有反應：風往牠那邊吸、碎石浮起來、雷被叫下來 */
   function omen(sh, d, ty, k, dt, u) {
     var b = d.b, fx = SG.fx, i, a, x, z;
-    if (ty === 'gust' || ty === 'storm') for (i = 0; i < 2; i++) if (rnd() < dt * (26 + 60 * k)) {      // 被吸過去的氣流
+    if (ty === 'gust') for (i = 0; i < 2; i++) if (rnd() < dt * (26 + 60 * k)) {      // 被吸過去的氣流
       x = (rnd() - 0.5) * 9; z = b.p.z + 3 + rnd() * 3.4; A1.set(x, 0.15 + rnd() * rnd() * 3.2, z); A2.set(b.p.x - x, 1.7 - A1.y, b.p.z - z).normalize(); a = 5 + 8 * k + rnd() * 3;
       fx.emit(A1.x, A1.y, A1.z, A2.x * a, A2.y * a, A2.z * a, 0.42, 0.022, 0.05, 0.13, 0.17, 0.24, fx.S.SPARK, 0, -0.8, 0.10, 0, 0, 0, 0, 0.4, 1);
     }
     if (ty === 'storm') {
-      d.st.storm = damp(d.st.storm, 1, 2.2, dt); if (rnd() < dt * (9 + 9 * k)) crackle(b, 0.7 + 0.3 * k);
-      if (u > 0.3 && !d.bolt1) { d.bolt1 = true; callBolt(sh, d, d.r.s); }
-      if (k > 0.55 && !d.bolt2) { d.bolt2 = true; callBolt(sh, d, -d.r.s); }
+      var g = d.hubG = Math.max(d.hubG, 0.25 * ss(0, 1, u) + 0.75 * k); b.chg = 0.12 + 0.88 * g;
+      d.st.storm = damp(d.st.storm, 1, 2.2, dt); hoardStorm(d, g, dt);
+      if (u > 0.3 && !d.bolt1) { d.bolt1 = true; callBolt(sh, d, d.r.s, true); }
+      if (k > 0.55 && !d.bolt2) { d.bolt2 = true; callBolt(sh, d, -d.r.s, true); }
     }
   }
   /* 蓄力：地上的符文從玩家腳下往前一段一段亮起來，刻痕裡的餘燼飄起來往杖尖收 */
@@ -843,12 +904,12 @@ void main(){
   PH.charge = function (sh, d, u, dt) {
     var b = d.b, r = d.r, h = SG.duel.hand, ty = r.type, k;
     d.f.chg = true;
-    charging(sh, d, dt, Math.min(1, d.ck + dt / (r.last ? 1.25 : CHARGE[ty] * tempo(d)))); k = d.ck; wind(b, ty, k); b.pin = lerp(0.4, 1, k); omen(sh, d, ty, k, dt, 9);
+    charging(sh, d, dt, Math.min(1, d.ck + dt / (r.last ? 1.7 : CHARGE[ty] * tempo(d)))); k = d.ck; wind(b, ty, k); b.pin = lerp(0.4, 1, k); omen(sh, d, ty, k, dt, 9);
     d.fovT = lerp(51, 41, k); d.vig = 0.25 + 0.3 * k;
     if (once(d, 'k0')) { d.k0 = k; d.p0 = b.p.clone(); }
     var x = clamp((k - d.k0) / (1 - d.k0), 0, 1), s = r.s;
     if (ty === 'gust') watch(d, 5, 'chest', 0.2);
-    if (ty === 'storm') watch(d, 5, 'chest', 0.4);
+    if (ty === 'storm') { watch(d, 5, 'chest', 0.4); d.lookT.x += 0.55; d.vig = 0.3 + 0.38 * k; }      // 牠往左邊讓一點：牠的雷球跟玩家杖尖的火球要分得開
     if (ty === 'gallop') {                                  // 從石臺另一頭衝過來
       if (once(d, 'run')) {
         b.mode = 'run'; b.stiff = false; clip(b, 'gallop', 0.18, 1); snd('hippo.screech', b.p, { gain: 0.6, pitch: 1.05 }); b.look = null; b.lookK = 0;
@@ -873,11 +934,11 @@ void main(){
       }
       watch(d, 7, 'chest', 0); if (d.k0 !== undefined) { spot(b, 'head', A5); d.lookT.lerp(A5, 0.45 * ss(0.5, 1, k)); }      // 越近越往上看，臉不要出畫
     }
-    chest(d, h.aim);
+    chest(d, h.aim); if (ty === 'storm') { h.aim.x += 0.9; h.aim.y -= 0.35; }
     if (k >= 1) {                                           // 蓄滿：時間慢下來，等玩家放開（最多半秒）
       if (once(d, 'full')) { sfx.play('duel.full'); d.fk += 2; }
       d.full += d.real; S.timeK = 0.32; d.orb = 1.12 + 0.1 * Math.sin(d.rt * 40);
-      var hold = SG.game.firing && !SG.game.auto ? 0.6 : 0.16;
+      var hold = SG.game.firing && !SG.game.auto ? 0.6 : r.last ? 0.36 : 0.16;
       if (d.full > hold) { S.timeK = 1; go(d, ty === 'storm' ? 'struggle' : 'cast'); }
     }
   };
@@ -957,7 +1018,7 @@ void main(){
   function tug(t, k) { var i = 1; while (i < t.length - 1 && k > t[i][0]) i++; return lerp(t[i - 1][1], t[i][1], ss(t[i - 1][0], t[i][0], k)); }
   PH.struggle = function (sh, d, u, dt) {
     var b = d.b, r = d.r, h = SG.duel.hand, T = r.last ? 3.1 : 1.45, k = clamp(u / T, 0, 1), k1 = r.last ? 0.79 : 0.6;
-    if (once(d, 'a')) { release(sh, d); d.aimP = v3(); b.hold = -1; b.rate = 2.0; b.c.t = Math.max(b.c.t, at(b, 'storm', 'fire', 1.3) - 0.12); snd('hippo.screech', b.p, { gain: 0.8 }); d.st.flash = 1; sfx.play('duel.thunder', { delay: 0.05 }); d.fovT = 50; d.grip = 0; d.need = true; dust(b.p.x - 1.8, b.p.z, 3.8, { v: v3(-2.5, 0, 1) }); dust(b.p.x + 1.8, b.p.z, 3.8, { v: v3(2.5, 0, 1) }); }
+    if (once(d, 'a')) { release(sh, d); d.aimP = v3(); b.chg = 1; b.hold = -1; b.rate = 2.0; b.c.t = Math.max(b.c.t, at(b, 'storm', 'fire', 1.3) - 0.12); snd('hippo.screech', b.p, { gain: 0.8 }); d.st.flash = 1; sfx.play('duel.thunder', { delay: 0.05 }); d.fovT = 50; d.grip = 0; d.need = true; dust(b.p.x - 1.8, b.p.z, 3.8, { v: v3(-2.5, 0, 1) }); dust(b.p.x + 1.8, b.p.z, 3.8, { v: v3(2.5, 0, 1) }); }
     if (u > 0.1 && once(d, 'cl')) { sfx.hold(sh, 'cl' + d.ri, 'duel.clash', { gain: 1, fade: 0.05, life: 6 }); }
     d.grip = damp(d.grip, SG.game.firing ? 1 : 0, 9, d.real);
     var pos = clamp(tug(TUG[r.last ? 'last' : r.win ? 'win' : 'lose'], k) + (0.022 * Math.sin(u * 23) + 0.015 * Math.sin(u * 37)) * (1 - ss(k1, 1, k)) + 0.03 * d.grip * (1 - ss(0.5, 0.95, k)), 0.03, 0.97), low = Math.max(0, 0.5 - pos) * 2;
@@ -1052,8 +1113,8 @@ void main(){
     } else {
       if (d.skid) { d.skid.t += dt; b.yaw = lerp(d.skid.y0, d.skid.y1, ss(0, 0.65, d.skid.t)); if (d.skid.t > 0.8) { d.skid = null; stand(b); b.stiff = true; } }
       if (u > 0.16 && once(d, 'drop')) drop(sh, r);
-      if (d.scroll) { d.lookT.copy(d.scroll.group.position); d.lookT.y -= 0.08; d.lom = u < 0.7 ? 6 : 5; d.fovT = 48; }
-      else { chest(d, d.lookT); d.lookT.y = Math.max(1.1, d.lookT.y - (d.back ? 0.2 : 0.7)); d.lom = 4; chest(d, h.aim); h.aim.y -= 0.3; }
+      if (d.scroll) { var sk = d.scroll, kf = ss(0.12, 0.52, (d.drops[0] ? d.drops[0].t : 9) / FLYT); d.lookT.lerpVectors(sk.head, sk.mid, kf); d.lookT.y = lerp(Math.min(d.lookT.y, 2.6), sk.mid.y - 0.16, kf); d.lom = 6; d.fovT = 48; }
+      else { chest(d, d.lookT); d.lookT.y = Math.max(1.1, d.lookT.y - (d.back ? 0.2 : 0.7)); d.lom = 4; chest(d, h.aim); h.aim.y -= 0.3; hoard(d); }
       var ct = b.c.t, cn = b.c.clip, ok = !d.skid && !b.path && (cn === 'stance' || (cn === 'stagger' && ct > 0.7) || (cn === 'hit' && ct > 0.5) || (cn === 'skid' && ct > 0.95 && d.won / d.wins < 0.67) || (cn === 'land' && ct > 0.6));      // 站穩了才往後退
       if (d.f.drop && ok && (r.drop.kind === 'coin' ? !busy(d) : u > 1.0)) retreat(sh, d);      // 卷軸擋在眼前的時候，牠就在後面退回去
     }
@@ -1078,8 +1139,8 @@ void main(){
     if (u > 0.1 && u < 1.6 && rnd() < dt * 26) { spot(b, rnd() < 0.5 ? 'bagL' : 'bagR', A1); SG.fx.emit(A1.x, A1.y, A1.z, (rnd() - 0.5) * 3, 3 + rnd() * 4, (rnd() - 0.5) * 3 + 1, 0.9 + rnd() * 0.6, 0.16, 0.02, 2.2, 1.35, 0.4, SG.fx.S.STAR, 6, 0.6, 0, 0, 0, rnd() * 1.5, 3, 0.05, 1.2); }
     if (u > 0.4 && u < 3.0 && rnd() < dt * 30) SG.fx.emit(b.p.x + (rnd() - 0.5) * 7, 3.4 + rnd() * 2.5, b.p.z + (rnd() - 0.3) * 5, (rnd() - 0.5) * 0.6, -0.3, 0.3 * rnd(), 1.6 + rnd(), 0.045, 0.012, 1.9, 0.75, 0.17, SG.fx.S.GLOW, 0.35, 0.8, 0, 0, 0, 0, 0, 0.15, 1.2);      // 餘燼像雪一樣慢慢落下
     d.st.storm = damp(d.st.storm, 0, 1.6, dt); d.st.wind = damp(d.st.wind, 0.25, 1.2, dt); d.st.rune = damp(d.st.rune, 0.3, 1, dt); if (u > 1.2) d.reachT = 0;
-    chest(d, d.lookT); d.lookT.y -= 0.5; d.lom = 4; d.fovT = 52; d.vig = 0.15;
-    if (u > 2.5 && b.c.clip === 'stance') go(d, 'bow');
+    chest(d, d.lookT); d.lookT.y -= 0.5; d.lom = 4; d.fovT = 52; d.vig = 0.15; hoard(d);
+    if (u > 3.15 && b.c.clip === 'stance') go(d, 'bow');
   };
   /* ---------- 鞠躬認輸 ---------- */
   PH.bow = function (sh, d, u, dt) {
@@ -1094,6 +1155,7 @@ void main(){
     if (u > info(b, 'bow').dur - 0.15) go(d, 'leave');
   };
   /* ---------- 飛進夕陽；分數 × 乘倍合成總贏分 ---------- */
+  var SINK = 1.25, FALL = 8.5, LAND = 1.6;                  // 沉進雲裡幾秒、雲最快多快、從雲裡落回主場幾秒
   PH.leave = function (sh, d, u, dt) {
     var b = d.b, off = at(b, 'takeoff', 'off', 0.75), s = d.r.s, D = SG.duel;
     if (once(d, 'a')) { again(b, 'takeoff', 0.25); b.look = null; b.lookK = 0; b.hurt = 0; b.stiff = true; b.rage = 0.3; }
@@ -1105,33 +1167,35 @@ void main(){
     d.lookT.copy(b.p); d.lookT.y += 1.6; d.lom = 4.2; d.fovT = u > off + 1.2 ? 40 : 54;
     if (u > off + 1.0) { if (once(d, 'm')) { d.merge = 0.0001; sfx.play('duel.merge', { delay: 0.35 }); } d.merge = Math.min(1, d.merge + d.real / 0.9); if (d.f.sum === undefined) { cam.getWorldDirection(A1); A2.set(0, 1, 0).applyQuaternion(cam.quaternion); D.loot.vacuum(A3.copy(cam.position).addScaledVector(A1, 4.2).addScaledVector(A2, -0.95), d.merge); } }      // 滿地的財寶一起飛進計分板
     if (d.merge >= 1 && once(d, 'sum')) { d.sumT = d.rt; shake(sh, 0.5); sfx.play('big.end', { gain: 0.8 }); }
-    // 雲海漲上來，把石臺和遠去的牠一起吞沒
-    var V = D.veil, t1 = off + 2.55;
-    if (u > t1) {
-      if (once(d, 'veil')) { V.begin({ top: -9, split: 13, warm: 1 }); sfx.play('whoosh.cine', { pitch: 0.7 }); }
-      V.top = lerp(-9, 21, ss(t1, t1 + 0.95, u)); V.speed = -9 * ss(t1, t1 + 0.6, u); V.warm = 1 - 0.6 * ss(t1 + 0.3, t1 + 1.05, u); V.thick = ss(t1 + 0.72, t1 + 1.0, u); d.out = ss(t1 + 0.35, t1 + 0.95, u);
+    // 回主場是一個連續的動作：人往下沉，雲海從腳下湧上來 → 整個人在雲裡繼續往下 → 從雲底出來，主場從畫面下緣露出來。
+    // 雲從頭到尾都往上掠過，速度先慢後快再慢（V.rise），前後兩段接起來不能有落差
+    var V = D.veil, t1 = off + 2.1, e = (u - t1) / SINK;
+    if (e > 0) {
+      if (once(d, 'veil')) { V.begin({ edge: true, up: -1.25, split: 13, warm: 1 }); sfx.play('whoosh.cine', { pitch: 0.7 }); }
+      V.up = lerp(-1.25, 2.2, Math.pow(Math.min(e, 1), 1.3)); V.rise = lerp(1.6, FALL, ss(0, 1, e)); V.speed = 2.2 * ss(0, 0.8, e); V.warm = 1 - 0.55 * ss(0.55, 1.15, e); V.thick = ss(0.70, 0.86, e); if (e > 0.88 && once(d, 'dark')) V.world(false);
+      d.out = ss(0.30, 0.80, e); d.eoT.y = -0.5 * ss(0, 1, e); d.fovT = lerp(40, 47, ss(0.1, 1, e));
     }
-    if (u > t1 + 1.05) go(d, 'back');
+    if (e > 1.04) go(d, 'back');
   };
   /* ---------- 回到原本的場地：從巫師的眼睛退出來 ---------- */
   PH.back = function (sh, d, u, dt) {
     var W = SG.CFG.wizard, m = sh.m, G = SG.game;
     if (once(d, 'a')) {
       leaveWorld(sh); document.body.classList.remove('duel'); d.boardOn = false; d.field = true; d.fp = false; d.vig = 0;
-      sh.camShot.pos.set(W.x, W.y + 1.5, W.z - 0.4); sh.camShot.tgt.set(W.x * 0.5, 1.6, -10); sh.camShot.fov = 55; sh.camShot.roll = 0;
-      S.wiz = { show: false };
+      cam.getWorldDirection(A1); d.slope = A1.y / Math.max(0.2, Math.hypot(A1.x, A1.z)); d.fov0 = cam.fov; sh.camShot.roll = 0; S.wiz = null;
       sh.epi = true; d.mid = m.id; G.release(m);            // 牠飛走了：不播死亡動畫，直接結清
       sfx.play('whoosh.cine', { pitch: 1.1 });
     }
-    if (u > 0.05 && once(d, 'b')) { sh.camShot = null; }
-    if (S.wiz && cam.position.z > W.z + 1.2) S.wiz = null;
-    var V = SG.duel.veil;                                   // 雲往下沉，露出原本的場地
-    V.top = lerp(W.y + 16, W.y - 13, ss(0.05, 0.85, u)); V.speed = -9 * (1 - 0.7 * ss(0, 0.8, u)); V.warm = 0.4 * (1 - ss(0, 0.5, u)); V.thick = 1 - ss(0.02, 0.26, u); V.split = 9; V.k = 1 - ss(0.65, 0.95, u);
-    if (u > 0.55 && once(d, 'c')) {
+    // 鏡頭接著往下沉，停在平常的位置；抬頭看牠的角度在雲裡就轉正
+    var H = cam.home, C = sh.camShot, g = Math.exp(-u * 2.3) * (1 - ss(LAND - 0.6, LAND, u)), hx = H.target.x - H.pos.x, hz = H.target.z - H.pos.z, hl = Math.hypot(hx, hz), p1 = lerp((H.target.y - H.pos.y) / hl, d.slope, 1 - ss(0, 0.70, u));
+    C.pos.copy(H.pos); C.pos.y += 1.7 * g; C.pos.z -= 0.9 * g; C.tgt.set(C.pos.x + hx, C.pos.y + p1 * hl, C.pos.z + hz); C.fov = lerp(40, d.fov0, 1 - ss(0, 1.1, u));
+    var V = SG.duel.veil, x = clamp((u - 0.18) / (LAND - 0.25), 0, 1);      // 雲繼續往上掠過，越來越慢；從下緣散開，最後幾縷留在天上
+    V.dn = lerp(-1.5, 2.05, 1 - Math.pow(1 - x, 2.0)); V.rise = lerp(FALL, 1.2, ss(0, LAND * 0.9, u)); V.speed = 2.2 * (1 - ss(0, 1, u)); V.warm = 0.45 * (1 - ss(0, 0.55, u)); V.thick = 1 - ss(0.04, 0.32, u); V.split = 9; V.k = 1 - ss(LAND - 0.6, LAND, u);
+    if (u > LAND * 0.5 && once(d, 'c')) {
       if (m.hw[0]) { m.hw[0][0] = d.f0.x; m.hw[0][1] = 2.5; m.hw[0][2] = d.f0.z; } m.x = d.f0.x; m.y = 0; m.z = d.f0.z;
       K.finish(sh); K.sumUp(sh);
     }
-    if (u > 0.95) { SG.duel.veil.end(); d.done = true; }
+    if (u > LAND) { SG.duel.veil.end(); d.done = true; }
   };
 
   /* ======================== 每幀最後（鏡頭定案之後）：手、咒流、杖尖的光 ======================== */
@@ -1157,7 +1221,13 @@ void main(){
     d.tip0.copy(tip);
     // 牠蓄雷：喙尖一顆雷球
     spot(b, 'beak', A4);
-    var cg = b.c.charge; A4.addScaledVector(A5.subVectors(cam.position, A4).normalize(), 0.12); orb(2, A4, (0.10 + 0.17 * cg) * clamp(cam.position.distanceTo(A4) / 4, 0.28, 1), cg > 0.05 ? cg : 0, { cold: 1, rough: 0.10 });      // 特寫時離鏡頭很近，球要縮小，光絲才不會被放大成一片片
+    // 蓄力時從一點長到滿（蓄滿往內一縮、發顫），放出去之後縮回噴口的大小。特寫時離鏡頭很近，球要縮小，光絲才不會被放大成一片片
+    var cg = b.c.charge, hg = d.r && d.r.type === 'storm' && (d.ph === 'tell' || d.ph === 'charge'), hr = hg ? lerp(0.08, d.r.last ? 0.86 : 0.62, d.hubG) * (d.full > 0 ? 0.74 + 0.05 * Math.sin(d.rt * 47) : 1 + 0.22 * d.hubJ) : 0.10 + 0.17 * cg;
+    d.hubJ = damp(d.hubJ, 0, 5, d.real); d.hubR = damp(d.hubR, hr, hg ? 14 : 9, d.real); d.hubF = damp(d.hubF, hg ? 1 : 0, 9, d.real);
+    A5.subVectors(cam.position, A4).normalize(); A4.addScaledVector(A5, 0.12 + 0.55 * d.hubR * d.hubF); A4.y -= 0.34 * d.hubR * d.hubF; d.hub.copy(A4);
+    var SU = strandMesh.material.uniforms; SU.uHub.value.copy(A4); SU.uHubD.value.copy(A5); SU.uPull.value = damp(SU.uPull.value, hg ? 1 : 0, 16, d.real);
+    orb(2, A4, d.hubR * clamp(cam.position.distanceTo(A4) / 4, 0.28, 1), cg > 0.05 ? (hg ? lerp(0.75, 0.88, d.hubG) : cg) : 0, { cold: 1, rough: 0.10, core: hg ? lerp(0.9, d.full > 0 ? 0.62 : 0.30, d.hubG) : 1 });      // 球越大，核越收斂：看得到裡面的光絲，不要整顆死白
+    if (hg && !d.cut) { E.hitLight.position.copy(A4); E.hitLight.color.setRGB(0.45, 0.75, 1.5); SG.fx.hitFlash(0.30 * d.hubG); }
     // 咒流
     var B = d.beam;
     if (!B) { if (!(d.trail > 0)) streamOff(0); streamOff(1); orb(1, A1, 0, 0); return; }
@@ -1307,12 +1377,12 @@ void main(){
       d.drops.forEach(function (q) {
         if (!q.pop) return;
         A1.copy(q.p); A1.y += 0.75; if (!toScreen(A1)) return;
-        var u = q.t - (q.last ? 1.15 : POP); num(g, '+' + K.fmtCoin(q.r.amt), clamp(PR[0], 260, 1020), clamp(PR[1], 150, 520), (q.last ? 1.5 : 1.1) * 0.62 * K.popK(u / 0.28));
+        var u = q.t - (q.last ? POPL : POP); num(g, '+' + K.fmtCoin(q.r.amt), clamp(PR[0], 300, 980), clamp(PR[1], 200, 470), (q.last ? 3.0 : 2.3) * 0.62 * K.popK(u / 0.28), 900);
       });
       board(g, d); meter(g, d); card(g, d); verdict(g, d);
       for (i = 0; i < d.flies.length; i++) {
         var f = d.flies[i], k = clamp((f.t - 0.12) / (FLY - 0.12), 0, 1), e = k * k * (1.6 - 0.6 * k), tx = f.mul ? 845 : 500, ty = 660;
-        g.globalAlpha = 1 - 0.25 * k; num(g, f.text, lerp(f.x, tx, e) + Math.sin(Math.PI * e) * (f.mul ? 60 : -60), lerp(f.y, ty, e), lerp(0.62 * f.s * (1 + 0.15 * Math.max(0, 1 - f.t / 0.15)), 0.5, e)); g.globalAlpha = 1;
+        g.globalAlpha = 1 - 0.25 * k; num(g, f.text, lerp(f.x, tx, e) + Math.sin(Math.PI * e) * (f.mul ? 60 : -60), lerp(f.y, ty, e), lerp(0.62 * f.s * (1 + 0.15 * Math.max(0, 1 - f.t / 0.15)), 0.5, Math.pow(e, 0.7)), 900); g.globalAlpha = 1;
       }
     }
   }
@@ -1327,9 +1397,9 @@ void main(){
       d.plan = plan(sh.T, sh.bet); d.wins = d.plan.rounds.filter(function (r) { return r.win; }).length;
       d.won = 0; d.ri = -1; d.r = null; d.dropN = rnd() * 2 | 0; d.score = d.sShow = 0; d.mult = 1; d.scoreT = d.multT = -9; d.bk = 0; d.mk = 0; d.merge = 0; d.sumT = 0;
       d.side = m.x >= W.x ? 1 : -1; d.f0 = v3(m.x, 0, m.z); d.eyeP = EYE.clone();
-      d.rt = 0; d.real = 0; d.hudDt = 0; d.slow = d.slowT = 0; d.slowK = 1; d.stop = 0; d.sh = sh; d.grip = 0; d.pos = 0.5; d.card = d.res = null; d.markT = -9; d.burn = 0; d.reachT = d.foeT = 0; d.shk = 0.5; d.trem = 0; d.orb = 0; d.ck = 0; d.full = 0; d.tip0 = v3(); d.trail = 0;
+      d.rt = 0; d.real = 0; d.hudDt = 0; d.slow = d.slowT = d.slowIn = 0; d.slowK = 1; d.stop = 0; d.sh = sh; d.grip = 0; d.pos = 0.5; d.card = d.res = null; d.markT = -9; d.burn = 0; d.reachT = d.foeT = 0; d.shk = 0.5; d.trem = 0; d.orb = 0; d.ck = 0; d.full = 0; d.tip0 = v3(); d.trail = 0;
       d.out = 0; d.vig = 0; d.vig0 = SG.gfx.mComp.uniforms.uVignette.value; d.vigS = 0;
-      d.eo = v3(); d.ev = v3(); d.eoT = v3(); d.roll = d.rv = d.rollT = 0; d.fk = 0; d.fov = d.fovT = 44; d.look = v3(); d.lookV = v3(); d.lookT = v3(); d.lom = 4;
+      d.hub = v3(0, 2, -1.5); d.hubR = 0.1; d.hubG = d.hubJ = d.hubF = 0; d.eo = v3(); d.ev = v3(); d.eoT = v3(); d.roll = d.rv = d.rollT = 0; d.fk = 0; d.fov = d.fovT = 44; d.look = v3(); d.lookV = v3(); d.lookT = v3(); d.lom = 4;
       d.st = { wind: 0.4, storm: 0.3, flash: 0, rune: 0.2, runeCol: [GOLD[0] * 0.5, GOLD[1] * 0.5, GOLD[2] * 0.5], reach: 0, foe: 0 };
       // 鏡頭從目前的畫面接過去
       d.field = true; d.fp = false; d.cv = v3(); d.cqv = v3(); d.cp = v3(); d.cq = v3(); d.om = 5;
@@ -1361,7 +1431,7 @@ void main(){
       var d = sh.data, m = sh.m, D = SG.duel;
       d.real = dt / (S.timeK < 1 ? S.timeK : 1); d.rt += d.real;
       if (d.stop > 0) { d.stop -= d.real; S.timeK = 0.03; }                                                     // 停格 → 慢動作 → 最後三成平順地回到正常
-      else if (d.slow > 0) { d.slow -= d.real; S.timeK = d.slow > 0 ? lerp(1, d.slowK, ss(0, 0.35, d.slow / d.slowT)) : 1; }
+      else if (d.slow > 0) { d.slow -= d.real; S.timeK = d.slow > 0 ? lerp(1, d.slowK, ss(0, 0.35, d.slow / d.slowT) * (d.slowIn ? ss(0, d.slowIn, 1 - d.slow / d.slowT) : 1)) : 1; }
       if (m.hitT > 0) m.hitT = Math.max(0, m.hitT - (d.real - dt) * 6);                                         // 受擊閃白照真實時間退掉
       if (d.t0 === null || d.t0 === undefined) d.t0 = sh.t - dt;
       if (d.ph !== 'back') { K.hideOthers(sh); m.data.slow = 1e-4; m.act = 0; }                                 // 平常的路徑停住，不然走到底會被回收

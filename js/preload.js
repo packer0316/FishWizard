@@ -64,7 +64,7 @@
     { key: 'veilmoor', name: '紫霧墓園', path: 'assets/worlds/Veilmoor_v4.glb', size: 1262080, loaded: 0 },
     { key: 'library', name: '皇家魔法圖書館', path: 'assets/worlds/RoyalLibrary_v3.glb', size: 554688, loaded: 0 },
     { key: 'street', name: '街道', path: 'assets/worlds/Street_v2.glb', size: 452684, loaded: 0 },
-    { key: 'duel', name: '雲巔石臺', path: 'assets/worlds/CloudTerrace_v1.glb', size: 1137028, loaded: 0 },
+    { key: 'duel', name: '雲巔石臺', path: 'assets/worlds/CloudTerrace_v1.glb', size: 1135832, loaded: 0 },
     { key: 'miser', name: '鐵鍊守財奴', path: 'assets/models/miser/Miser_v14.glb', size: 6041084, loaded: 0 },
     { key: 'wraith', name: '黑袍幽魂', path: 'assets/models/wraith/Wraith_v5.glb', size: 2847008, loaded: 0 },
     { key: 'treant', name: '古樹人', path: 'assets/models/treant/Treant_v5.glb', size: 1441076, loaded: 0 },
