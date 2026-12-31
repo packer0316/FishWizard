@@ -9,7 +9,6 @@
  *              怕忘了，禁了幾種會標在「開發」鈕的角落。只有開著開發工具時才會套用
  *   關閉陰影   開關。開 = 場景與怪物都不投影子（gfx.js 的 gfx.setShadows），用來比較陰影吃多少效能；切換當下不會卡。
  *              不會記住，重新整理就恢復有陰影
- *   效能檢測   按「開始」就停格約 20 秒，在這台機器上量出時間花在哪裡，結果排成一頁給人截圖（perfcheck.js）。覺得卡的時候再按
  *   召喚怪物   下拉選單挑種類（分兩欄，依倍率由低到高；會記得上次選的），按「召喚」立刻在場中央放一隻（G.summon），可以連按
  *   切換場景   古堡／廣場／祭壇／宴廳／墓園／圖書館／街道，按了就開始轉場、切過去（worlds.js 的 SG.worlds.go、warp.js）；亮的是目前的場景。
  *              表演進行中先記著（那顆會閃，標題右邊寫「演完切換」），演完才切；再按目前的場景 = 取消。切過去之後自動輪替重新計時
@@ -346,7 +345,7 @@
     root.id = 'devPanel';
     // 滑鼠點完不留鍵盤焦點：不然接著按住空白鍵施法，放開時會再按到一次剛才點的那一個（拉桿要能拖，除外）
     [btn, root].forEach(function (p) { p.addEventListener('mousedown', function (e) { if (e.target.tagName !== 'INPUT') e.preventDefault(); }); });
-    // 1. 出獎模式、禁生怪物、禁生特定怪物、關閉陰影、效能檢測、找掉幀原因、後製效果
+    // 1. 出獎模式、禁生怪物、禁生特定怪物、關閉陰影、後製效果
     swWin = toggleRow('出獎模式', toggleWin);
     swSpawn = toggleRow('禁生怪物', toggleSpawn);
     var r1 = el('div', 'dv-row dv-toggle', root);
@@ -357,14 +356,6 @@
     r1.addEventListener('click', function () { openBan(!banOpen); });
     banUI();
     swShadow = toggleRow('關閉陰影', toggleShadow);
-    var rc = el('div', 'dv-row dv-toggle', root);
-    el('span', 'dv-label', rc, '效能檢測');
-    el('span', '', button('dv-go dv-pick', rc), '開始');
-    rc.addEventListener('click', function () { SG.sfx.play('ui.click'); DP.close(); SG.perfcheck.run(); });
-    var rh = el('div', 'dv-row dv-toggle', root);
-    el('span', 'dv-label', rh, '找掉幀原因');
-    el('span', '', button('dv-go dv-pick', rh), '開始');
-    rh.addEventListener('click', function () { SG.sfx.play('ui.click'); DP.close(); SG.perfcheck.hunt(); });
     buildPost();
     // 2. 召喚怪物：下拉選單 + 召喚
     el('div', 'dv-label dv-head', root, '召喚怪物');

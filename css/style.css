@@ -421,51 +421,6 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #devPanel .dv-ban .dv-foot { position: absolute; left: 24px; right: 24px; bottom: 12px; margin: 0; }
 #devPanel .dv-ban .dv-foot .dv-go { flex: none; width: 96px; }
 
-/* ---------- 效能檢測（perfcheck.js）：字要大，手機截圖縮小之後還看得清楚 ---------- */
-#perfCheck { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; display: none; z-index: 9; color: #fff3e2; background: #120c10; }
-#perfCheck.run, #perfCheck.done { display: block; }
-#perfCheck.live { background: none; }
-#perfCheck .pc-run { position: absolute; left: 340px; top: 270px; width: 600px; padding: 22px 30px; border-radius: 12px; background: #2b1a1c; text-align: center; }
-#perfCheck.live .pc-run { top: 16px; padding: 10px 20px; }
-#perfCheck.live.hunt { pointer-events: none; }
-#perfCheck.live.hunt .pc-run { top: 6px; left: 400px; width: 480px; padding: 6px 16px; }
-#perfCheck.live.hunt .pc-run b { font-size: 20px; }
-#perfCheck.live.hunt .pc-run i { height: 6px; margin: 5px 0; }
-#perfCheck.live.hunt .pc-run span { font-size: 19px; }
-#perfCheck .pc-run b { display: block; font-size: 28px; color: #ffc53a; }
-#perfCheck .pc-run i { display: block; height: 10px; margin: 14px 0 10px; border-radius: 5px; background: #120c10; overflow: hidden; }
-#perfCheck .pc-run u { display: block; width: 0; height: 100%; background: #ffc53a; }
-#perfCheck .pc-run span { font-size: 22px; }
-#perfCheck .pc-page { display: none; position: absolute; inset: 0; padding: 20px 44px; font-size: 25px; font-variant-numeric: tabular-nums; }
-#perfCheck.done .pc-run { display: none; }
-#perfCheck.done .pc-page { display: block; }
-#perfCheck h3 { margin: 0 0 10px; font-size: 34px; color: #ffc53a; }
-#perfCheck h3 small { float: right; padding-top: 8px; font-size: 22px; font-weight: 400; color: #e8c4a0; }
-#perfCheck table { width: 100%; border-collapse: collapse; }
-#perfCheck caption { padding: 4px 0; text-align: left; font-size: 22px; color: #e8c4a0; }
-#perfCheck th { width: 310px; text-align: left; font-weight: 400; }
-#perfCheck th, #perfCheck td { padding: 5px 0; }
-#perfCheck td { width: 260px; font-size: 29px; font-weight: 700; }
-#perfCheck td:last-child { width: auto; }
-#perfCheck td.bad { color: #ff8a5c; }
-#perfCheck td.ok { color: #9fe08a; }
-#perfCheck .pc-row { display: flex; align-items: baseline; gap: 21px; min-height: 47px; padding-top: 5px; border-top: 1px solid rgba(255, 214, 176, 0.18); white-space: nowrap; }
-#perfCheck .pc-row em { min-width: 160px; flex: none; font-style: normal; color: #e8c4a0; }
-#perfCheck .pc-row b { margin-left: 9px; font-size: 29px; }
-#perfCheck .pc-row .pc-h { margin-left: 0; font-size: 27px; }
-#perfCheck .pc-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 50px; margin: 6px 0; }
-#perfCheck .pc-grid div { display: flex; align-items: baseline; padding: 4px 0; border-top: 1px solid rgba(255, 214, 176, 0.18); }
-#perfCheck .pc-grid span { flex: 1; }
-#perfCheck .pc-grid b { font-size: 29px; }
-#perfCheck .pc-grid small { width: 118px; text-align: right; font-size: 20px; color: #e8c4a0; }
-#perfCheck .pc-grid .ok { color: #9fe08a; }
-#perfCheck .pc-say { margin: 0 0 6px; font-size: 27px; color: #9fe08a; }
-#perfCheck .pc-say.no { color: #ff8a5c; }
-#perfCheck .pc-foot { position: absolute; left: 44px; right: 44px; bottom: 18px; display: flex; align-items: center; gap: 18px; }
-#perfCheck .pc-foot span { flex: 1; font-size: 24px; color: #ffc53a; }
-#perfCheck button { width: 170px; height: 54px; border: 0; background: url(../assets/ui/ap_btn.png) 0 0 / 100% 100% no-repeat; font-family: inherit; font-size: 24px; font-weight: 800; color: #4a2206; cursor: pointer; }
-#perfCheck button:active { background-image: url(../assets/ui/ap_btn_down.png); }
-
 /* ---------- 載入畫面（js/preload.js）----------
  * 蓋住整個視窗（不跟著場景的尺寸，頁面一打開就看得到）。背景是壓暗的封面，中央一座慢慢轉的魔法陣。
  * 會動的東西只用 transform / opacity（合成器執行），主執行緒忙著編譯著色器時也不會停。 */
